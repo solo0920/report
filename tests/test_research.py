@@ -1,0 +1,158 @@
+"""研究管線單元測試（報酬、績效、FM、雙重排序）。"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.config import Config
+from src.research.metrics import double_sort, fama_macbeth, performance_stats
+from src.research.returns import attach_forward_returns
+
+
+def test_attach_forward_returns_uses_open_and_close(base_config: Config) -> None:
+    calendar = pd.bdate_range("2024-01-01", periods=25)
+    prices = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A"] * len(calendar), dtype="string"),
+            "date": calendar,
+            "open_adj": 100.0,
+            "high_adj": 111.0,
+            "low_adj": 99.0,
+            "close_adj": 110.0,
+            "volume_shares": 1_000_000.0,
+            "turnover_twd": 100_000_000.0,
+            "open_limit_up": pd.Series([False] * len(calendar), dtype=bool),
+            "open_limit_down": pd.Series([False] * len(calendar), dtype=bool),
+        }
+    )
+    events = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A"], dtype="string"),
+            "revenue_month": pd.to_datetime(["2024-01-01"]),
+            "entry_date": [calendar[0]],
+        }
+    )
+    result = attach_forward_returns(events, prices, base_config).iloc[0]
+
+    assert result["gross_return"] == pytest.approx(0.10)
+    assert result["exit_date"] == calendar[19]
+    assert bool(result["entry_tradable"]) is True
+
+
+def test_attach_forward_returns_blocks_limit_up_entry(base_config: Config) -> None:
+    calendar = pd.bdate_range("2024-01-01", periods=25)
+    prices = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A"] * len(calendar), dtype="string"),
+            "date": calendar,
+            "open_adj": 100.0,
+            "high_adj": 111.0,
+            "low_adj": 99.0,
+            "close_adj": 110.0,
+            "volume_shares": 1_000_000.0,
+            "turnover_twd": 100_000_000.0,
+            "open_limit_up": pd.Series([True] + [False] * (len(calendar) - 1), dtype=bool),
+            "open_limit_down": pd.Series([False] * len(calendar), dtype=bool),
+        }
+    )
+    events = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A"], dtype="string"),
+            "revenue_month": pd.to_datetime(["2024-01-01"]),
+            "entry_date": [calendar[0]],
+        }
+    )
+    result = attach_forward_returns(events, prices, base_config).iloc[0]
+    assert np.isnan(result["gross_return"])
+    assert bool(result["entry_limit_up"]) is True
+
+
+def test_attach_forward_returns_flags_adjustment_jump(base_config: Config) -> None:
+    calendar = pd.bdate_range("2024-01-01", periods=25)
+    close = np.full(len(calendar), 100.0)
+    close[5:] = 200.0  # 未處理的企業行動造成 +100% 跳空
+    prices = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A"] * len(calendar), dtype="string"),
+            "date": calendar,
+            "open_adj": close,
+            "high_adj": close,
+            "low_adj": close,
+            "close_adj": close,
+            "volume_shares": 1_000_000.0,
+            "turnover_twd": 100_000_000.0,
+            "open_limit_up": pd.Series([False] * len(calendar), dtype=bool),
+            "open_limit_down": pd.Series([False] * len(calendar), dtype=bool),
+        }
+    )
+    events = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A"], dtype="string"),
+            "revenue_month": pd.to_datetime(["2024-01-01"]),
+            "entry_date": [calendar[0]],
+        }
+    )
+    result = attach_forward_returns(events, prices, base_config).iloc[0]
+    assert bool(result["data_issue"]) is True
+    assert np.isnan(result["gross_return"])
+
+
+def test_performance_stats() -> None:
+    stats = performance_stats(pd.Series([0.01, 0.02, -0.01, 0.03]))
+    assert stats["n_months"] == 4
+    assert stats["total_return"] == pytest.approx(1.01 * 1.02 * 0.99 * 1.03 - 1)
+    assert stats["hit_rate"] == pytest.approx(0.75)
+    assert stats["max_drawdown"] <= 0
+
+
+def test_fama_macbeth_recovers_positive_premium() -> None:
+    rng = np.random.default_rng(42)
+    rows = []
+    for month in pd.period_range("2015-01", periods=36, freq="M"):
+        factor = rng.normal(size=30)
+        returns = 0.02 * factor + rng.normal(scale=0.005, size=30)
+        for stock in range(30):
+            rows.append(
+                {
+                    "revenue_month": month.to_timestamp(),
+                    "stock_id": f"S{stock:02d}",
+                    "gross_return": float(returns[stock]),
+                    "factor": float(factor[stock]),
+                }
+            )
+    summary, raw = fama_macbeth(
+        pd.DataFrame(rows),
+        return_col="gross_return",
+        factors=["factor"],
+        min_names=20,
+    )
+    assert not raw.empty
+    factor_row = summary.loc[summary["variable"] == "factor"].iloc[0]
+    assert factor_row["mean"] == pytest.approx(0.02, abs=0.005)
+    assert factor_row["t_lag0"] > 3
+
+
+def test_double_sort_shape_and_direction() -> None:
+    rows = []
+    for stock in range(60):
+        rows.append(
+            {
+                "revenue_month": pd.Timestamp("2020-01-01"),
+                "stock_id": f"S{stock:02d}",
+                "surp": float(stock),
+                "chip": float(stock),
+                "gross_return": stock * 0.001,
+            }
+        )
+    detail, matrix = double_sort(
+        pd.DataFrame(rows),
+        factor_col="surp",
+        chip_col="chip",
+        n_groups=3,
+        min_names=20,
+    )
+    assert not detail.empty
+    assert matrix.shape == (3, 3)
+    assert matrix.iloc[-1, -1] > matrix.iloc[0, 0]

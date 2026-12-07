@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from src.backtest.costs import slippage_bps, trade_cost
+from src.backtest.costs import adv_slippage_bps, slippage_bps, trade_cost
 from src.config import Config, ConfigError, ConfigMissingValue
 
 TIERS = [
@@ -86,3 +86,17 @@ def test_unsorted_tiers_raise(config_factory) -> None:
     )
     with pytest.raises(ConfigError, match="由小到大"):
         slippage_bps(1_000_000_000, cfg)
+
+
+def test_adv_slippage_tiers(base_config: Config) -> None:
+    assert adv_slippage_bps(40_000_000, base_config) == 45.0
+    assert adv_slippage_bps(100_000_000, base_config) == 30.0
+    assert adv_slippage_bps(1_000_000_000, base_config) == 20.0
+    assert adv_slippage_bps(10_000_000_000, base_config) == 10.0
+
+
+def test_adv_based_trade_cost(base_config: Config) -> None:
+    # 100,000 × 0.1425% × 0.6 = 85.5；滑價 30 bps = 300；買進無稅
+    assert trade_cost(
+        100_000, is_buy=True, adv_twd=100_000_000, cfg=base_config
+    ) == pytest.approx(385.5)

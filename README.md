@@ -5,58 +5,149 @@
 負面結果同樣是有效結論。
 
 - 完整規格：[docs/SPEC.md](docs/SPEC.md)
+- 資料來源與 pilot 宇宙：[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)
 - 協作與硬性規則：[docs/AGENTS.md](docs/AGENTS.md)
-- 待決問題：[docs/open_questions.md](docs/open_questions.md)
+- 決策與限制：[docs/open_questions.md](docs/open_questions.md)
 
-## 目前狀態（2026-12-07）
+## 目前狀態（2026-12-08）
 
-**這是一個尚未接上資料的專案骨架＋核心純函式，沒有任何研究結果。**
-資料來源（D1）與部分研究參數尚未決策；未決參數在 `config/main.yaml` 中為 `null`，
-程式取用時會明確報錯，不會以預設值悄悄產生結果。
+已從「純骨架」推進到 **可重現的 pilot 研究＋本機控制台**：
 
 | 模組 | 狀態 |
 |---|---|
-| 專案骨架、設定、schema、測試 | ✅ 完成 |
-| `src/signals/surp.py` SURP 主版本計算 | ✅ 可測試單元完成 |
-| `src/signals/dates.py` 公告日／進場日 | ✅ 可測試單元完成 |
-| `src/signals/chips.py` 籌碼時窗 | ✅ 可測試單元完成 |
-| `src/clean/universe.py` 下市櫃宇宙 | ✅ 可測試單元完成 |
-| `src/backtest/costs.py` 成本、`portfolio.py` 部位上限 | ✅ 可測試單元完成 |
-| `src/inference/ic.py`、`quantiles.py` | ✅ 可測試單元完成 |
-| `src/ingest/run.py` 資料抓取 | ⛔ 等待 D1 |
-| `src/signals/build.py` 特徵管線 | ⚠️ 已接好契約，但需清洗後資料與 D2/D3 參數 |
-| Fama-MacBeth、回測、穩健性 R1–R8、圖表 | ⛔ TASKS 第 3–4 週 |
+| FinMind 資料抓取、快取、清洗、schema 檢查 | ✅ pilot 宇宙 |
+| SURP、保守進場日、法人籌碼時窗、控制變數 | ✅ |
+| 月度分組、IC、Fama-MacBeth、雙重排序 | ✅ |
+| 交易成本、ADV 部位上限、容量敏感度 | ✅ |
+| R1–R8 穩健性 | ✅（R3 未實作；R5/R7 與主版本相同） |
+| 報告、圖表、summary JSON | ✅ |
+| 本機網站控制台（FastAPI + 無 build 前端） | ✅ |
+| 完整上市櫃＋歷史下市宇宙 | ⛔ pilot 只有 97 檔 |
+| 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場 |
+
+**Pilot 範圍與判讀限制：** 固定 97 檔 TWSE 樣本（84 檔現行 + 13 檔歷史下市），
+2013–2024，無逐檔公告日，滑價以 60 日 ADV 分級替代歷史市值分級。
+這是方法與系統的驗證，不應外推為完整台股結論。詳細決策見 `docs/open_questions.md`。
+
+## 啟動研究控制台
+
+```bash
+uv sync
+uv run python -m src.web.app
+# 開啟 http://127.0.0.1:8787
+```
+
+控制台功能：
+
+- **總覽**：研究階段、待決問題、資料檔案、最近測試、研究快照。
+- **研究報告**：績效、五分組、IC、雙重排序、事件時間、分環境、穩健性、容量、個股覆盤。
+- **操作台**：Selftest、lint、資料抓取、特徵、主版本檢定、穩健性；即時 log。
+- **參數**：`config/main.yaml` 唯讀檢視，null／未設定會高亮。
+- **決策**：解析 `docs/open_questions.md`，可搜尋與篩選 OPEN／DEFAULT／RESOLVED。
+- **任務與文件**：解析 TASKS.md、瀏覽 SPEC／AGENTS／開放問題。
+
+網站只綁定 `127.0.0.1`；所有可執行指令都在程式內以白名單定義，不接受任意 shell。
+
+### 控制台預覽
+
+![研究控制台總覽](docs/console_overview.png)
+
+![研究報告頁](docs/console_report.png)
+
+## 研究結果（pilot）
+
+完整內容見 [`reports/research_report.md`](reports/research_report.md) 與
+[`reports/research_summary.json`](reports/research_summary.json)。Pilot 為 97 檔
+（84 現行 + 13 下市）、142 個月、保守公告日、扣除交易成本：
+
+| 指標 | 結果 |
+|---|---:|
+| 多空 50/50 淨年化 | **-5.6%** |
+| 多空 50/50 Sharpe | **-0.87** |
+| 多空 50/50 最大回撤 | **-55.0%** |
+| 多空 50/50 毛年化 | +6.3% |
+| 交易成本拖累 | 約 12.0%／年 |
+| Q5 純多淨年化 | **+11.1%** |
+| Q5 相對樣本等權超額 | **+9.0%** |
+| Q5 alpha（t） | **+8.6%（3.85）** |
+| IC / ICIR | +0.051 / 0.39 |
+| Rank IC | +0.061 |
+| 樣本外多空 Sharpe | -0.21 |
+
+重點：
+
+- SURP 對 20 日報酬有正向 IC，且高 SURP 分組的純多頭超額在扣成本後仍存在。
+- 多空價差在扣兩腿成本後明顯收縮；pilot 的 50/50 多空淨報酬為負。
+- 成本、ADV 部位上限與空頭年份是主要壓力點；報告同時列出毛報酬、100/100 口徑與容量表。
+- 籌碼增量證據薄弱：外資／投信 pre20 與 SURP 的交乘項未達穩定顯著。
+- 結果屬 pilot，樣本選擇、公告日近似與滑價假設都會影響結論（見下方限制）。
+
+> 註：市場數據與計算結果會隨資料抓取完成度變動；請以 `reports/` 內最新產出為準。
+> README 不重複貼上具體數值，避免與報告不同步。
 
 ## 快速開始
 
 ```bash
 uv sync
-uv run pytest          # 69 個測試
+uv run pytest
 uv run ruff check .
 ```
 
-套件管理使用 `uv`，資料處理全專案統一用 `pandas`（理由：`statsmodels` /
-`linearmodels` 原生使用 DataFrame；避免 polars/pandas 轉換造成時點與索引錯誤）。
+套件管理使用 `uv`，資料處理全專案統一用 `pandas`（`statsmodels` / `linearmodels`
+原生使用 DataFrame）。資料抓取只用 Python 標準庫與 FinMind API，原始 JSON 快取在
+`data/raw/finmind/`，可斷點續抓。
+
+## 重現流程
+
+```bash
+# 1. 抓取 FinMind pilot 資料（免費層有額度限制，可重跑續傳）
+uv run python -m src.ingest.run
+
+# 2. 建 SURP／籌碼／控制變數
+uv run python -m src.signals.build
+
+# 3. 主版本檢定＋報告＋圖表
+uv run python -m src.inference.run_main
+
+# 4. 穩健性總表
+uv run python -m src.inference.run_robust
+
+# 或一鍵重跑：抓取（快取優先）→ 特徵 → 報告
+uv run python -m src.research.full
+```
+
+輸出：
+
+```
+reports/
+├── research_report.md
+├── research_summary.json
+├── data_quality.md
+├── robustness.json
+├── figures/*.png
+└── tables/*.csv
+```
 
 ## 目錄結構
 
 ```
 .
-├── config/main.yaml     # 所有研究參數；null = 尚未決策
-├── data/                # gitignore；raw / clean / features
-├── docs/                # SPEC、TASKS、AGENTS、open_questions
-├── notebooks/           # 僅探索，結論回寫 src/
-├── reports/             # 最終圖表與報告
+├── config/main.yaml          # 所有研究參數（唯讀介面）
+├── config/pilot_universe.csv # 固定 pilot 宇宙（含下市股）
+├── data/                     # gitignore；raw / clean / features
+├── docs/                     # SPEC、TASKS、AGENTS、open_questions
+├── reports/                  # 報告、summary、圖表、表格
 ├── src/
-│   ├── ingest/          # 資料抓取（待 D1）
-│   ├── clean/           # 宇宙、還原價檢查
-│   ├── signals/         # SURP、進場日、籌碼
-│   ├── backtest/        # 成本、部位上限
-│   ├── inference/       # IC、分組、後續 FM
-│   ├── report/          # 圖表（待第 4 週）
-│   ├── config.py        # 設定載入、未決參數檢查
-│   └── schemas.py       # 每張表的欄位／型別／主鍵檢查
+│   ├── ingest/               # FinMind 抓取與清洗
+│   ├── clean/                # 宇宙、還原價檢查
+│   ├── signals/              # SURP、進場日、籌碼、控制變數
+│   ├── backtest/             # 成本、部位上限
+│   ├── research/             # 報酬、統計、圖表、報告 runner
+│   ├── inference/            # CLI：run_main / run_robust
+│   ├── web/                  # FastAPI 控制台與前端
+│   ├── config.py             # 設定載入、未決參數檢查
+│   └── schemas.py            # 每張表的欄位／型別／主鍵檢查
 └── tests/
 ```
 
@@ -64,38 +155,36 @@ uv run ruff check .
 
 | 檔案 | 主鍵 | 重點欄位 |
 |---|---|---|
-| `security_master.parquet` | `stock_id` | `listing_date`、`delisting_date`（下市日起不可交易） |
-| `monthly_revenue.parquet` | `stock_id, revenue_month` | `revenue`、`announce_date`（可為空） |
-| `daily_prices.parquet` | `stock_id, date` | 還原 OHLC、`volume_shares`、`turnover_twd`、開盤漲跌停旗標 |
-| `institutional_flows.parquet` | `stock_id, date` | `foreign_net_shares`、`trust_net_shares` |
-| `financials.parquet` | `stock_id, period_end` | `announce_date`、`book_equity_twd` |
-| `daily_market.parquet` | `stock_id, date` | `market_cap_twd` |
+| `security_master.parquet` | `stock_id` | `listing_date`、`delisting_date` |
+| `monthly_revenue.parquet` | `stock_id, revenue_month` | `revenue`、`announce_date`（pilot 為空） |
+| `daily_prices.parquet` | `stock_id, date` | 還原 OHLC、成交量、成交金額、開盤漲跌停近似旗標 |
+| `institutional_flows.parquet` | `stock_id, date` | 外資、投信淨買超股數 |
+| `daily_valuation.parquet` | `stock_id, date` | PBR、PER、殖利率（控制變數用） |
+| `financials.parquet` | `stock_id, period_end` | 預留；pilot 未使用 |
+| `daily_market.parquet` | `stock_id, date` | 預留；pilot 未使用 |
 
 完整 schema 定義與檢查見 `src/schemas.py`。
 
-## 研究防護欄（節錄自 AGENTS.md）
+## 研究防護欄
 
-1. **Point-in-time**：特徵只用訊號日已知資料；`tests/test_surp.py` 有「改動未來營收，
-   過去特徵不變」測試。σ 與期望值皆排除當月。
-2. **進場時點**：實際公告日的下一個交易日開盤；保守版本為次月 11 日後第一個交易日。
-3. **宇宙**：`eligible_universe` 含歷史下市櫃，不以「目前仍上市」篩選。
-4. **參數**：只放 `config/main.yaml`；穩健性固定 R1–R8，Config 會拒絕新增或刪減版本。
-5. **樣本切分**：樣本內 2013–2019、樣本外 2020 起；樣本外只驗證。
-6. **成本**：預設扣成本；尚未設定滑價級距（D3）時成本函式直接報錯。
-7. **不確定就標記**：所有未決與暫採預設見 `docs/open_questions.md`。
-
-## 重現流程（待資料源接上後）
-
-```bash
-uv run python -m src.ingest.run            # 1. 抓資料（D1）
-uv run python -m src.signals.build         # 2. 建 SURP／籌碼特徵
-uv run python -m src.inference.run_main    # 3. 主版本檢定
-uv run python -m src.inference.run_robust  # 4. R1–R8 穩健性
-```
+1. **Point-in-time**：SURP 只用 t 月及以前營收；籌碼 pre 時窗只用訊號日前交易日；
+   控制變數只用到訊號日前最後一個完成交易日。`tests/test_surp.py`、`tests/test_chips.py`
+   有「改動未來資料，過去特徵不變」測試。
+2. **進場時點**：pilot 採 SPEC 允許的保守版本（次月 11 日或之後第一個交易日開盤）。
+3. **宇宙**：pilot 固定清單包含歷史下市股；不以「目前仍上市」篩選。
+4. **參數**：全部放 `config/main.yaml`；穩健性固定 R1–R8，Config 會拒絕新增或刪減。
+5. **樣本切分**：樣本內 2013–2019、樣本外 2020–2024；樣本外只驗證。
+6. **成本**：所有績效預設扣成本；滑價未設定時成本函式直接報錯。
+7. **不確定就標記**：所有 DEFAULT／OPEN 與已知限制見 `docs/open_questions.md`。
 
 ## 已知限制
 
-- 尚未接入任何資料，未產生績效或統計結果；README 不宣稱任何結論。
-- `σ_floor`、基期營收門檻、流動性門檻、滑價級距均待決，見 `docs/open_questions.md`。
-- 持有期「20 個交易日、月度無重疊」的精確定義（出場價、同月訊號是否統一出場）
-  尚未實作，列為 Q11。
+- Pilot 樣本只有 97 檔，且以 2026 市值／產業挑選後回測 2013–2024，存在選擇與前視偏誤；樣本偏大型股，成本與容量可能偏樂觀；正式版需完整上市櫃宇宙。
+- 資料源無逐檔公告日；主版本不是實際公告日版本。
+- 上市／下市日以行情資料第一／最後一天近似。
+- 20 日固定持有與月度再平衡可能造成 0–2 日 cohort 重疊（Q11）。
+- 持有窗若出現 >11% 的還原價單日跳空，事件會剔除，避免未處理企業行動扭曲報酬。
+- R3（1–2 月合併）未實作；R5／R7 與主版本相同。
+- 個股覆盤只根據量化資料，未接入新聞或法說會，不宣稱基本面因果。
+- Alpha／beta 對樣本等權基準，不是 TAIEX／0050；正式版需改用市場指數。
+- 尚未加入多重檢定的完整校正（bootstrap / reality check）。

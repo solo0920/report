@@ -16,11 +16,13 @@ import pandas as pd
 from src.config import Config, load_config
 from src.schemas import (
     DAILY_PRICES,
+    DAILY_VALUATION,
     INSTITUTIONAL_FLOWS,
     MONTHLY_REVENUE,
     validate_table,
 )
 from src.signals.chips import compute_chip_features
+from src.signals.controls import attach_controls
 from src.signals.dates import resolve_entry_dates, trading_days_from_prices
 from src.signals.surp import compute_surp
 
@@ -31,14 +33,17 @@ def build_features(cfg: Config) -> pd.DataFrame:
     revenue = pd.read_parquet(clean_dir / "monthly_revenue.parquet")
     prices = pd.read_parquet(clean_dir / "daily_prices.parquet")
     flows = pd.read_parquet(clean_dir / "institutional_flows.parquet")
+    valuation = pd.read_parquet(clean_dir / "daily_valuation.parquet")
 
     validate_table(revenue, MONTHLY_REVENUE)
     validate_table(prices, DAILY_PRICES)
     validate_table(flows, INSTITUTIONAL_FLOWS)
+    validate_table(valuation, DAILY_VALUATION)
 
     surp = compute_surp(revenue, cfg)
     events = resolve_entry_dates(surp, trading_days_from_prices(prices), cfg)
     features = compute_chip_features(events, flows, prices, cfg)
+    features = attach_controls(features, prices, valuation, cfg)
 
     missing_entry = int(features["entry_date"].isna().sum())
     if missing_entry:

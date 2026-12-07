@@ -110,6 +110,18 @@ DAILY_MARKET = TableSchema(
     primary_key=("stock_id", "date"),
 )
 
+DAILY_VALUATION = TableSchema(
+    name="daily_valuation",
+    columns=(
+        Column("stock_id", "string"),
+        Column("date", "datetime"),
+        Column("pbr", "float", nullable=True),
+        Column("per", "float", nullable=True),
+        Column("dividend_yield", "float", nullable=True),
+    ),
+    primary_key=("stock_id", "date"),
+)
+
 
 def validate_table(df: pd.DataFrame, schema: TableSchema) -> None:
     """檢查欄位齊全、型別正確、非空欄位無缺失、主鍵唯一。"""

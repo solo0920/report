@@ -5,7 +5,6 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from src.config import Config
 from src.signals.dates import resolve_entry_dates, trading_days_from_prices
 
 
@@ -19,9 +18,10 @@ def _events() -> pd.DataFrame:
     )
 
 
-def test_actual_policy_enters_next_trading_day(base_config: Config) -> None:
+def test_actual_policy_enters_next_trading_day(config_factory) -> None:
+    cfg = config_factory({"events.announcement_date_policy": "actual"})
     calendar = pd.bdate_range("2024-01-01", "2024-01-31")
-    result = resolve_entry_dates(_events(), calendar, base_config).set_index("stock_id")
+    result = resolve_entry_dates(_events(), calendar, cfg).set_index("stock_id")
 
     assert result.loc["A", "signal_date"] == pd.Timestamp("2024-01-03")
     assert result.loc["A", "entry_date"] == pd.Timestamp("2024-01-04")

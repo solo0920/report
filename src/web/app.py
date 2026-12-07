@@ -1,0 +1,798 @@
+"""本機研究控制台（FastAPI）。
+
+提供專案狀態、設定、文件、待決問題與固定管線指令的操作介面。
+只允許綁定 loopback；所有可執行指令都在程式內以白名單定義，不接受任意 shell。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import markdown
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from src.config import PROJECT_ROOT, Config, load_config
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+DOCS: dict[str, dict[str, str]] = {
+    "spec": {"title": "SPEC · 研究規格", "path": "docs/SPEC.md"},
+    "tasks": {"title": "TASKS · 進度", "path": "docs/TASKS.md"},
+    "agents": {"title": "AGENTS · 協作規則", "path": "docs/AGENTS.md"},
+    "questions": {"title": "OPEN QUESTIONS · 待決問題", "path": "docs/open_questions.md"},
+    "data": {"title": "DATA SOURCES · 資料源", "path": "docs/DATA_SOURCES.md"},
+}
+
+DATA_FILES: tuple[dict[str, str], ...] = (
+    {"key": "monthly_revenue", "label": "月營收", "path": "data/clean/monthly_revenue.parquet", "stage": "clean"},
+    {"key": "daily_prices", "label": "日行情", "path": "data/clean/daily_prices.parquet", "stage": "clean"},
+    {"key": "institutional_flows", "label": "法人買賣超",
+     "path": "data/clean/institutional_flows.parquet", "stage": "clean"},
+    {"key": "security_master", "label": "股票清單",
+     "path": "data/clean/security_master.parquet", "stage": "clean"},
+    {"key": "daily_valuation", "label": "估值資料",
+     "path": "data/clean/daily_valuation.parquet", "stage": "clean"},
+    {"key": "events", "label": "事件特徵表",
+     "path": "data/features/events.parquet", "stage": "features"},
+)
+
+BUILD_INPUT_KEYS = ("monthly_revenue", "daily_prices", "institutional_flows", "daily_valuation")
+BLOCKING_QUESTIONS = ("Q1", "Q2", "Q3", "Q5", "Q6")
+
+_QUESTION_ROW = re.compile(r"^\|\s*(Q\d+)\s*\|")
+_TASK_ROW = re.compile(r"^- \[( |x|~)\] (.+)$")
+
+
+@dataclass(frozen=True)
+class ActionSpec:
+    """一個可由控制台執行的固定指令。"""
+
+    key: str
+    label: str
+    description: str
+    command: tuple[str, ...]
+    group: str
+    implemented: bool = True
+    locked_reason: str | None = None
+
+
+def _actions() -> dict[str, ActionSpec]:
+    python = sys.executable
+    return {
+        "tests": ActionSpec(
+            "tests",
+            "執行測試",
+            "跑完整 pytest 測試套件，包含 point-in-time 與 schema 測試。",
+            (python, "-m", "pytest", "-q"),
+            "驗證",
+        ),
+        "lint": ActionSpec(
+            "lint",
+            "靜態檢查",
+            "以 ruff 檢查風格與常見錯誤。",
+            (python, "-m", "ruff", "check", "."),
+            "驗證",
+        ),
+        "ingest": ActionSpec(
+            "ingest",
+            "抓取資料",
+            "從 FinMind 抓取 pilot 宇宙的月營收、日行情、法人、股利與估值資料。",
+            (python, "-m", "src.ingest.run"),
+            "資料管線",
+        ),
+        "build": ActionSpec(
+            "build",
+            "建立特徵",
+            "計算 SURP、訊號／進場日、法人籌碼時窗與控制變數，寫出 events.parquet。",
+            (python, "-m", "src.signals.build"),
+            "資料管線",
+        ),
+        "full": ActionSpec(
+            "full",
+            "完整重跑",
+            "抓取資料（快取優先）→ 特徵 → 主版本檢定 → 報告與圖表。",
+            (python, "-m", "src.research.full"),
+            "資料管線",
+        ),
+        "main": ActionSpec(
+            "main",
+            "主版本檢定",
+            "分組、IC、Fama-MacBeth、成本、容量，並產生完整報告與圖表。",
+            (python, "-m", "src.inference.run_main"),
+            "分析",
+        ),
+        "robust": ActionSpec(
+            "robust",
+            "穩健性 R1–R8",
+            "執行預先登記的穩健性版本並更新總表。",
+            (python, "-m", "src.inference.run_robust"),
+            "分析",
+        ),
+    }
+
+
+ACTIONS = _actions()
+
+
+class RunRequest(BaseModel):
+    action: str
+
+
+class JobBusyError(RuntimeError):
+    """已有另一個指令在執行。"""
+
+
+@dataclass
+class Job:
+    id: str
+    action: str
+    label: str
+    command: list[str]
+    status: str
+    created_at: str
+    output: list[str] = field(default_factory=list)
+    returncode: int | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
+    process: subprocess.Popen[str] | None = field(default=None, repr=False)
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def append_output(self, text: str) -> None:
+        with self.lock:
+            self.output.append(text)
+            if len(self.output) > 3000:
+                del self.output[:1500]
+                self.output.insert(0, "[控制台] 先前的輸出已截斷。\n")
+
+    def snapshot(self, include_output: bool = False) -> dict[str, Any]:
+        with self.lock:
+            payload: dict[str, Any] = {
+                "id": self.id,
+                "action": self.action,
+                "label": self.label,
+                "command": " ".join(self.command),
+                "status": self.status,
+                "created_at": self.created_at,
+                "started_at": self.started_at,
+                "finished_at": self.finished_at,
+                "returncode": self.returncode,
+            }
+            if include_output:
+                payload["output"] = "".join(self.output)
+            return payload
+
+
+class JobManager:
+    """以背景執行緒執行固定指令，並保存最近幾次結果。"""
+
+    def __init__(self, root: Path, max_jobs: int = 20) -> None:
+        self.root = root
+        self.max_jobs = max_jobs
+        self._lock = threading.Lock()
+        self._jobs: dict[str, Job] = {}
+        self._order: list[str] = []
+        self._active_id: str | None = None
+
+    def start(self, spec: ActionSpec, command: list[str] | None = None) -> Job:
+        with self._lock:
+            active = self._jobs.get(self._active_id) if self._active_id else None
+            if active and active.status in {"queued", "running"}:
+                raise JobBusyError(f"「{active.label}」正在執行中，請等待完成")
+            job = Job(
+                id=uuid.uuid4().hex[:12],
+                action=spec.key,
+                label=spec.label,
+                command=command or list(spec.command),
+                status="queued",
+                created_at=_now_iso(),
+            )
+            self._jobs[job.id] = job
+            self._order.append(job.id)
+            self._active_id = job.id
+            while len(self._order) > self.max_jobs:
+                old = self._order.pop(0)
+                self._jobs.pop(old, None)
+        threading.Thread(target=self._run, args=(job,), daemon=True).start()
+        return job
+
+    def _run(self, job: Job) -> None:
+        with job.lock:
+            job.status = "running"
+            job.started_at = _now_iso()
+        env = os.environ.copy()
+        env.update(
+            {
+                "PYTHONUNBUFFERED": "1",
+                "NO_COLOR": "1",
+                "FORCE_COLOR": "0",
+                "TERM": "dumb",
+            }
+        )
+        try:
+            process = subprocess.Popen(
+                job.command,
+                cwd=self.root,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                env=env,
+            )
+            with job.lock:
+                job.process = process
+            assert process.stdout is not None
+            for line in process.stdout:
+                job.append_output(line)
+            returncode = process.wait()
+        except Exception as exc:  # pragma: no cover - 系統層級錯誤
+            job.append_output(f"\n[控制台] 無法執行：{exc}\n")
+            returncode = -1
+        with job.lock:
+            job.returncode = returncode
+            job.status = "succeeded" if returncode == 0 else "failed"
+            job.finished_at = _now_iso()
+            job.process = None
+        job.append_output(
+            f"\n[控制台] 指令結束，exit code = {returncode}\n"
+        )
+        with self._lock:
+            if self._active_id == job.id:
+                self._active_id = None
+
+    def get(self, job_id: str) -> Job | None:
+        with self._lock:
+            return self._jobs.get(job_id)
+
+    def list_recent(self, limit: int = 12) -> list[dict[str, Any]]:
+        with self._lock:
+            ids = list(reversed(self._order[-limit:]))
+            jobs = [self._jobs[job_id] for job_id in ids if job_id in self._jobs]
+        return [job.snapshot() for job in jobs]
+
+    def latest_by_action(self) -> dict[str, dict[str, Any]]:
+        latest: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            jobs = [self._jobs[job_id] for job_id in self._order if job_id in self._jobs]
+        for job in jobs:
+            latest[job.action] = job.snapshot()
+        return latest
+
+    def active(self) -> dict[str, Any] | None:
+        with self._lock:
+            job = self._jobs.get(self._active_id) if self._active_id else None
+        if job and job.status in {"queued", "running"}:
+            return job.snapshot()
+        return None
+
+
+def _now_iso() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _read_text(relative_path: str) -> str:
+    path = PROJECT_ROOT / relative_path
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"找不到檔案：{relative_path}")
+    return path.read_text(encoding="utf-8")
+
+
+def parse_questions(text: str) -> list[dict[str, str]]:
+    """解析 open_questions.md 的 Markdown 表格。"""
+    items: list[dict[str, str]] = []
+    for line in text.splitlines():
+        if not _QUESTION_ROW.match(line):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) < 4:
+            continue
+        items.append(
+            {
+                "id": cells[0],
+                "question": cells[1].replace("`", ""),
+                "status": cells[2],
+                "handling": cells[3],
+            }
+        )
+    return items
+
+
+def _question_counts(items: list[dict[str, str]]) -> dict[str, int]:
+    return {
+        "open": sum(1 for item in items if item["status"] == "OPEN"),
+        "default": sum(1 for item in items if item["status"] == "DEFAULT"),
+        "resolved": sum(1 for item in items if item["status"] == "RESOLVED"),
+        "total": len(items),
+    }
+
+
+def parse_tasks(text: str) -> dict[str, Any]:
+    """解析 TASKS.md 的章節與 checkbox。"""
+    sections: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            current = {"title": stripped[3:].strip(), "items": []}
+            sections.append(current)
+            continue
+        match = _TASK_ROW.match(stripped)
+        if current is not None and match:
+            state = {" ": "open", "x": "done", "~": "doing"}[match.group(1)]
+            current["items"].append({"text": match.group(2).strip(), "state": state})
+    done = sum(1 for section in sections for item in section["items"] if item["state"] == "done")
+    total = sum(len(section["items"]) for section in sections)
+    return {
+        "sections": sections,
+        "done": done,
+        "total": total,
+        "percent": round(done / total * 100, 1) if total else 0.0,
+    }
+
+
+def pending_config_paths(cfg: Config) -> list[str]:
+    """列出值為 null（或空滑價級距）的設定路徑。"""
+    pending: list[str] = []
+
+    def walk(node: Any, prefix: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                walk(value, f"{prefix}.{key}" if prefix else key)
+        elif node is None:
+            pending.append(prefix)
+        elif prefix == "costs.slippage.tiers" and node == []:
+            pending.append(prefix)
+
+    walk(cfg.raw, "")
+    if cfg.get("costs.slippage.adv_tiers"):
+        # 已採用 ADV 分級時，空的城市值級距不是未決事項。
+        pending = [path for path in pending if path != "costs.slippage.tiers"]
+    return pending
+
+
+def data_status() -> list[dict[str, Any]]:
+    """檢查資料檔是否存在、大小與修改時間。"""
+    rows: list[dict[str, Any]] = []
+    for item in DATA_FILES:
+        path = PROJECT_ROOT / item["path"]
+        exists = path.is_file()
+        stat = path.stat() if exists else None
+        rows.append(
+            {
+                **item,
+                "exists": exists,
+                "size_bytes": stat.st_size if stat else 0,
+                "modified_at": (
+                    datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(timespec="seconds")
+                    if stat
+                    else None
+                ),
+            }
+        )
+    return rows
+
+
+def _ingest_progress(cfg: Config) -> dict[str, Any] | None:
+    path = cfg.resolve_path("data.raw_dir") / "progress.json"
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+    return {
+        "completed": int(payload.get("completed", 0)),
+        "total": int(payload.get("total", 0)),
+        "failed": len(payload.get("failed", {})),
+        "rate_limited": bool(payload.get("rate_limited", False)),
+        "current": payload.get("current"),
+        "finished_at": payload.get("finished_at"),
+    }
+
+
+def _build_reason(cfg: Config, data: list[dict[str, Any]], pending: list[str]) -> str | None:
+    missing = [
+        row["label"]
+        for row in data
+        if row["key"] in BUILD_INPUT_KEYS and not row["exists"]
+    ]
+    if missing:
+        return "缺少清洗資料：" + "、".join(missing)
+    unresolved = [
+        key
+        for key in ("surp.sigma_floor", "surp.min_base_revenue_twd")
+        if key in pending
+    ]
+    if unresolved:
+        return "研究參數未決：" + "、".join(unresolved)
+    return None
+
+
+def _full_reason(pending: list[str]) -> str | None:
+    unresolved = [
+        key
+        for key in ("surp.sigma_floor", "surp.min_base_revenue_twd")
+        if key in pending
+    ]
+    if unresolved:
+        return "研究參數未決：" + "、".join(unresolved)
+    return None
+
+
+def _action_payloads(
+    cfg: Config,
+    data: list[dict[str, Any]],
+    pending: list[str],
+    latest: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    payloads: list[dict[str, Any]] = []
+    for spec in ACTIONS.values():
+        reason = spec.locked_reason
+        available = spec.implemented and reason is None
+        if spec.key in {"build", "main", "robust"}:
+            reason = _build_reason(cfg, data, pending)
+            available = reason is None
+        elif spec.key == "full":
+            reason = _full_reason(pending)
+            available = reason is None
+        payloads.append(
+            {
+                "key": spec.key,
+                "label": spec.label,
+                "description": spec.description,
+                "command": " ".join(spec.command),
+                "group": spec.group,
+                "available": available,
+                "reason": reason,
+                "last_run": latest.get(spec.key),
+            }
+        )
+    return payloads
+
+
+def _git_info() -> dict[str, Any]:
+    def run(*args: str) -> str | None:
+        try:
+            result = subprocess.run(
+                ["git", *args],
+                cwd=PROJECT_ROOT,
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return result.stdout.strip() if result.returncode == 0 else None
+
+    commit = run("rev-parse", "--short", "HEAD")
+    return {
+        "commit": commit or "—",
+        "dirty": bool(run("status", "--porcelain")),
+        "committed_at": run("log", "-1", "--format=%cI"),
+    }
+
+
+def _research_summary() -> dict[str, Any] | None:
+    path = PROJECT_ROOT / "reports" / "research_summary.json"
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+
+def _research_block() -> dict[str, Any]:
+    summary = _research_summary()
+    if summary is None:
+        return {"available": False, "generated_at": None, "headline": None}
+    return {
+        "available": True,
+        "generated_at": summary.get("generated_at"),
+        "headline": summary.get("headline"),
+        "pilot": summary.get("pilot"),
+        "report_url": "/reports/research_report.md",
+    }
+
+
+def _pipeline(
+    questions: list[dict[str, str]],
+    data: list[dict[str, Any]],
+    pending: list[str],
+    build_reason: str | None,
+    research_available: bool,
+) -> list[dict[str, str]]:
+    blocking = [
+        item for item in questions if item["id"] in BLOCKING_QUESTIONS and item["status"] != "RESOLVED"
+    ]
+    clean_rows = [row for row in data if row["stage"] == "clean"]
+    clean_ready = all(row["exists"] for row in clean_rows)
+    features_ready = any(row["key"] == "events" and row["exists"] for row in data)
+    return [
+        {
+            "label": "決策定案",
+            "state": "done" if not blocking else "ready",
+            "detail": (
+                f"{len(blocking)} 個關鍵決策未定"
+                if blocking
+                else "Q1／Q2／Q3／Q5／Q6 已結案"
+            ),
+        },
+        {
+            "label": "資料抓取",
+            "state": "done" if clean_ready else "blocked",
+            "detail": (
+                "FinMind pilot 已抓取並快取"
+                if clean_ready
+                else "等待 D1 與 src/ingest"
+            ),
+        },
+        {
+            "label": "資料清洗",
+            "state": "done" if clean_ready else "blocked",
+            "detail": (
+                "核心 clean 檔已就位"
+                if clean_ready
+                else f"{sum(row['exists'] for row in clean_rows)}/{len(clean_rows)} 個 clean 檔"
+            ),
+        },
+        {
+            "label": "特徵建立",
+            "state": "done" if features_ready else ("ready" if build_reason is None else "blocked"),
+            "detail": (
+                "events.parquet 已存在"
+                if features_ready
+                else (build_reason or "可以執行 build")
+            ),
+        },
+        {
+            "label": "統計檢定",
+            "state": "done" if research_available else ("ready" if features_ready else "blocked"),
+            "detail": (
+                "報告與 summary 已產生"
+                if research_available
+                else ("可以執行主版本檢定" if features_ready else "需要 events.parquet")
+            ),
+        },
+    ]
+
+
+def _load_config_or_500() -> Config:
+    try:
+        return load_config()
+    except Exception as exc:  # noqa: BLE001 - 將設定錯誤轉成 API 訊息
+        raise HTTPException(status_code=500, detail=f"設定檔載入失敗：{exc}") from exc
+
+
+app = FastAPI(title="SURP × Flow Research Console", version="0.1.0")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+_reports_dir = PROJECT_ROOT / "reports"
+_reports_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/reports", StaticFiles(directory=_reports_dir), name="reports")
+manager = JobManager(PROJECT_ROOT)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@app.get("/", include_in_schema=False)
+def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/overview")
+def overview() -> dict[str, Any]:
+    cfg = _load_config_or_500()
+    questions_text = _read_text("docs/open_questions.md")
+    tasks_text = _read_text("docs/TASKS.md")
+    questions = parse_questions(questions_text)
+    counts = _question_counts(questions)
+    tasks = parse_tasks(tasks_text)
+    data = data_status()
+    pending = pending_config_paths(cfg)
+    build_reason = _build_reason(cfg, data, pending)
+    latest = manager.latest_by_action()
+    actions = _action_payloads(cfg, data, pending, latest)
+    open_questions = [item for item in questions if item["status"] != "RESOLVED"]
+
+    clean_rows = [row for row in data if row["stage"] == "clean"]
+    features_ready = any(row["key"] == "events" and row["exists"] for row in data)
+    research = _research_block()
+    if research["available"]:
+        stage = {"code": "REPORT", "label": "研究報告已產生"}
+    elif features_ready:
+        stage = {"code": "FEATURES", "label": "特徵表已建立"}
+    elif all(row["exists"] for row in clean_rows):
+        stage = {"code": "CLEAN", "label": "清洗資料已就位"}
+    else:
+        stage = {"code": "SCAFFOLD", "label": "骨架完成 · 尚未接入資料"}
+
+    return {
+        "generated_at": _now_iso(),
+        "project": {
+            "name": cfg.get("project.name"),
+            "seed": cfg.get("project.seed"),
+            "title": "台股月營收驚喜 × 法人籌碼",
+            "root": str(PROJECT_ROOT),
+        },
+        "git": _git_info(),
+        "stage": stage,
+        "decisions": counts,
+        "tasks": {
+            "done": tasks["done"],
+            "total": tasks["total"],
+            "percent": tasks["percent"],
+        },
+        "data": data,
+        "pending_config": pending,
+        "actions": actions,
+        "pipeline": _pipeline(questions, data, pending, build_reason, research["available"]),
+        "open_questions": open_questions[:6],
+        "last_runs": latest,
+        "research": research,
+        "ingest_progress": _ingest_progress(cfg),
+        "web": {
+            "refresh_seconds": cfg.get("web.refresh_seconds", 2),
+        },
+    }
+
+
+@app.get("/api/config")
+def config_view() -> dict[str, Any]:
+    cfg = _load_config_or_500()
+    return {
+        "path": "config/main.yaml",
+        "raw": cfg.raw,
+        "yaml": _read_text("config/main.yaml"),
+        "pending": pending_config_paths(cfg),
+    }
+
+
+@app.get("/api/questions")
+def questions_view() -> dict[str, Any]:
+    items = parse_questions(_read_text("docs/open_questions.md"))
+    return {"items": items, "counts": _question_counts(items)}
+
+
+@app.get("/api/tasks")
+def tasks_view() -> dict[str, Any]:
+    return parse_tasks(_read_text("docs/TASKS.md"))
+
+
+@app.get("/api/research")
+def research_view() -> dict[str, Any]:
+    summary = _research_summary()
+    if summary is None:
+        return {
+            "available": False,
+            "message": "尚未產生研究報告。請先完成資料抓取與特徵，再執行「主版本檢定」。",
+        }
+    report_path = PROJECT_ROOT / "reports" / "research_report.md"
+    report_html = ""
+    report_raw = ""
+    if report_path.is_file():
+        report_raw = report_path.read_text(encoding="utf-8")
+        report_html = markdown.markdown(
+            report_raw,
+            extensions=["tables", "fenced_code", "sane_lists", "toc"],
+            output_format="html5",
+        )
+        report_html = report_html.replace('src="figures/', 'src="/reports/figures/')
+        report_html = report_html.replace('src="./figures/', 'src="/reports/figures/')
+        report_html = report_html.replace('href="reports/', 'href="/reports/')
+        report_html = report_html.replace('href="./reports/', 'href="/reports/')
+    quality_path = PROJECT_ROOT / "reports" / "data_quality.md"
+    quality_html = ""
+    if quality_path.is_file():
+        quality_html = markdown.markdown(
+            quality_path.read_text(encoding="utf-8"),
+            extensions=["tables", "fenced_code", "sane_lists"],
+            output_format="html5",
+        )
+    return {
+        "available": True,
+        "summary": summary,
+        "report_html": report_html,
+        "report_raw": report_raw,
+        "data_quality_html": quality_html,
+        "report_url": "/reports/research_report.md",
+        "summary_url": "/reports/research_summary.json",
+    }
+
+
+@app.get("/api/docs")
+def docs_index() -> dict[str, Any]:
+    return {
+        "items": [
+            {"key": key, "title": value["title"], "path": value["path"]}
+            for key, value in DOCS.items()
+        ]
+    }
+
+
+@app.get("/api/docs/{key}")
+def doc_view(key: str) -> dict[str, Any]:
+    if key not in DOCS:
+        raise HTTPException(status_code=404, detail="未知文件")
+    raw = _read_text(DOCS[key]["path"])
+    html = markdown.markdown(
+        raw,
+        extensions=["tables", "fenced_code", "sane_lists", "toc"],
+        output_format="html5",
+    )
+    return {"key": key, "title": DOCS[key]["title"], "path": DOCS[key]["path"], "raw": raw, "html": html}
+
+
+@app.get("/api/runs")
+def runs(limit: int = 12) -> dict[str, Any]:
+    return {
+        "items": manager.list_recent(limit=max(1, min(limit, 50))),
+        "active": manager.active(),
+    }
+
+
+@app.get("/api/runs/{job_id}")
+def run_detail(job_id: str) -> dict[str, Any]:
+    job = manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="找不到這次執行")
+    return job.snapshot(include_output=True)
+
+
+@app.post("/api/runs", status_code=202)
+def start_run(payload: RunRequest) -> dict[str, Any]:
+    cfg = _load_config_or_500()
+    spec = ACTIONS.get(payload.action)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="未知動作")
+    data = data_status()
+    pending = pending_config_paths(cfg)
+    latest = manager.latest_by_action()
+    available = {
+        item["key"]: item for item in _action_payloads(cfg, data, pending, latest)
+    }[spec.key]
+    if not available["available"]:
+        raise HTTPException(status_code=409, detail=available["reason"] or "此動作目前不可執行")
+    try:
+        job = manager.start(spec)
+    except JobBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return job.snapshot()
+
+
+def run() -> None:
+    """啟動控制台（僅限 loopback）。"""
+    cfg = load_config()
+    host = str(cfg.get("web.host", "127.0.0.1"))
+    port = int(cfg.get("web.port", 8787))
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise SystemExit(
+            "控制台只允許綁定 loopback（127.0.0.1／localhost）；"
+            "需要遠端存取請使用 SSH tunnel。"
+        )
+    print(f"SURP × Flow Research Console → http://{host}:{port}")
+    uvicorn.run(app, host=host, port=port, log_level="info")
+
+
+if __name__ == "__main__":
+    run()

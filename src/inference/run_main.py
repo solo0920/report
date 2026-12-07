@@ -1,18 +1,23 @@
-"""主版本檢定入口（TASKS 第 3 週）。
+"""主版本檢定入口（SPEC 第 7 節）。
 
-尚未實作：等待第 1 週資料管線與第 2 週特徵表完成。
-規格見 SPEC.md 第 7 節；參數見 config/main.yaml。
+執行完整研究流程，輸出：
+    data/features/events.parquet
+    data/features/event_returns.parquet
+    data/features/monthly_portfolios.parquet
+    reports/research_report.md
+    reports/research_summary.json
+    reports/figures/*.png
+    reports/tables/*.csv
 """
 
 from __future__ import annotations
 
+from src.research.runner import run_main
+
 
 def main() -> None:
-    """CLI 入口；目前明確失敗，避免誤用未完成的分析。"""
-    raise SystemExit(
-        "主版本檢定尚未實作（TASKS 第 3 週）。"
-        "請先完成資料管線與 src/signals/build.py 的特徵表。"
-    )
+    """CLI 入口。"""
+    run_main()
 
 
 if __name__ == "__main__":

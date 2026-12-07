@@ -25,6 +25,7 @@ _REQUIRED_SECTIONS = (
     "project",
     "paths",
     "sample",
+    "data",
     "surp",
     "events",
     "universe",
@@ -32,6 +33,7 @@ _REQUIRED_SECTIONS = (
     "costs",
     "chips",
     "backtest",
+    "research",
     "inference",
     "data_quality",
     "environments",
@@ -151,6 +153,13 @@ def _validate_structure(data: dict[str, Any]) -> None:
         value = data["surp"][key]
         if not isinstance(value, int) or value <= 0:
             raise ConfigError(f"surp.{key} 必須是正整數")
+    if int(data["surp"]["sigma_ddof"]) < 0:
+        raise ConfigError("surp.sigma_ddof 不可為負")
+    if str(data["surp"].get("revenue_basis", "monthly")) not in {"monthly", "cumulative"}:
+        raise ConfigError("surp.revenue_basis 必須是 monthly 或 cumulative")
+    for key in ("sigma_exclude_jan_feb", "combine_jan_feb"):
+        if not isinstance(data["surp"].get(key, False), bool):
+            raise ConfigError(f"surp.{key} 必須是布林值")
 
     if not 1 <= int(data["events"]["conservative_entry_day"]) <= 31:
         raise ConfigError("events.conservative_entry_day 必須介於 1–31")
@@ -162,6 +171,13 @@ def _validate_structure(data: dict[str, Any]) -> None:
 
     if not 0.0 < float(data["liquidity"]["position_cap_pct_of_adv"]) <= 1.0:
         raise ConfigError("liquidity.position_cap_pct_of_adv 必須介於 (0, 1]")
+
+    if not str(data["data"]["start_date"]) < str(data["data"]["end_date"]):
+        raise ConfigError("data.start_date 必須早於 data.end_date")
+    if float(data["data"]["request_interval_seconds"]) < 0.0:
+        raise ConfigError("data.request_interval_seconds 不可為負")
+    if int(data["research"]["portfolio_value_twd"]) <= 0:
+        raise ConfigError("research.portfolio_value_twd 必須為正數")
 
     costs = data["costs"]
     if not 0.0 <= float(costs["fee_rate"]) < 1.0:

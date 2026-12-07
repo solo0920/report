@@ -60,6 +60,8 @@ uv run python -m src.ingest.run            # 抓資料
 uv run python -m src.signals.build         # 建特徵
 uv run python -m src.inference.run_main    # 主版本檢定
 uv run python -m src.inference.run_robust  # 穩健性表
+uv run python -m src.research.full         # 一鍵重跑（快取優先）
+uv run python -m src.web.app               # 本機研究控制台
 ```
 
 ## 協作原則（若兩人共用）

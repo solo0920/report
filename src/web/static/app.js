@@ -1,0 +1,1014 @@
+(() => {
+  "use strict";
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+  const PAGES = {
+    overview: {
+      title: "總覽",
+      eyebrow: "RESEARCH CONTROL ROOM",
+    },
+    research: {
+      title: "研究報告",
+      eyebrow: "PILOT RESULTS · 2013–2024",
+    },
+    actions: {
+      title: "操作台",
+      eyebrow: "PIPELINE & EXECUTION",
+    },
+    config: {
+      title: "參數",
+      eyebrow: "CONFIG / MAIN.YAML",
+    },
+    decisions: {
+      title: "決策",
+      eyebrow: "OPEN QUESTIONS & PREREGISTRATION",
+    },
+    tasks: {
+      title: "任務",
+      eyebrow: "TASKS / PROGRESS",
+    },
+    docs: {
+      title: "文件",
+      eyebrow: "SPEC · TASKS · AGENTS",
+    },
+  };
+
+  const CONFIG_LABELS = {
+    project: "專案",
+    paths: "路徑",
+    sample: "樣本切分",
+    data: "資料源",
+    surp: "SURP 定義",
+    events: "事件與進場",
+    universe: "宇宙",
+    liquidity: "流動性",
+    costs: "交易成本",
+    chips: "法人籌碼",
+    backtest: "回測",
+    research: "研究設定",
+    inference: "統計檢定",
+    data_quality: "資料品質",
+    environments: "分環境",
+    robustness: "穩健性 R1–R8",
+    web: "控制台",
+  };
+
+  const state = {
+    page: "overview",
+    overview: null,
+    research: null,
+    actions: null,
+    config: null,
+    questions: null,
+    tasks: null,
+    docsIndex: null,
+    docKey: "spec",
+    doc: null,
+    runs: null,
+    activeRun: null,
+    pollTimer: null,
+    decisionFilter: "ALL",
+    decisionQuery: "",
+    loading: false,
+  };
+
+  const esc = (value) =>
+    String(value ?? "").replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    }[char]));
+
+  const rich = (value) =>
+    esc(value).replace(/`([^`]+)`/g, "<code>$1</code>");
+
+  const num = (value, digits = 2, signed = false) => {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+    const text = Number(value).toFixed(digits);
+    return signed && Number(value) >= 0 ? `+${text}` : text;
+  };
+
+  const pct = (value, digits = 1, signed = false) => {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+    const text = `${(Number(value) * 100).toFixed(digits)}%`;
+    return signed && Number(value) >= 0 ? `+${text}` : text;
+  };
+
+  const fmtBytes = (bytes) => {
+    const value = Number(bytes || 0);
+    if (value >= 1e9) return `${(value / 1e9).toFixed(1)} GB`;
+    if (value >= 1e6) return `${(value / 1e6).toFixed(1)} MB`;
+    if (value >= 1e3) return `${(value / 1e3).toFixed(1)} KB`;
+    return `${value} B`;
+  };
+
+  const fmtDate = (value, withTime = false) => {
+    if (!value) return "—";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return new Intl.DateTimeFormat("zh-TW", withTime ? {
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+    } : {
+      year: "numeric", month: "2-digit", day: "2-digit",
+    }).format(date);
+  };
+
+  const fmtDuration = (seconds) => {
+    if (seconds === null || seconds === undefined || Number.isNaN(Number(seconds))) return "—";
+    const total = Math.max(0, Math.round(Number(seconds)));
+    if (total < 60) return `${total}s`;
+    const minutes = Math.floor(total / 60);
+    const rest = total % 60;
+    return `${minutes}m ${String(rest).padStart(2, "0")}s`;
+  };
+
+  const durationOf = (run) => {
+    if (!run || !run.started_at) return null;
+    const end = run.finished_at ? new Date(run.finished_at) : new Date();
+    const start = new Date(run.started_at);
+    return (end - start) / 1000;
+  };
+
+  const statusClass = (status) => {
+    const value = String(status || "").toLowerCase();
+    if (["open", "default", "resolved", "ok", "succeeded", "running", "queued", "failed", "blocked", "same", "skipped", "done", "doing", "winner", "loser"].includes(value)) {
+      return value;
+    }
+    return "";
+  };
+
+  const badge = (status, label) => {
+    const value = String(status || "");
+    return `<span class="pill ${statusClass(value)}">${esc(label || value)}</span>`;
+  };
+
+  const api = async (path, options = {}) => {
+    const response = await fetch(path, {
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+    let payload = null;
+    try { payload = await response.json(); } catch (_) { /* ignore */ }
+    if (!response.ok) {
+      throw new Error(payload?.detail || payload?.message || `HTTP ${response.status}`);
+    }
+    return payload;
+  };
+
+  const timeAgo = (value) => {
+    if (!value) return "—";
+    const diff = (Date.now() - new Date(value).getTime()) / 1000;
+    if (diff < 60) return "剛剛";
+    if (diff < 3600) return `${Math.floor(diff / 60)} 分鐘前`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} 小時前`;
+    return `${Math.floor(diff / 86400)} 天前`;
+  };
+
+  const showToast = (message, isError = false) => {
+    const toast = $("#toast");
+    toast.textContent = message;
+    toast.classList.toggle("error", isError);
+    toast.classList.add("show");
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => toast.classList.remove("show"), 3600);
+  };
+
+  const pageRoot = (page) => $(`#page-${page}`);
+
+  const setLoading = (loading) => {
+    state.loading = loading;
+    $("#page-loading").hidden = !loading;
+    $("#refresh-btn").classList.toggle("spinning", loading);
+  };
+
+  const currentPage = () => {
+    const key = location.hash.replace(/^#\//, "");
+    return PAGES[key] ? key : "overview";
+  };
+
+  const setHeader = (page) => {
+    const meta = PAGES[page];
+    $("#page-title").textContent = meta.title;
+    $("#page-eyebrow").textContent = meta.eyebrow;
+    $$(".nav a").forEach((link) => link.classList.toggle("active", link.dataset.nav === page));
+  };
+
+  const showOnly = (page) => {
+    $$(".page").forEach((section) => section.classList.toggle("active", section.dataset.page === page));
+  };
+
+  const renderError = (root, error) => {
+    root.innerHTML = `
+      <div class="panel error-panel">
+        <div class="panel-head"><h3>載入失敗</h3></div>
+        <p class="muted">${esc(error.message || error)}</p>
+        <button class="btn ghost small" data-refresh-page>重試</button>
+      </div>`;
+  };
+
+  async function showPage(page, force = false) {
+    if (!PAGES[page]) page = "overview";
+    state.page = page;
+    setHeader(page);
+    showOnly(page);
+    const root = pageRoot(page);
+    setLoading(true);
+    try {
+      if (!state.overview || force) {
+        state.overview = await api("/api/overview");
+        paintShell();
+      }
+      if (page === "overview") {
+        renderOverview();
+      } else if (page === "research") {
+        if (!state.research || force) state.research = await api("/api/research");
+        renderResearch();
+      } else if (page === "actions") {
+        if (!state.runs || force) state.runs = await api("/api/runs");
+        paintShell();
+        renderActions();
+        if (state.runs?.active) startPolling(state.runs.active.id, false);
+      } else if (page === "config") {
+        if (!state.config || force) state.config = await api("/api/config");
+        renderConfig();
+      } else if (page === "decisions") {
+        if (!state.questions || force) state.questions = await api("/api/questions");
+        renderDecisions();
+      } else if (page === "tasks") {
+        if (!state.tasks || force) state.tasks = await api("/api/tasks");
+        renderTasks();
+      } else if (page === "docs") {
+        if (!state.docsIndex || force) state.docsIndex = await api("/api/docs");
+        renderDocs();
+      }
+      setLoading(false);
+    } catch (error) {
+      setLoading(false);
+      renderError(root, error);
+    }
+  }
+
+  function paintShell() {
+    const overview = state.overview;
+    if (!overview) return;
+    $("#side-stage").textContent = overview.stage?.code || "—";
+    $("#side-commit").textContent = overview.git?.commit || "—";
+    $("#side-seed").textContent = overview.project?.seed ?? "—";
+    $("#side-commit").title = overview.git?.committed_at || "";
+    $("#nav-open-count").textContent = overview.decisions?.open ?? 0;
+    $("#nav-open-count").style.display = (overview.decisions?.open ?? 0) > 0 ? "" : "none";
+    $("#nav-report-dot").classList.toggle("on", Boolean(overview.research?.available));
+    $("#asof").textContent = `更新 ${timeAgo(overview.generated_at)}`;
+    $("#footer-status").textContent = overview.stage?.label || "";
+    $("#quick-test").disabled = Boolean(state.runs?.active);
+  }
+
+  function renderOverview() {    const overview = state.overview;
+    if (!overview) return;
+    const root = pageRoot("overview");
+    const decisions = overview.decisions || {};
+    const tasks = overview.tasks || {};
+    const data = overview.data || [];
+    const clean = data.filter((item) => item.stage === "clean");
+    const cleanReady = clean.filter((item) => item.exists).length;
+    const testRun = overview.last_runs?.tests;
+    const research = overview.research;
+    const headline = research?.headline;
+    const ingest = overview.ingest_progress;
+    const ingestLabel = ingest ? `${ingest.completed}/${ingest.total} 檔` : "—";
+    const openBlocking = (overview.open_questions || []).filter((q) => ["OPEN", "DEFAULT"].includes(q.status));
+    const reportReady = Boolean(research?.available);
+    const stageDone = ["REPORT", "FEATURES", "CLEAN"].includes(overview.stage?.code);
+
+    const quickFigures = reportReady ? `
+      <section class="panel" style="margin-top:14px">
+        <div class="panel-head">
+          <div><h3>最新研究快照</h3><p>Pilot 結果，非最終完整宇宙結論</p></div>
+          <button class="link-btn" data-goto="research">完整報告 →</button>
+        </div>
+        <div class="grid two">
+          <figure class="figure-card">
+            <img src="/reports/figures/performance.png" alt="累積報酬" loading="lazy" />
+            <figcaption>累積報酬：多空、Q5 與樣本等權基準</figcaption>
+          </figure>
+          <figure class="figure-card">
+            <img src="/reports/figures/ic.png" alt="SURP IC" loading="lazy" />
+            <figcaption>月頻 IC 與 12 個月滾動平均</figcaption>
+          </figure>
+        </div>
+      </section>` : "";
+
+    root.innerHTML = `
+      <section class="hero">
+        <div>
+          <span class="stage-badge ${stageDone ? "done" : ""}">${esc(overview.stage?.label || "SCAFFOLD")}</span>
+          <h2>月營收驚喜，<br><em>能不能交易？</em></h2>
+          <p>從 SURP 訊號、法人籌碼到扣成本後績效。所有研究決策、資料狀態與可執行動作都集中在這個控制台。</p>
+          <div class="hero-actions">
+            <button class="btn primary" data-goto="research">${reportReady ? "查看研究報告" : "查看研究進度"}</button>
+            <button class="btn ghost" data-goto="actions">前往操作台</button>
+            <button class="btn ghost" data-goto="decisions">檢視決策</button>
+          </div>
+        </div>
+        <div class="hero-aside">
+          <div class="signal-map">
+            ${[
+              ["01", "決策與參數", overview.decisions?.open ? `${overview.decisions.open} OPEN` : "已定案", overview.decisions?.open ? "" : "hot"],
+              ["02", "公開資料", `${ingestLabel} · ${cleanReady}/${clean.length} clean`, cleanReady === clean.length ? "hot" : ""],
+              ["03", "SURP × 籌碼", overview.data?.find((d) => d.key === "events")?.exists ? "events.parquet" : "尚未建立", overview.data?.find((d) => d.key === "events")?.exists ? "hot" : ""],
+              ["04", "統計檢定", reportReady ? "summary.json" : "待執行", reportReady ? "hot" : ""],
+              ["05", "報告與圖表", reportReady ? "已產生" : "待產生", reportReady ? "hot" : ""],
+            ].map(([number, label, sub, cls], index) => `
+              ${index ? '<span class="signal-line"></span>' : ""}
+              <div class="signal-node ${cls}">
+                <span class="num">${number}</span>
+                <span class="label">${label}</span>
+                <span class="sub">${esc(sub)}</span>
+              </div>`).join("")}
+          </div>
+        </div>
+      </section>
+
+      ${reportReady ? `
+      <div class="metric-grid">
+        ${metricCard("多空淨年化", pct(headline?.long_short_net_ann, 1, true), "50/50 · 扣成本", (headline?.long_short_net_ann || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("多空 Sharpe", num(headline?.long_short_sharpe, 2, true), "月頻，年化", (headline?.long_short_sharpe || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("最大回撤", pct(headline?.long_short_max_dd, 1), "多空 50/50", "neg")}
+        ${metricCard("IC 均值", num(headline?.ic_mean, 3, true), "Pearson", (headline?.ic_mean || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("ICIR", num(headline?.icir, 2, true), "IC 均值 / 標準差", (headline?.icir || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("樣本外 Sharpe", num(headline?.out_sample_sharpe, 2, true), "2020–2024", (headline?.out_sample_sharpe || 0) >= 0 ? "pos" : "neg")}
+      </div>` : ""}
+
+      <div class="stat-grid">
+        <div class="stat-card amber">
+          <div class="stat-label">待決問題</div>
+          <div class="stat-value">${decisions.open ?? 0}<small> OPEN</small></div>
+          <div class="stat-sub">${decisions.default ?? 0} 項暫採預設 · ${decisions.resolved ?? 0} 已結案</div>
+        </div>
+        <div class="stat-card teal">
+          <div class="stat-label">任務進度</div>
+          <div class="stat-value">${tasks.done ?? 0}<small> / ${tasks.total ?? 0}</small></div>
+          <div class="stat-sub">${num(tasks.percent, 1)}% 完成</div>
+        </div>
+        <div class="stat-card blue">
+          <div class="stat-label">清洗資料</div>
+          <div class="stat-value">${cleanReady}<small> / ${clean.length}</small></div>
+          <div class="stat-sub">${ingest ? `pilot 已抓取 ${ingest.completed}/${ingest.total} 檔` : "尚未開始抓取"}</div>
+        </div>
+        <div class="stat-card ${testRun?.status === "succeeded" ? "teal" : testRun?.status === "failed" ? "red" : ""}">
+          <div class="stat-label">最近測試</div>
+          <div class="stat-value" style="font-size:20px;padding-top:6px">${testRun ? badge(testRun.status) : '<span class="faint" style="font-size:13px">未執行</span>'}</div>
+          <div class="stat-sub">${testRun ? timeAgo(testRun.finished_at || testRun.started_at) : "可從操作台執行 pytest"}</div>
+        </div>
+      </div>
+
+      <div class="grid sidebar-main">
+        <section class="panel">
+          <div class="panel-head"><div><h3>研究管線</h3><p>目前階段與阻塞點</p></div><span class="mono">${esc(overview.stage?.code || "")}</span></div>
+          <div class="pipeline">
+            ${(overview.pipeline || []).map((step, index) => `
+              <div class="pipeline-step ${esc(step.state)}">
+                <span class="step-dot"></span>
+                <div class="pipeline-body"><strong>${esc(step.label)}</strong><span>${esc(step.detail)}</span></div>
+              </div>`).join("")}
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>下一步</h3><p>未結案或暫採預設的問題</p></div><button class="link-btn" data-goto="decisions">全部 →</button></div>
+          <div class="mini-list">
+            ${openBlocking.length ? openBlocking.slice(0, 6).map((item) => `
+              <div class="mini-item">
+                <span class="qid">${esc(item.id)}</span>
+                <span class="qtext"><strong>${rich(item.question)}</strong>${rich(item.handling || "")}</span>
+                ${badge(item.status)}
+              </div>`).join("") : '<div class="empty"><strong>沒有未結案問題</strong>目前設定已可執行主版本。</div>'}
+          </div>
+        </section>
+      </div>
+
+      ${quickFigures}
+
+      <section class="panel" style="margin-top:14px">
+        <div class="panel-head"><div><h3>資料檔案</h3><p>data/clean 與 data/features</p></div><span class="mono">${ingest ? ingestLabel : `${data.filter((d) => d.exists).length}/${data.length}`}</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>資料</th><th>階段</th><th>狀態</th><th class="num">大小</th><th>最後修改</th><th>路徑</th></tr></thead>
+            <tbody>
+              ${data.map((item) => `
+                <tr>
+                  <td><strong>${esc(item.label)}</strong></td>
+                  <td>${esc(item.stage)}</td>
+                  <td><span class="file-dot ${item.exists ? "ok" : ""}"></span>${item.exists ? "已就位" : "缺檔"}</td>
+                  <td class="num mono-cell">${item.exists ? fmtBytes(item.size_bytes) : "—"}</td>
+                  <td>${item.exists ? fmtDate(item.modified_at, true) : "—"}</td>
+                  <td class="mono-cell">${esc(item.path)}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function metricCard(label, value, sub, tone = "") {
+    return `<div class="metric-card ${tone}"><span>${esc(label)}</span><strong>${value}</strong><small>${esc(sub)}</small></div>`;
+  }
+
+  function renderResearch() {
+    const root = pageRoot("research");
+    const payload = state.research;
+    if (!payload) return;
+    if (!payload.available) {
+      root.innerHTML = `
+        <section class="research-hero">
+          <span class="stage-badge">REPORT PENDING</span>
+          <h2>研究報告尚未產生</h2>
+          <p>${esc(payload.message || "請先執行資料管線與主版本檢定。")}</p>
+          <div class="hero-actions">
+            <button class="btn primary" data-goto="actions">前往操作台</button>
+            <button class="btn ghost" data-goto="docs">查看 SPEC</button>
+          </div>
+        </section>`;
+      return;
+    }
+    const summary = payload.summary;
+    const h = summary.headline || {};
+    const pilot = summary.pilot || {};
+    const figures = summary.figures || [];
+    const caseFigures = (summary.cases || []).map((item) => ({
+      key: item.label,
+      title: `${item.winner ? "勝" : "敗"}：${item.stock_id} ${item.name}`,
+      path: item.chart,
+    }));
+    const allFigures = [...figures, ...caseFigures];
+    const reportHtml = String(payload.report_html || "").replace(/<img[^>]*>/g, "");
+    const qualityHtml = payload.data_quality_html || "";
+
+    root.innerHTML = `
+      <section class="research-hero">
+        <span class="stage-badge done">PILOT REPORT · ${esc(pilot.universe)} STOCKS</span>
+        <h2>營收驚喜 × 法人籌碼：<br>扣成本後還剩下什麼？</h2>
+        <p>這是可重現的 pilot：固定 ${esc(pilot.universe)} 檔樣本（含歷史下市股）、2013–2024、保守公告日、ADV 分級成本。
+        結果用來驗證研究管線與揭露限制，不取代完整上市櫃宇宙的最終結論。</p>
+        <div class="research-meta">
+          <span class="pill">${esc(pilot.data_source || "FinMind")}</span>
+          <span class="pill">${esc(pilot.entry_rule || "conservative")}</span>
+          <span class="pill">AUM ${num((pilot.portfolio_value_twd || 0) / 1e6, 0)}M</span>
+          <span class="pill">${esc(pilot.current)} 現行 + ${esc(pilot.delisted)} 下市</span>
+          <span class="pill default">selected sample · 非全市場</span>
+          <span class="pill default">${esc(fmtDate(summary.generated_at, true))}</span>
+        </div>
+        <div class="highlight-row">
+          <div class="highlight"><span>Q5 純多淨年化</span><strong class="${(h.q5_net_ann || 0) >= 0 ? "pos" : "neg"}">${pct(h.q5_net_ann, 1, true)}</strong></div>
+          <div class="highlight"><span>Q5 alpha（t）</span><strong class="amber">${pct(h.q5_alpha_ann, 1, true)} <small style="font-size:10px;color:var(--muted)">(${num(h.q5_alpha_t, 2, true)})</small></strong></div>
+          <div class="highlight"><span>多空 50/50 淨年化</span><strong class="${(h.long_short_net_ann || 0) >= 0 ? "pos" : "neg"}">${pct(h.long_short_net_ann, 1, true)}</strong></div>
+        </div>
+        <div class="hero-actions">
+          <a class="btn primary" href="/reports/research_report.md" target="_blank" rel="noreferrer">下載 Markdown</a>
+          <a class="btn ghost" href="/reports/research_summary.json" target="_blank" rel="noreferrer">下載 Summary JSON</a>
+        </div>
+        <div class="research-meta" style="margin-top:12px">
+          ${["performance", "quintiles", "ic", "fama_macbeth", "environments", "robustness", "capacity", "monthly_portfolios"].map((name) => `<a class="pill" href="/reports/tables/${name}.csv" target="_blank" rel="noreferrer">${name}.csv ↗</a>`).join("")}
+        </div>
+      </section>
+
+      <div class="metric-grid">
+        ${metricCard("多空淨年化", pct(h.long_short_net_ann, 1, true), "50/50，扣成本", (h.long_short_net_ann || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("多空 Sharpe", num(h.long_short_sharpe, 2, true), `${h.n_months || 0} 個月`, (h.long_short_sharpe || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("最大回撤", pct(h.long_short_max_dd, 1), "多空淨 50/50", "neg")}
+        ${metricCard("Q5 超額年化", pct(h.q5_excess_ann, 1, true), "相對樣本等權", (h.q5_excess_ann || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("IC / ICIR", `${num(h.ic_mean, 3, true)}`, `ICIR ${num(h.icir, 2, true)}`, (h.ic_mean || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("樣本外 Sharpe", num(h.out_sample_sharpe, 2, true), "2020–2024", (h.out_sample_sharpe || 0) >= 0 ? "pos" : "neg")}
+      </div>
+
+      ${figureGrid(allFigures)}
+
+      <section class="panel" style="margin-top:14px">
+        <div class="panel-head">
+          <div><h3>完整報告</h3><p>方法、表格、穩健性、限制與個股覆盤</p></div>
+          <button class="btn ghost small" data-toggle-report>展開 / 收起</button>
+        </div>
+        <div class="prose" id="report-prose">${reportHtml}</div>
+      </section>
+
+      <details class="raw-block">
+        <summary>資料品質報告</summary>
+        <div class="prose" style="padding:0 16px 18px">${qualityHtml}</div>
+      </details>
+    `;
+  }
+
+  function figureGrid(figures) {
+    if (!figures.length) return "";
+    return `<div class="report-figures">
+      ${figures.map((figure, index) => `
+        <figure class="figure-card ${["performance", "double_sort"].includes(figure.key) ? "wide" : ""}">
+          <img src="/reports/${esc(figure.path)}" alt="${esc(figure.title)}" loading="lazy" />
+          <figcaption>${esc(figure.title)}</figcaption>
+        </figure>`).join("")}
+    </div>`;
+  }
+
+  function renderActions() {
+    const root = pageRoot("actions");
+    const overview = state.overview;
+    if (!overview) return;
+    const actions = overview.actions || [];
+    const ingest = overview.ingest_progress;
+    const groups = ["驗證", "資料管線", "分析"];
+    const runs = state.runs?.items || [];
+    const active = state.runs?.active;
+    const icons = {
+      tests: '<path d="M9 3h6"/><path d="M10 3v6l-5 8.5A2 2 0 0 0 6.7 21h10.6a2 2 0 0 0 1.7-3.5L14 9V3"/><path d="M7.5 15h9"/>',
+      lint: '<path d="M5 5l14 14"/><path d="M19 5L5 19"/>',
+      ingest: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+      build: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/><circle cx="18" cy="17" r="2"/>',
+      full: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h10"/><path d="M17 15l3 3-3 3"/>',
+      main: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-7"/>',
+      robust: '<path d="M12 3l8 4v5c0 5-3.4 8-8 9-4.6-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/>',
+    };
+    root.innerHTML = `
+      ${ingest && ingest.completed < ingest.total ? `
+        <div class="config-banner" style="border-color:rgba(251,191,36,.18);background:var(--amber-dim);color:#ffe9b0">
+          <span style="font-size:16px">◔</span>
+          <div><strong>FinMind pilot 抓取進度 ${ingest.completed}/${ingest.total} 檔。</strong>
+          ${ingest.rate_limited ? "免費層額度已用完；稍後重試「抓取資料」會從快取續傳。" : "尚有股票未完成，可重跑抓取。"}</div>
+        </div>` : ""}
+      <div class="action-toolbar">
+        <div class="legend">
+          <span><i style="background:var(--teal)"></i>可用</span>
+          <span><i style="background:var(--amber)"></i>執行中</span>
+          <span><i style="background:var(--red)"></i>缺前置條件</span>
+        </div>
+        ${active ? `<button class="btn small" data-run-id="${esc(active.id)}">查看執行中：${esc(active.label)}</button>` : ""}
+      </div>
+      ${groups.map((group) => {
+        const list = actions.filter((action) => action.group === group);
+        if (!list.length) return "";
+        return `<section style="margin-bottom:18px">
+          <div class="panel-head" style="margin-bottom:10px"><div><h3>${esc(group)}</h3></div><span class="mono">${list.length} actions</span></div>
+          <div class="action-grid">
+            ${list.map((action) => {
+              const run = action.last_run;
+              return `<article class="action-card ${action.available ? "" : "locked"}">
+                <div class="action-top">
+                  <span class="action-icon"><svg viewBox="0 0 24 24">${icons[action.key] || icons.main}</svg></span>
+                  ${run ? badge(run.status, run.status) : '<span class="pill">READY</span>'}
+                </div>
+                <div>
+                  <h3>${esc(action.label)}</h3>
+                  <p>${esc(action.description)}</p>
+                </div>
+                <code class="action-code">${esc(action.command)}</code>
+                ${action.reason ? `<div class="lock-note">⛔ ${esc(action.reason)}</div>` : ""}
+                ${action.key === "ingest" && ingest && ingest.completed < ingest.total ? `<div class="lock-note">◔ 已抓取 ${ingest.completed}/${ingest.total} 檔${ingest.rate_limited ? "，免費額度用完，稍後可續傳" : ""}</div>` : ""}
+                <div class="action-foot">
+                  <span class="last-run">${run ? `${timeAgo(run.finished_at || run.started_at)} · ${fmtDuration(durationOf(run))}` : "尚未執行"}</span>
+                  <button class="btn ${action.available ? "primary" : "ghost"} small" data-action="${esc(action.key)}" ${action.available && !active ? "" : "disabled"}>
+                    ${action.available ? "執行" : "尚未開放"}
+                  </button>
+                </div>
+              </article>`;
+            }).join("")}
+          </div>
+        </section>`;
+      }).join("")}
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><h3>最近執行</h3><p>只保留本次伺服器啟動後的紀錄</p></div>
+          <span class="mono">${runs.length} runs</span>
+        </div>
+        ${runs.length ? `<div class="table-wrap"><table class="run-table">
+          <thead><tr><th>狀態</th><th>動作</th><th>開始</th><th class="num">耗時</th><th>Exit</th><th></th></tr></thead>
+          <tbody>${runs.map((run) => `
+            <tr>
+              <td><span class="run-status-dot ${esc(run.status)}"></span>${esc(run.status)}</td>
+              <td><strong>${esc(run.label)}</strong><div class="mono-cell">${esc(run.command)}</div></td>
+              <td>${fmtDate(run.started_at || run.created_at, true)}</td>
+              <td class="num">${fmtDuration(durationOf(run))}</td>
+              <td class="num">${run.returncode ?? "—"}</td>
+              <td><button class="link-btn" data-run-id="${esc(run.id)}">log</button></td>
+            </tr>`).join("")}</tbody>
+        </table></div>` : '<div class="empty"><strong>尚未有執行紀錄</strong>從上方選擇一個動作，或先跑測試。</div>'}
+      </section>
+    `;
+  }
+
+  function renderConfig() {
+    const root = pageRoot("config");
+    const payload = state.config;
+    if (!payload) return;
+    const raw = payload.raw || {};
+    const pending = payload.pending || [];
+    const sections = Object.keys(raw).sort((a, b) => {
+      const order = ["sample", "data", "surp", "events", "universe", "liquidity", "costs", "chips", "backtest", "research", "inference", "data_quality", "environments", "robustness", "paths", "project", "web"];
+      return order.indexOf(a) - order.indexOf(b);
+    });
+    root.innerHTML = `
+      <div class="config-banner">
+        <span style="font-size:16px">◈</span>
+        <div><strong>參數唯讀。</strong> 所有研究參數集中在 <code>config/main.yaml</code>；控制台不提供直接編輯，避免在產生結果後無意間改動已登記設定。${pending.length ? ` 目前仍有 ${pending.length} 個未決／未設定路徑。` : " 目前沒有未決的 null 參數。"}</div>
+      </div>
+      <div class="config-grid">
+        ${sections.map((key) => {
+          if (key === "robustness") {
+            return `<section class="panel config-card span-3">
+              <div class="config-head"><div><h3>${esc(CONFIG_LABELS[key] || key)}</h3></div><code>${esc(key)}</code></div>
+              <div class="robust-grid">
+                ${Object.entries(raw[key]).map(([version, overrides]) => `
+                  <div class="robust-item"><strong>${esc(version)}</strong><span>${esc(compact(overrides))}</span></div>`).join("")}
+              </div>
+            </section>`;
+          }
+          return `<section class="panel config-card ${["environments", "costs", "data", "sample"].includes(key) ? "span-2" : ""}">
+            <div class="config-head"><div><h3>${esc(CONFIG_LABELS[key] || key)}</h3></div><code>${esc(key)}</code></div>
+            <dl class="kv">${renderConfigRows(key, raw[key], key, pending)}</dl>
+          </section>`;
+        }).join("")}
+      </div>
+      <details class="raw-block">
+        <summary>原始 YAML（config/main.yaml）</summary>
+        <pre>${esc(payload.yaml)}</pre>
+      </details>
+    `;
+  }
+
+  function renderConfigRows(section, value, path, pending) {
+    if (value === null || value === undefined) {
+      return `<div class="kv-row"><dt>${esc(path.split(".").pop())}</dt><dd>${pending.includes(path) ? '<span class="pill open">待決</span>' : '<span class="pill">null</span>'}</dd></div>`;
+    }
+    if (typeof value !== "object" || Array.isArray(value)) {
+      return `<div class="kv-row"><dt>${esc(path.split(".").pop())}</dt><dd>${renderScalar(value, pending.includes(path))}</dd></div>`;
+    }
+    return Object.entries(value).map(([key, child]) => {
+      const childPath = path ? `${path}.${key}` : key;
+      if (child && typeof child === "object" && !Array.isArray(child)) {
+        return `<div class="kv-row" style="display:block"><dt style="margin-bottom:4px">${esc(key)}</dt><dd style="text-align:left;margin-left:0"><div class="nested">${renderConfigRows(section, child, childPath, pending)}</div></dd></div>`;
+      }
+      return `<div class="kv-row"><dt>${esc(key)}</dt><dd>${renderScalar(child, pending.includes(childPath))}</dd></div>`;
+    }).join("");
+  }
+
+  function renderScalar(value, isPending) {
+    if (isPending) return '<span class="pill open">待決</span>';
+    if (value === null || value === undefined) return '<span class="pill">null</span>';
+    if (typeof value === "boolean") return `<span class="value-bool">${value ? "true" : "false"}</span>`;
+    if (Array.isArray(value)) {
+      if (!value.length) return '<span class="pill">未使用</span>';
+      if (value.every((item) => typeof item !== "object")) {
+        return value.map((item) => `<span class="pill" style="margin-left:4px">${esc(item)}</span>`).join("");
+      }
+      if (value.every((item) => item && typeof item === "object")) {
+        return `<div class="tier-list">${value.map((item) => {
+          const cap = item.max_adv_twd ?? item.max_market_cap_twd;
+          return `<div class="tier"><span>${cap === null || cap === undefined ? "不限" : `≤ ${Number(cap).toLocaleString("en-US")}`}</span><strong>${esc(item.bps)} bps</strong></div>`;
+        }).join("")}</div>`;
+      }
+      return `<code>${esc(JSON.stringify(value))}</code>`;
+    }
+    if (typeof value === "number") return `<span class="mono-cell">${Number.isInteger(value) ? value : value.toFixed(4)}</span>`;
+    return `<span>${esc(value)}</span>`;
+  }
+
+  function compact(value) {
+    if (value === null || value === undefined) return "—";
+    if (typeof value !== "object") return String(value);
+    if (Array.isArray(value)) return value.map(compact).join(" / ");
+    return Object.entries(value).map(([key, child]) => `${key}: ${compact(child)}`).join(" · ");
+  }
+
+  function renderDecisions() {
+    const root = pageRoot("decisions");
+    const payload = state.questions;
+    if (!payload) return;
+    const counts = payload.counts || {};
+    const items = payload.items || [];
+    const filters = ["ALL", "OPEN", "DEFAULT", "RESOLVED"];
+    const filtered = items.filter((item) => {
+      if (state.decisionFilter !== "ALL" && item.status !== state.decisionFilter) return false;
+      const query = state.decisionQuery.trim().toLowerCase();
+      if (!query) return true;
+      return `${item.id} ${item.question} ${item.handling} ${item.status}`.toLowerCase().includes(query);
+    });
+    root.innerHTML = `
+      <div class="decision-toolbar">
+        <div class="count-chips">
+          <span class="count-chip">全部 <strong>${counts.total ?? 0}</strong></span>
+          <span class="count-chip open">OPEN <strong>${counts.open ?? 0}</strong></span>
+          <span class="count-chip default">DEFAULT <strong>${counts.default ?? 0}</strong></span>
+          <span class="count-chip resolved">RESOLVED <strong>${counts.resolved ?? 0}</strong></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="segmented">
+            ${filters.map((filter) => `<button data-decision-filter="${filter}" class="${state.decisionFilter === filter ? "active" : ""}">${filter}</button>`).join("")}
+          </div>
+          <label class="search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+            <input id="decision-search" type="search" placeholder="搜尋問題、處理方式…" value="${esc(state.decisionQuery)}" />
+          </label>
+        </div>
+      </div>
+      <section class="panel">
+        <div class="panel-head"><div><h3>決策登錄表</h3><p>OPEN／DEFAULT 需在正式結果前確認；RESOLVED 已寫入 config 或文件。</p></div><button class="link-btn" data-goto="docs">原始文件 →</button></div>
+        <div class="table-wrap">
+          <table class="decision-table">
+            <thead><tr><th style="width:56px">編號</th><th style="width:34%">問題</th><th style="width:80px">狀態</th><th>目前處理</th></tr></thead>
+            <tbody>
+              ${filtered.length ? filtered.map((item) => `
+                <tr>
+                  <td><span class="decision-id">${esc(item.id)}</span></td>
+                  <td><div class="decision-question">${rich(item.question)}</div></td>
+                  <td>${badge(item.status)}</td>
+                  <td><div class="decision-handling">${rich(item.handling)}</div></td>
+                </tr>`).join("") : '<tr><td colspan="4"><div class="empty"><strong>沒有符合條件的項目</strong>試試其他篩選或清空搜尋。</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderTasks() {
+    const root = pageRoot("tasks");
+    const tasks = state.tasks;
+    if (!tasks) return;
+    root.innerHTML = `
+      <section class="panel progress-card" style="margin-bottom:14px">
+        <div>
+          <div class="panel-head" style="margin-bottom:0"><div><h3>專案進度</h3><p>依 docs/TASKS.md 即時解析</p></div></div>
+          <div class="progress-track"><div class="progress-fill" style="width:${Math.min(100, Number(tasks.percent || 0))}%"></div></div>
+        </div>
+        <div class="progress-num">${tasks.done}<small> / ${tasks.total}</small><div class="faint" style="font-size:10px;letter-spacing:.08em">${num(tasks.percent, 1)}% COMPLETE</div></div>
+      </section>
+      <div class="task-grid">
+        ${(tasks.sections || []).filter((section) => section.items.length).map((section) => `
+          <section class="panel task-section">
+            <div class="panel-head" style="margin-bottom:8px"><div><h3>${esc(section.title)}</h3><p>${section.items.filter((item) => item.state === "done").length}/${section.items.length} 完成</p></div></div>
+            ${section.items.map((item) => `
+              <div class="task-item ${esc(item.state)}">
+                <span class="task-check">${item.state === "done" ? "✓" : ""}</span>
+                <span>${esc(item.text)}</span>
+              </div>`).join("")}
+          </section>`).join("")}
+      </div>
+    `;
+  }
+
+  function renderDocs() {
+    const root = pageRoot("docs");
+    const index = state.docsIndex;
+    if (!index) return;
+    const items = index.items || [];
+    root.innerHTML = `
+      <div class="docs-layout">
+        <div class="doc-list">
+          ${items.map((item) => `<button data-doc="${esc(item.key)}" class="${state.docKey === item.key ? "active" : ""}">${esc(item.title)}</button>`).join("")}
+        </div>
+        <section class="doc-body">
+          <div class="doc-toolbar">
+            <div><div class="eyebrow">DOCUMENT</div><h2 id="doc-title" style="margin:0;font-size:22px;letter-spacing:-.03em">${esc(items.find((item) => item.key === state.docKey)?.title || "")}</h2></div>
+            <div style="display:flex;gap:8px">
+              <button class="btn ghost small" id="doc-copy">複製原文</button>
+              <button class="btn ghost small" data-refresh-page>重新整理</button>
+            </div>
+          </div>
+          <div class="prose" id="doc-prose"><div class="page-loading"><span class="spinner"></span>載入文件…</div></div>
+        </section>
+      </div>
+    `;
+    loadDoc(state.docKey);
+  }
+
+  async function loadDoc(key) {
+    state.docKey = key;
+    $$("[data-doc]").forEach((button) => button.classList.toggle("active", button.dataset.doc === key));
+    const prose = $("#doc-prose");
+    if (!prose) return;
+    try {
+      const doc = await api(`/api/docs/${encodeURIComponent(key)}`);
+      state.doc = doc;
+      const title = $("#doc-title");
+      if (title) title.textContent = doc.title;
+      prose.innerHTML = doc.html;
+    } catch (error) {
+      prose.innerHTML = `<div class="empty"><strong>文件載入失敗</strong>${esc(error.message)}</div>`;
+    }
+  }
+
+  function openDrawer() {
+    $("#log-drawer").classList.add("open");
+    $("#log-drawer").setAttribute("aria-hidden", "false");
+    $("#drawer-backdrop").classList.add("open");
+  }
+
+  function openLightbox(source, alt = "圖表") {
+    $("#lightbox-image").src = source;
+    $("#lightbox-image").alt = alt;
+    $("#image-lightbox").classList.add("open");
+    $("#image-lightbox").setAttribute("aria-hidden", "false");
+  }
+
+  function closeLightbox() {
+    $("#image-lightbox").classList.remove("open");
+    $("#image-lightbox").setAttribute("aria-hidden", "true");
+    $("#lightbox-image").src = "";
+  }
+
+  function drawerIsOpen() {
+    return $("#log-drawer").classList.contains("open");
+  }
+
+  function closeDrawer() {
+    $("#log-drawer").classList.remove("open");
+    $("#log-drawer").setAttribute("aria-hidden", "true");
+    $("#drawer-backdrop").classList.remove("open");
+  }
+
+  function showRun(run, open = true) {
+    const status = run?.status || "idle";
+    const statusEl = $("#log-status");
+    statusEl.textContent = String(status).toUpperCase();
+    statusEl.className = `log-status ${status}`;
+    $("#log-title").textContent = run?.label || "執行紀錄";
+    $("#log-command").textContent = run?.command || "";
+    const meta = run
+      ? `${status} · ${fmtDate(run.started_at || run.created_at, true)} · ${fmtDuration(durationOf(run))}`
+      : "選擇一個動作開始，或查看最近的執行。";
+    $("#log-meta").textContent = meta;
+    const output = $("#log-output");
+    const nearBottom = output.scrollHeight - output.scrollTop - output.clientHeight < 60;
+    output.textContent = run?.output || (run ? "等待輸出…" : "尚無輸出。");
+    if (nearBottom || status === "running" || status === "queued") output.scrollTop = output.scrollHeight;
+    if (open) openDrawer();
+  }
+
+  async function startPolling(id, open = true) {
+    if (state.pollTimer) clearTimeout(state.pollTimer);
+    try {
+      const run = await api(`/api/runs/${id}`);
+      state.activeRun = run;
+      showRun(run, open || drawerIsOpen());
+      $("#quick-test").disabled = ["running", "queued"].includes(run.status);
+      if (["running", "queued"].includes(run.status)) {
+        state.pollTimer = setTimeout(() => startPolling(id, false), 900);
+      } else {
+        state.activeRun = null;
+        state.overview = null;
+        state.research = null;
+        state.runs = null;
+        state.config = null;
+        $("#quick-test").disabled = false;
+        showToast(run.status === "succeeded" ? `${run.label} 完成` : `${run.label} 失敗（exit ${run.returncode}）`, run.status !== "succeeded");
+        if (["actions", "overview", "research"].includes(state.page)) {
+          await showPage(state.page, true);
+        }
+        if (run.action === "main" || run.action === "robust") {
+          state.research = null;
+        }
+      }
+    } catch (error) {
+      $("#log-output").textContent += `\n[控制台] 讀取失敗：${error.message}\n`;
+    }
+  }
+
+  async function runAction(action) {
+    try {
+      const run = await api("/api/runs", {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      });
+      showToast(`已開始：${run.label}`);
+      showRun(run);
+      state.activeRun = run;
+      $("#quick-test").disabled = true;
+      $$("[data-action]").forEach((button) => { button.disabled = true; });
+      startPolling(run.id, false);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  async function runTests() {
+    await runAction("tests");
+  }
+
+  async function refreshCurrent() {
+    if (state.research) state.research = null;
+    if (state.runs) state.runs = null;
+    await showPage(state.page, true);
+  }
+
+  function bindEvents() {
+    window.addEventListener("hashchange", () => showPage(currentPage()));
+
+    document.addEventListener("click", (event) => {
+      const goto = event.target.closest("[data-goto]");
+      if (goto) {
+        event.preventDefault();
+        location.hash = `#/${goto.dataset.goto}`;
+        return;
+      }
+      const action = event.target.closest("[data-action]");
+      if (action && !action.disabled) {
+        event.preventDefault();
+        runAction(action.dataset.action);
+        return;
+      }
+      const runButton = event.target.closest("[data-run-id]");
+      if (runButton) {
+        event.preventDefault();
+        startPolling(runButton.dataset.runId, true);
+        return;
+      }
+      const docButton = event.target.closest("[data-doc]");
+      if (docButton) {
+        event.preventDefault();
+        loadDoc(docButton.dataset.doc);
+        return;
+      }
+      const figureImage = event.target.closest(".figure-card img");
+      if (figureImage) {
+        event.preventDefault();
+        openLightbox(figureImage.getAttribute("src"), figureImage.getAttribute("alt") || "圖表");
+        return;
+      }
+      const filter = event.target.closest("[data-decision-filter]");
+      if (filter) {
+        event.preventDefault();
+        state.decisionFilter = filter.dataset.decisionFilter;
+        renderDecisions();
+        return;
+      }
+      if (event.target.closest("[data-toggle-report]")) {
+        const prose = $("#report-prose");
+        if (prose) prose.hidden = !prose.hidden;
+        return;
+      }
+      if (event.target.closest("[data-refresh-page]")) {
+        refreshCurrent();
+        return;
+      }
+      if (event.target.closest("#refresh-btn")) {
+        refreshCurrent();
+        return;
+      }
+    });
+
+    $("#quick-test").addEventListener("click", runTests);
+    $("#log-close").addEventListener("click", closeDrawer);
+    $("#drawer-backdrop").addEventListener("click", closeDrawer);
+    $("#image-lightbox").addEventListener("click", (event) => {
+      if (event.target.id === "image-lightbox" || event.target.id === "lightbox-close") closeLightbox();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        closeLightbox();
+        closeDrawer();
+      }
+    });
+    $("#log-copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("#log-output").textContent || "");
+        showToast("已複製輸出");
+      } catch (error) {
+        showToast(`複製失敗：${error.message}`, true);
+      }
+    });
+    document.addEventListener("input", (event) => {
+      if (event.target.id === "decision-search") {
+        state.decisionQuery = event.target.value;
+        renderDecisions();
+        const input = $("#decision-search");
+        if (input) {
+          input.focus();
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
+      }
+    });
+    document.addEventListener("click", async (event) => {
+      if (event.target.closest("#doc-copy")) {
+        const raw = state.doc?.raw || "";
+        try {
+          await navigator.clipboard.writeText(raw);
+          showToast("已複製文件原文");
+        } catch (error) {
+          showToast(`複製失敗：${error.message}`, true);
+        }
+      }
+    });
+  }
+
+  async function boot() {
+    bindEvents();
+    const page = currentPage();
+    await showPage(page);
+    if (state.runs?.active) startPolling(state.runs.active.id, false);
+  }
+
+  boot();
+})();

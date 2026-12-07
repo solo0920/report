@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070b10" />
+  <meta name="description" content="台股月營收驚喜（SURP）× 法人籌碼研究控制台：資料、參數、決策、分析與圖表。" />
+  <title>SURP × Flow · Research Console</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1119'/%3E%3Crect x='1' y='1' width='62' height='62' rx='15' fill='none' stroke='%235eead4' stroke-opacity='.45'/%3E%3Ctext x='32' y='40' font-family='Arial,sans-serif' font-size='19' font-weight='700' text-anchor='middle' fill='%235eead4'%3ES%C3%97F%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="ambient" aria-hidden="true"></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="brand" href="#/overview" aria-label="SURP × Flow 首頁">
+        <span class="brand-mark">S<span>×</span>F</span>
+        <span class="brand-copy">
+          <strong>SURP × Flow</strong>
+          <small>Research Console</small>
+        </span>
+      </a>
+
+      <div class="side-label">工作區</div>
+      <nav class="nav" aria-label="主要導覽">
+        <a href="#/overview" data-nav="overview">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>總覽</span><span class="nav-badge" id="nav-open-count">0</span>
+        </a>
+        <a href="#/research" data-nav="research">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-7"/></svg>
+          <span>研究報告</span><span class="nav-dot" id="nav-report-dot"></span>
+        </a>
+        <a href="#/actions" data-nav="actions">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.7l5.2 3.3-5.2 3.3z"/></svg>
+          <span>操作台</span>
+        </a>
+        <a href="#/config" data-nav="config">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/></svg>
+          <span>參數</span>
+        </a>
+        <a href="#/decisions" data-nav="decisions">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.3a2.3 2.3 0 1 1 3.5 2c-.8.5-1.3.9-1.3 1.9"/><circle cx="12" cy="16.8" r=".7" fill="currentColor" stroke="none"/></svg>
+          <span>決策</span>
+        </a>
+        <a href="#/tasks" data-nav="tasks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l2.5 2.5L16 9"/></svg>
+          <span>任務</span>
+        </a>
+        <a href="#/docs" data-nav="docs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><path d="M14 3.5V8h4"/><path d="M9 12h6"/><path d="M9 15.5h6"/><path d="M9 19h4"/></svg>
+          <span>文件</span>
+        </a>
+      </nav>
+
+      <div class="side-label">專案</div>
+      <div class="side-meta">
+        <div><span>STAGE</span><strong id="side-stage">SCAFFOLD</strong></div>
+        <div><span>COMMIT</span><strong id="side-commit">—</strong></div>
+        <div><span>SEED</span><strong id="side-seed">—</strong></div>
+      </div>
+
+      <div class="side-footer">
+        <span class="local-pill"><span class="pulse"></span>LOCAL ONLY</span>
+        <p>只綁定 127.0.0.1。所有指令都在這台機器上執行。</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="title-stack">
+          <p class="eyebrow" id="page-eyebrow">RESEARCH CONTROL ROOM</p>
+          <h1 id="page-title">總覽</h1>
+        </div>
+        <div class="top-actions">
+          <span class="asof" id="asof">—</span>
+          <button class="icon-btn" id="refresh-btn" title="重新整理" aria-label="重新整理">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+          </button>
+          <button class="btn primary small" id="quick-test">執行測試</button>
+        </div>
+      </header>
+
+      <div class="page-loading" id="page-loading" hidden>
+        <span class="spinner"></span>載入中…
+      </div>
+
+      <section class="page" id="page-overview" data-page="overview"></section>
+      <section class="page" id="page-research" data-page="research"></section>
+      <section class="page" id="page-actions" data-page="actions"></section>
+      <section class="page" id="page-config" data-page="config"></section>
+      <section class="page" id="page-decisions" data-page="decisions"></section>
+      <section class="page" id="page-tasks" data-page="tasks"></section>
+      <section class="page" id="page-docs" data-page="docs"></section>
+
+      <footer class="footer">
+        <span>SURP × Flow · 台股月營收驚喜 × 法人籌碼</span>
+        <span id="footer-status">研究控制台</span>
+      </footer>
+    </main>
+  </div>
+
+  <div class="lightbox" id="image-lightbox" aria-hidden="true">
+    <img id="lightbox-image" alt="放大圖表" />
+    <button class="icon-btn lightbox-close" id="lightbox-close" aria-label="關閉圖表">✕</button>
+  </div>
+
+  <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <aside class="log-drawer" id="log-drawer" aria-hidden="true" aria-label="執行紀錄">    <div class="log-head">
+      <div>
+        <span class="log-status" id="log-status">IDLE</span>
+        <h2 id="log-title">執行紀錄</h2>
+      </div>
+      <button class="icon-btn" id="log-close" aria-label="關閉">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="log-meta" id="log-meta">選擇一個動作開始，或查看最近的執行。</div>
+    <pre class="log-output" id="log-output">尚無輸出。</pre>
+    <div class="log-foot">
+      <span class="mono" id="log-command"></span>
+      <button class="btn ghost small" id="log-copy">複製輸出</button>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript>這個控制台需要 JavaScript。</noscript>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

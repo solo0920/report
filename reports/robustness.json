@@ -1,0 +1,92 @@
+[
+  {
+    "version": "主版本",
+    "label": "保守公告日、20 日持有、1/99 縮尾",
+    "status": "ok",
+    "ann_return": -0.0562111475,
+    "sharpe": -0.8662361747,
+    "max_drawdown": -0.5498581686,
+    "hit_rate": 0.3521126761,
+    "note": "SPEC 主版本（pilot 採保守公告日；多空 50/50）"
+  },
+  {
+    "version": "R5",
+    "label": "統一次月 11 日進場",
+    "status": "same",
+    "ann_return": -0.0562111475,
+    "sharpe": -0.8662361747,
+    "max_drawdown": -0.5498581686,
+    "hit_rate": 0.3521126761,
+    "note": "與 pilot 主版本相同"
+  },
+  {
+    "version": "R7",
+    "label": "不重疊報酬橫斷面迴歸",
+    "status": "same",
+    "ann_return": -0.0562111475,
+    "sharpe": -0.8662361747,
+    "max_drawdown": -0.5498581686,
+    "hit_rate": 0.3521126761,
+    "note": "主版本近似；實際 cohort 可能有 0–2 日重疊（Q11）"
+  },
+  {
+    "version": "R3",
+    "label": "1–2 月合併計算 YoY",
+    "status": "skipped",
+    "ann_return": null,
+    "sharpe": null,
+    "max_drawdown": null,
+    "hit_rate": null,
+    "note": "pilot 未實作 11 期年度網格，報告列為限制"
+  },
+  {
+    "version": "R1",
+    "label": "預期值改 12 個月 YoY 平均",
+    "status": "ok",
+    "ann_return": -0.0441592275,
+    "sharpe": -0.5697697111,
+    "max_drawdown": -0.470098329,
+    "hit_rate": 0.4084507042,
+    "note": ""
+  },
+  {
+    "version": "R2",
+    "label": "累計營收 YoY 取代單月",
+    "status": "ok",
+    "ann_return": -0.0363871739,
+    "sharpe": -0.4970318024,
+    "max_drawdown": -0.4672530266,
+    "hit_rate": 0.4507042254,
+    "note": ""
+  },
+  {
+    "version": "R4",
+    "label": "σ 計算排除 1–2 月",
+    "status": "ok",
+    "ann_return": -0.063394724,
+    "sharpe": -0.9623063101,
+    "max_drawdown": -0.5882904735,
+    "hit_rate": 0.3873239437,
+    "note": ""
+  },
+  {
+    "version": "R6",
+    "label": "持有期改 60 個交易日（重疊）",
+    "status": "ok",
+    "ann_return": 0.0009621417,
+    "sharpe": 0.0692638778,
+    "max_drawdown": -0.4693667242,
+    "hit_rate": 0.4857142857,
+    "note": ""
+  },
+  {
+    "version": "R8",
+    "label": "縮尾改 5%／95%",
+    "status": "ok",
+    "ann_return": -0.0562111475,
+    "sharpe": -0.8662361747,
+    "max_drawdown": -0.5498581686,
+    "hit_rate": 0.3521126761,
+    "note": ""
+  }
+]

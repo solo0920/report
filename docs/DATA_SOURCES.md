@@ -1,0 +1,67 @@
+# 資料來源與 Pilot 宇宙
+
+本文件記錄 pilot 的資料抓取方式、欄位對應與已知偏誤。**Pilot 不是完整上市櫃宇宙**，
+正式版需依 `docs/open_questions.md` Q22 重建。
+
+## 1. 資料源
+
+- **FinMind API v4**：`https://api.finmindtrade.com/api/v4/data`
+- 使用免費層可逐檔取得的資料集：
+
+| 資料集 | 用途 | 主要欄位 |
+|---|---|---|
+| `TaiwanStockPrice` | 日行情 | `date`、`open/max/min/close`、`Trading_Volume`、`Trading_money`、`spread` |
+| `TaiwanStockMonthRevenue` | 月營收 | `revenue_year`、`revenue_month`、`revenue`、`date` |
+| `TaiwanStockInstitutionalInvestorsBuySell` | 法人 | `name`、`buy`、`sell`（股數） |
+| `TaiwanStockDividendResult` | 還原價 | `date`、`before_price`、`after_price` |
+| `TaiwanStockPER` | 價值控制 | `date`、`PBR`、`PER`、`dividend_yield` |
+
+- 免費層有 requests/hour 上限；超過時 API 回傳 HTTP 402。抓取器會停止、保留快取，
+  稍後重跑會從已下載的股票續傳。原始 JSON 存放於 `data/raw/finmind/`（gitignore）。
+
+## 2. Pilot 宇宙
+
+固定清單：`config/pilot_universe.csv`。
+
+- 來源：TWSE 上市公司基本資料（`t187ap03_L`）與終止上市公司清單（`suspendListing`）。
+- 現行股票：以 2026 年約當市值與產業為基礎，每個產業取市值前二，加上全市場市值前 30，
+  再隨機抽 8 檔中型股；共 84 檔。
+- 歷史下市股：13 檔 2013–2024 年間下市、且 FinMind 仍有月營收與價格資料的 TWSE 股票。
+- 刻意包含下市股以降低部分生存者偏誤，但**無法消除**以下偏誤：
+  - 以 2026 年市值與現行清單選股，再回測 2013–2024，存在選擇與前視偏誤。
+  - 未涵蓋完整上櫃（TPEx）與新上市／微型股。
+  - 下市股清單只取部分樣本，不是全部下市股。
+
+## 3. 清洗與還原
+
+- **還原價**：以 `TaiwanStockDividendResult` 的 `after_price / before_price` 作為除權息因子，
+  對該日之前的 OHLC 乘上累積因子。無成交或價格 ≤ 0 的列剔除。
+- **漲跌停**：以開盤價相對前一日收盤的 ±9.5% 門檻近似 `open_limit_up/down`；
+  不是交易所正式旗標（Q15）。
+- **月營收月份**：以 `revenue_year` 與 `revenue_month` 重建，不直接使用 `date`；
+  `date` 多為次月 1 日，並非實際公告日。
+- **法人**：外資 = `Foreign_Investor` + `Foreign_Dealer_Self`；投信 = `Investment_Trust`；
+  淨買超 = buy − sell（股數）。
+- **市值**：免費資料沒有可靠歷史市值；pilot 以 PBR 作 B/P 控制，滑價改用 60 日 ADV 分級。
+- **上市／下市日**：以第一筆／最後一筆行情日近似；下市日 = 最後行情日 + 1 天。
+
+## 4. 樣本與限制
+
+- 訊號期間：2013-01 至 2024-12；樣本內 2013–2019、樣本外 2020–2024。
+- 2024-12 訊號需要 2025 年價格，pilot 價格資料只到 2024-12-31，因此最後可評價 cohort
+  約在 2024-10。報告的 142 個月反映此限制。
+- 沒有逐檔公告日，主版本採用 SPEC 第 4 節允許的保守進場：次月 11 日（或之後第一個交易日）。
+- 詳細未決事項見 `docs/open_questions.md`。
+
+## 5. 重現
+
+```bash
+uv run python -m src.ingest.run
+uv run python -m src.inference.run_main
+```
+
+若要只重建分析、不重新抓取（快取優先）：
+
+```bash
+uv run python -m src.research.full
+```

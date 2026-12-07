@@ -181,3 +181,21 @@ def test_sigma_floor_applies(make_revenue, config_factory) -> None:
     expected = (first["yoy"] - first["expected_yoy"]) / 0.25
     assert first["surp_raw"] == pytest.approx(expected)
     assert first["surp_raw"] == pytest.approx(0.10 / 0.25)
+
+
+def test_cumulative_revenue_basis(make_revenue, config_factory) -> None:
+    cfg = config_factory(
+        {
+            "surp.sigma_floor": 0.001,
+            "surp.min_base_revenue_twd": 0.0,
+            "surp.revenue_basis": "cumulative",
+        }
+    )
+    frame = make_revenue(
+        "A",
+        "2019-01",
+        [100.0 + i for i in range(12)] + [120.0 + i for i in range(12)],
+    )
+    result = compute_surp(frame, cfg).set_index("revenue_month")
+    february = result.loc[pd.Timestamp("2020-02-01")]
+    assert february["yoy"] == pytest.approx((120.0 + 121.0) / (100.0 + 101.0) - 1.0)

@@ -14,6 +14,7 @@ Point-in-time：第 t 月的特徵只使用 t 月及以前的營收；σ 與期�
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from src.config import Config
@@ -88,6 +89,15 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     else:
         frame["announce_date"] = pd.NaT
 
+    revenue_basis = str(cfg.get("surp.revenue_basis", "monthly"))
+    if revenue_basis == "cumulative":
+        frame = frame.sort_values(["stock_id", "revenue_month"])
+        frame["revenue"] = frame.groupby(
+            ["stock_id", frame["revenue_month"].dt.year], sort=False
+        )["revenue"].cumsum()
+    elif revenue_basis != "monthly":
+        raise ValueError("surp.revenue_basis 必須是 'monthly' 或 'cumulative'")
+
     wide = frame.pivot(index="revenue_month", columns="stock_id", values="revenue")
     full_months = pd.period_range(wide.index.min(), wide.index.max(), freq="M")
     wide = wide.reindex(full_months)
@@ -98,8 +108,16 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     yoy = yoy.where(valid_base)
 
     expected = yoy.rolling(expectation_months, min_periods=expectation_months).mean().shift(1)
+    sigma_exclude_jan_feb = bool(cfg.get("surp.sigma_exclude_jan_feb", False))
+    if sigma_exclude_jan_feb:
+        sigma_input = yoy.copy()
+        sigma_input.loc[yoy.index.month.isin([1, 2]), :] = np.nan
+        sigma_min_periods = max(sigma_window - 2, 1)
+    else:
+        sigma_input = yoy
+        sigma_min_periods = sigma_window
     sigma = (
-        yoy.rolling(sigma_window, min_periods=sigma_window)
+        sigma_input.rolling(sigma_window, min_periods=sigma_min_periods)
         .std(ddof=ddof)
         .shift(1)
     )

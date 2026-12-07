@@ -15,6 +15,11 @@ data/raw/*
 data/clean/*
 data/features/*
 !data/**/.gitkeep
+data/_*/
+data/*.log
+data/*.pid
+data/*.csv
+data/*.json
 
 # 探索用 notebook 輸出
 notebooks/**/*.ipynb_checkpoints/

@@ -16,25 +16,41 @@ sample:
   in_sample_start: "2013-01-01"
   in_sample_end: "2019-12-31"
   out_sample_start: "2020-01-01"
+  out_sample_end: "2024-12-31"
+
+data:
+  provider: finmind
+  universe_file: config/pilot_universe.csv
+  raw_dir: data/raw/finmind
+  start_date: "2011-01-01"
+  end_date: "2025-01-01"
+  request_interval_seconds: 0.35
+  max_retries: 4
 
 surp:
   # YoY_t = Rev_t / Rev_{t-12} - 1
   yoy_lag_months: 12
+  # 主版本：單月營收；R2 可改 cumulative（累計營收 YoY）
+  revenue_basis: monthly
   # E[YoY_t] = 過去 3 個月 YoY 平均（不含當月）
   expectation_months: 3
   # σ_12m = 過去 12 個月 YoY 標準差（不含當月，見 docs/open_questions.md Q7）
   sigma_window: 12
   sigma_ddof: 1
-  # 分母下限；SPEC 要求寫入 config，數值待決（Q5）
-  sigma_floor: null
-  # 基期營收過低或為負者剔除；門檻待決（Q6）
-  min_base_revenue_twd: null
+  # R4：σ 計算排除 1–2 月
+  sigma_exclude_jan_feb: false
+  # R3：1–2 月合併（pilot 尚未實作，報告會標記）
+  combine_jan_feb: false
+  # 分母下限：10 個百分點（2026-12-08 決策，Q5）
+  sigma_floor: 0.10
+  # 基期營收低於 5,000 萬 TWD 或為負者剔除（Q6）
+  min_base_revenue_twd: 50000000
   # 橫斷面縮尾（每月）
   winsor_quantiles: [0.01, 0.99]
 
 events:
-  # actual：使用資料源實際公告日；conservative：統一次月 11 日（SPEC 第 4 節）
-  announcement_date_policy: actual
+  # 資料源無可驗證的逐檔公告日 → 主版本退為保守版本（SPEC 第 4 節、Q1）
+  announcement_date_policy: conservative
   conservative_entry_day: 11
   entry: next_trading_day_open
   skip_if_open_limit_up: true
@@ -45,23 +61,28 @@ universe:
 
 liquidity:
   adv_window_days: 60
-  # D2：60 日均成交金額門檻（TWD），待決
-  min_adv_twd: null
+  # D2：60 日均成交金額門檻（TWD）（Q2）
+  min_adv_twd: 30000000
   # SPEC 第 2 節：單檔部位上限為 60 日均成交金額的 5%
   position_cap_pct_of_adv: 0.05
 
 costs:
-  # 券商手續費 0.1425%，雙邊；折扣與最低手續費為暫定值，D3 一併確認
+  # 券商手續費 0.1425%，雙邊（Q3）
   fee_rate: 0.001425
   fee_discount: 0.6
   min_fee_twd: 20
   # 證交稅 0.3%，僅賣出
   tax_rate: 0.003
   slippage:
-    # D3：依市值分級的滑價（bps）。範例格式：
-    # - {max_market_cap_twd: 5000000000, bps: 30}
-    # - {max_market_cap_twd: null, bps: 10}
+    # 市值級距（若有市值資料時使用）
     tiers: []
+    # Pilot 使用 60 日均成交金額（ADV）分級；單位 TWD，bps 為單邊
+    # 這是資料限制下的替代假設，報告需揭露（Q3）
+    adv_tiers:
+      - {max_adv_twd: 50000000, bps: 45}
+      - {max_adv_twd: 500000000, bps: 30}
+      - {max_adv_twd: 2000000000, bps: 20}
+      - {max_adv_twd: null, bps: 10}
 
 chips:
   investors: ["foreign", "trust"]
@@ -75,6 +96,19 @@ backtest:
   holding_days: 20
   rebalance: monthly_non_overlapping
   weighting: equal
+
+research:
+  portfolio_value_twd: 100000000
+  annualization_days: 252
+  n_quantile_groups: 5
+  min_names_per_month: 20
+
+inference:
+  n_quantile_groups: 5
+  # 每月橫斷面最少檔數（統計穩健性下限，見 docs/open_questions.md Q17）
+  min_names_per_month: 20
+  # Fama-MacBeth 同時報告 lag 0、3、6（SPEC 第 7 節）
+  newey_west_lags: [0, 3, 6]
 
 inference:
   n_quantile_groups: 5
@@ -101,6 +135,12 @@ environments:
     label: "2022 空頭"
     start: "2022-01-01"
     end: "2022-12-31"
+
+# 本機研究控制台（只允許 loopback）
+web:
+  host: "127.0.0.1"
+  port: 8787
+  refresh_seconds: 2
 
 # 預先登記的穩健性版本（固定 8 項，不得新增或事後調整）
 robustness:
