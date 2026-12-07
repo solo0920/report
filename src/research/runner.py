@@ -13,6 +13,7 @@ import pandas as pd
 from src.backtest.costs import trade_cost
 from src.config import Config, load_config
 from src.inference.ic import cross_sectional_ic, ic_summary
+from src.report import versions
 from src.research import charts
 from src.research.metrics import (
     alpha_beta,
@@ -23,6 +24,7 @@ from src.research.metrics import (
     performance_stats,
 )
 from src.research.returns import attach_forward_returns, monthly_portfolios
+from src.research.universe import build_universe_tables
 from src.signals.build import build_features
 from src.signals.dates import trading_days_from_prices
 
@@ -38,11 +40,12 @@ FIGURE_FILES = {
 }
 
 
-def run_main(cfg: Config | None = None) -> dict[str, Any]:
+def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str, Any]:
     """執行主版本分析並寫出報告／圖表／summary。"""
     cfg = cfg or load_config()
-    figure_dir = cfg.resolve_path("paths.reports_dir") / "figures"
-    table_dir = cfg.resolve_path("paths.reports_dir") / "tables"
+    reports_dir = versions.output_dir(cfg, version)
+    figure_dir = reports_dir / "figures"
+    table_dir = reports_dir / "tables"
     figure_dir.mkdir(parents=True, exist_ok=True)
     table_dir.mkdir(parents=True, exist_ok=True)
 
@@ -55,6 +58,12 @@ def run_main(cfg: Config | None = None) -> dict[str, Any]:
     clean_dir = cfg.resolve_path("paths.clean_dir")
     prices = pd.read_parquet(clean_dir / "daily_prices.parquet")
     master = pd.read_parquet(clean_dir / "security_master.parquet")
+    revenue = pd.read_parquet(clean_dir / "monthly_revenue.parquet")
+    flows = pd.read_parquet(clean_dir / "institutional_flows.parquet")
+    universe = pd.read_csv(
+        cfg.resolve_path("data.universe_file"),
+        dtype={"stock_id": "string", "selected_as_of": "string"},
+    )
 
     print("[2/8] 計算 forward return 與月度分組組合", flush=True)
     event_returns = attach_forward_returns(events, prices, cfg)
@@ -63,6 +72,11 @@ def run_main(cfg: Config | None = None) -> dict[str, Any]:
     if monthly.empty or "long_short_net" not in monthly:
         raise RuntimeError("樣本不足，無法建立月度多空組合；請檢查資料與 min_names 設定")
     monthly.to_parquet(feature_dir / "monthly_portfolios.parquet", index=False)
+    universe_stats, q5_contributions = build_universe_tables(
+        cfg, universe, master, prices, revenue, flows, panel, reports_dir
+    )
+    universe_stats.to_parquet(feature_dir / "universe_stats.parquet", index=False)
+    q5_contributions.to_parquet(feature_dir / "q5_contributions.parquet", index=False)
 
     print("[3/8] 績效與 IC", flush=True)
     performance = {
@@ -168,7 +182,7 @@ def run_main(cfg: Config | None = None) -> dict[str, Any]:
     charts.plot_robustness(robustness, figure_dir / "robustness.png")
     charts.plot_capacity(capacity, figure_dir / "capacity.png")
     for key, (title, relative) in FIGURE_FILES.items():
-        path = cfg.resolve_path("paths.reports_dir") / relative
+        path = reports_dir / relative
         if path.is_file():
             figure_paths.append({"key": key, "title": title, "path": relative})
 
@@ -193,6 +207,8 @@ def run_main(cfg: Config | None = None) -> dict[str, Any]:
         figures=figure_paths,
         monthly=monthly,
     )
+    summary["result_version"] = reports_dir.name
+    summary["spec_version"] = "v3"
     _save_tables(
         table_dir,
         {
@@ -207,7 +223,6 @@ def run_main(cfg: Config | None = None) -> dict[str, Any]:
         },
     )
     report = _render_report(summary, cfg, master, panel, fm_raw)
-    reports_dir = cfg.resolve_path("paths.reports_dir")
     (reports_dir / "research_report.md").write_text(report, encoding="utf-8")
     (reports_dir / "research_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
@@ -536,7 +551,8 @@ def _render_report(
     lines: list[str] = [
         "# 台股月營收驚喜 × 法人籌碼｜Pilot 研究報告",
         "",
-        f"產生時間：{summary['generated_at']}　｜　資料源：{pilot['data_source']}　｜　"
+        f"產生時間：{summary['generated_at']}　｜　結果版本：{summary.get('result_version', '—')}"
+        f"（spec {summary.get('spec_version', '—')}）　｜　資料源：{pilot['data_source']}　｜　"
         f"宇宙：{pilot['universe']} 檔（{pilot['current']} 現行 + {pilot['delisted']} 下市）",
         "",
         "> **這是 pilot，不是最終論文。** "

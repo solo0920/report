@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from src.config import Config
-from src.signals.surp import compute_surp
+from src.signals.surp import compute_surp, winsorize_by_month
 
 
 def test_yoy_expectation_and_sigma(make_revenue, surp_config: Config) -> None:
@@ -199,3 +199,67 @@ def test_cumulative_revenue_basis(make_revenue, config_factory) -> None:
     result = compute_surp(frame, cfg).set_index("revenue_month")
     february = result.loc[pd.Timestamp("2020-02-01")]
     assert february["yoy"] == pytest.approx((120.0 + 121.0) / (100.0 + 101.0) - 1.0)
+
+
+def test_pit_winsorization_excludes_late_announcements() -> None:
+    values = pd.DataFrame(
+        [[float(i) for i in range(9)] + [10_000.0]],
+        index=pd.period_range("2021-01", periods=1, freq="M"),
+        columns=[f"S{i:02d}" for i in range(10)],
+    )
+    known = pd.DataFrame(
+        [[True] * 9 + [False]],
+        index=values.index,
+        columns=values.columns,
+    )
+    clipped = winsorize_by_month(values, (0.01, 0.99), known)
+    assert np.isnan(clipped.iloc[0, -1])
+    reference = winsorize_by_month(values.iloc[:, :9], (0.01, 0.99))
+    pd.testing.assert_series_equal(
+        clipped.iloc[0, :9], reference.iloc[0, :],
+        check_names=False,
+    )
+
+
+def test_late_revenue_does_not_change_other_stocks_winsorization(make_revenue, surp_config: Config) -> None:
+    rows = []
+    months = np.arange(36)
+    for stock in range(20):
+        growth = 0.02 + 0.01 * stock
+        revenues = (
+            100.0
+            * (1.0 + growth) ** months
+            * (1.0 + 0.04 * np.sin(2.0 * np.pi * months / 12.0))
+        )
+        rows.append(make_revenue(f"A{stock:02d}", "2019-01", revenues.tolist()))
+    b_revenues = (
+        100.0
+        * (1.0 + 0.1) ** months
+        * (1.0 + 0.04 * np.sin(2.0 * np.pi * months / 12.0))
+    )
+    b = make_revenue("B", "2019-01", b_revenues.tolist())
+    b.loc[b["revenue_month"] == pd.Timestamp("2021-06-01"), "announce_date"] = pd.Timestamp(
+        "2021-07-20"
+    )
+    full = pd.concat([*rows, b], ignore_index=True)
+
+    before = compute_surp(full, surp_config)
+    modified = full.copy()
+    late_mask = (modified["stock_id"] == "B") & (
+        modified["revenue_month"] == pd.Timestamp("2021-06-01")
+    )
+    modified.loc[late_mask, "revenue"] = modified.loc[late_mask, "revenue"] * 10.0
+    after = compute_surp(modified, surp_config)
+
+    target = (pd.Timestamp("2021-06-01"),)
+    before_a = before.loc[
+        (before["stock_id"] != "B") & before["revenue_month"].isin(target), ["stock_id", "surp"]
+    ].reset_index(drop=True)
+    after_a = after.loc[
+        (after["stock_id"] != "B") & after["revenue_month"].isin(target), ["stock_id", "surp"]
+    ].reset_index(drop=True)
+    pd.testing.assert_frame_equal(before_a, after_a)
+
+    b_row = after.loc[(after["stock_id"] == "B") & after["revenue_month"].isin(target)]
+    assert len(b_row) == 1
+    assert pd.isna(b_row["surp"].iloc[0])

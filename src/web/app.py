@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import markdown
+import pandas as pd
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -26,13 +27,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, Config, load_config
+from src.report import versions
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 DOCS: dict[str, dict[str, str]] = {
     "spec": {"title": "SPEC · 研究規格", "path": "docs/SPEC.md"},
     "tasks": {"title": "TASKS · 進度", "path": "docs/TASKS.md"},
-    "agents": {"title": "AGENTS · 協作規則", "path": "docs/AGENTS.md"},
+    "agents": {"title": "AGENTS · 協作規則", "path": "AGENTS.md"},
     "questions": {"title": "OPEN QUESTIONS · 待決問題", "path": "docs/open_questions.md"},
     "data": {"title": "DATA SOURCES · 資料源", "path": "docs/DATA_SOURCES.md"},
 }
@@ -486,26 +488,39 @@ def _git_info() -> dict[str, Any]:
     }
 
 
-def _research_summary() -> dict[str, Any] | None:
-    path = PROJECT_ROOT / "reports" / "research_summary.json"
-    if not path.is_file():
-        return None
+def _research_summary(
+    cfg: Config, version: str | None = None
+) -> tuple[str, dict[str, Any] | None]:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        resolved, directory = versions.resolve_for_read(cfg, version)
+    except versions.VersionError:
+        return version or versions.default_version(cfg), None
+    try:
+        return resolved, json.loads(
+            (directory / "research_summary.json").read_text(encoding="utf-8")
+        )
     except (json.JSONDecodeError, OSError):
-        return None
+        return resolved, None
 
 
-def _research_block() -> dict[str, Any]:
-    summary = _research_summary()
+def _research_block(cfg: Config, version: str | None = None) -> dict[str, Any]:
+    resolved, summary = _research_summary(cfg, version)
     if summary is None:
-        return {"available": False, "generated_at": None, "headline": None}
+        return {
+            "available": False,
+            "version": resolved,
+            "versions": versions.list_versions(cfg),
+            "generated_at": None,
+            "headline": None,
+        }
     return {
         "available": True,
+        "version": resolved,
+        "versions": versions.list_versions(cfg),
         "generated_at": summary.get("generated_at"),
         "headline": summary.get("headline"),
         "pilot": summary.get("pilot"),
-        "report_url": "/reports/research_report.md",
+        "report_url": f"/reports/{resolved}/research_report.md",
     }
 
 
@@ -617,7 +632,7 @@ def overview() -> dict[str, Any]:
 
     clean_rows = [row for row in data if row["stage"] == "clean"]
     features_ready = any(row["key"] == "events" and row["exists"] for row in data)
-    research = _research_block()
+    research = _research_block(cfg)
     if research["available"]:
         stage = {"code": "REPORT", "label": "研究報告已產生"}
     elif features_ready:
@@ -679,15 +694,84 @@ def tasks_view() -> dict[str, Any]:
     return parse_tasks(_read_text("docs/TASKS.md"))
 
 
+@app.get("/api/versions")
+def versions_view() -> dict[str, Any]:
+    cfg = _load_config_or_500()
+    return {
+        "items": versions.list_versions(cfg),
+        "default": versions.default_version(cfg),
+        "output": versions.output_version(cfg),
+    }
+
+
+@app.get("/api/universe")
+def universe_view(version: str | None = None) -> dict[str, Any]:
+    cfg = _load_config_or_500()
+    try:
+        resolved, directory = versions.resolve_for_read(cfg, version)
+    except versions.VersionError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    path = directory / "tables" / "universe_stats.csv"
+    if not path.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail=f"版本 {resolved} 缺少 universe_stats.csv；請重跑該版本的主版本檢定",
+        )
+    frame = pd.read_csv(path, dtype={"stock_id": "string", "selected_as_of": "string"})
+    rows = json.loads(frame.to_json(orient="records", force_ascii=False, date_format="iso"))
+    industry_counts = (
+        frame.groupby("industry").size().sort_values(ascending=False).rename("count").reset_index()
+    )
+    reason_counts = (
+        frame.groupby("selection_reason")
+        .size()
+        .sort_values(ascending=False)
+        .rename("count")
+        .reset_index()
+    )
+    group_counts = frame.groupby("group").size().rename("count").reset_index()
+    top = frame.sort_values("q5_contribution", ascending=False).head(10)
+    summary = json.loads((directory / "research_summary.json").read_text(encoding="utf-8"))
+    return {
+        "available": True,
+        "version": resolved,
+        "frozen": versions.is_frozen(cfg, resolved),
+        "versions": versions.list_versions(cfg),
+        "selected_as_of": str(frame["selected_as_of"].mode().iloc[0]) if len(frame) else None,
+        "rows": rows,
+        "meta": {
+            "universe": int(len(frame)),
+            "current": int((frame["group"] == "current").sum()),
+            "delisted": int((frame["group"] == "delisted").sum()),
+            "industries": int(frame["industry"].nunique()),
+            "q5_contribution_sum": float(frame["q5_contribution"].sum()),
+            "q5_contribution_total": float(
+                pd.read_csv(directory / "tables" / "monthly_portfolios.csv")["q5_gross"].sum()
+            ),
+            "report_generated_at": summary.get("generated_at"),
+            "industry_counts": json.loads(industry_counts.to_json(orient="records")),
+            "group_counts": json.loads(group_counts.to_json(orient="records")),
+            "reason_counts": json.loads(reason_counts.to_json(orient="records")),
+            "q5_top": json.loads(top.to_json(orient="records", force_ascii=False, date_format="iso")),
+        },
+    }
+
+
 @app.get("/api/research")
-def research_view() -> dict[str, Any]:
-    summary = _research_summary()
-    if summary is None:
-        return {
-            "available": False,
-            "message": "尚未產生研究報告。請先完成資料抓取與特徵，再執行「主版本檢定」。",
-        }
-    report_path = PROJECT_ROOT / "reports" / "research_report.md"
+def research_view(version: str | None = None) -> dict[str, Any]:
+    cfg = _load_config_or_500()
+    try:
+        resolved, directory = versions.resolve_for_read(cfg, version)
+    except versions.VersionError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    try:
+        summary = json.loads(
+            (directory / "research_summary.json").read_text(encoding="utf-8")
+        )
+    except (json.JSONDecodeError, OSError) as exc:
+        raise HTTPException(status_code=500, detail=f"summary 讀取失敗：{exc}") from exc
+
+    report_path = directory / "research_report.md"
     report_html = ""
     report_raw = ""
     if report_path.is_file():
@@ -697,11 +781,19 @@ def research_view() -> dict[str, Any]:
             extensions=["tables", "fenced_code", "sane_lists", "toc"],
             output_format="html5",
         )
-        report_html = report_html.replace('src="figures/', 'src="/reports/figures/')
-        report_html = report_html.replace('src="./figures/', 'src="/reports/figures/')
-        report_html = report_html.replace('href="reports/', 'href="/reports/')
-        report_html = report_html.replace('href="./reports/', 'href="/reports/')
-    quality_path = PROJECT_ROOT / "reports" / "data_quality.md"
+        report_html = report_html.replace(
+            'src="figures/', f'src="/reports/{resolved}/figures/'
+        )
+        report_html = report_html.replace(
+            'src="./figures/', f'src="/reports/{resolved}/figures/'
+        )
+        report_html = report_html.replace(
+            'href="reports/', f'href="/reports/{resolved}/'
+        )
+        report_html = report_html.replace(
+            'href="./reports/', f'href="/reports/{resolved}/'
+        )
+    quality_path = directory / "data_quality.md"
     quality_html = ""
     if quality_path.is_file():
         quality_html = markdown.markdown(
@@ -711,12 +803,16 @@ def research_view() -> dict[str, Any]:
         )
     return {
         "available": True,
+        "version": resolved,
+        "versions": versions.list_versions(cfg),
         "summary": summary,
         "report_html": report_html,
         "report_raw": report_raw,
         "data_quality_html": quality_html,
-        "report_url": "/reports/research_report.md",
-        "summary_url": "/reports/research_summary.json",
+        "report_url": f"/reports/{resolved}/research_report.md",
+        "summary_url": f"/reports/{resolved}/research_summary.json",
+        "tables_url": f"/reports/{resolved}/tables",
+        "figures_url": f"/reports/{resolved}/figures",
     }
 
 

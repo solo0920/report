@@ -21,16 +21,25 @@
 
 ## 2. Pilot 宇宙
 
-固定清單：`config/pilot_universe.csv`。
+固定清單：`config/pilot_universe.csv`（`selection_reason`、`selected_as_of` 已補齊）。
 
 - 來源：TWSE 上市公司基本資料（`t187ap03_L`）與終止上市公司清單（`suspendListing`）。
 - 現行股票：以 2026 年約當市值與產業為基礎，每個產業取市值前二，加上全市場市值前 30，
   再隨機抽 8 檔中型股；共 84 檔。
 - 歷史下市股：13 檔 2013–2024 年間下市、且 FinMind 仍有月營收與價格資料的 TWSE 股票。
+- 入選原因值：
+  - `industry_top2`：產業市值前二（61 檔）
+  - `mktcap_top30`：全市場市值前 30（15 檔）
+  - `random_mid`：中型股隨機（8 檔）
+  - `delisted`：歷史下市樣本（13 檔）
+- `selected_as_of`：2026-12-08。
 - 刻意包含下市股以降低部分生存者偏誤，但**無法消除**以下偏誤：
   - 以 2026 年市值與現行清單選股，再回測 2013–2024，存在選擇與前視偏誤。
   - 未涵蓋完整上櫃（TPEx）與新上市／微型股。
   - 下市股清單只取部分樣本，不是全部下市股。
+
+Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照、
+宇宙快照與 `universe_stats.csv` / `q5_contributions.csv`。
 
 ## 3. 清洗與還原
 
@@ -40,6 +49,9 @@
   不是交易所正式旗標（Q15）。
 - **月營收月份**：以 `revenue_year` 與 `revenue_month` 重建，不直接使用 `date`；
   `date` 多為次月 1 日，並非實際公告日。
+- **公告時間實測（2026-12-08）**：97 檔 `TaiwanStockMonthRevenue` 共 15,910 列，
+  `create_time` 全部為空、`date` 全部為次月 1 日，無逐檔公告時間。
+  因此 R5 實際公告日版本暫無資料源，標 N/A；正式版需接 MOPS 或其他可驗證來源（Q26）。
 - **法人**：外資 = `Foreign_Investor` + `Foreign_Dealer_Self`；投信 = `Investment_Trust`；
   淨買超 = buy − sell（股數）。
 - **市值**：免費資料沒有可靠歷史市值；pilot 以 PBR 作 B/P 控制，滑價改用 60 日 ADV 分級。

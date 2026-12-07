@@ -1,0 +1,97 @@
+# AGENTS.md
+
+## 專案目標
+台股「月營收意外驚喜（SURP）× 法人籌碼」因子研究，作為買方量化交易研究員求職作品。
+
+必讀文件（動工前）：
+- `AGENTS.md`（本文件）：協作與硬性規則
+- `docs/SPEC.md`（v3）：研究規格
+- `docs/TASKS.md`：進度與決策
+- `docs/WEB_SPEC.md`：控制台功能規格
+- `docs/DATA_SOURCES.md`、`docs/open_questions.md`：資料來源與已知限制
+
+> OpenCode 會從專案根目錄自動載入 `AGENTS.md`；以下所有路徑都以專案根目錄為基準。
+
+## 目前階段
+- Pilot v0（97 檔 TWSE）已完成並**凍結**，結果在 `reports/pilot_v0/`，不得覆寫。
+- 進行中：宇宙瀏覽頁、方法修正，之後建立完整宇宙正式版 v1。
+
+## 技術棧
+- Python 3.11+，套件管理 `uv`
+- 資料處理：沿用現有選擇（polars 或 pandas），不混用
+- 統計：`statsmodels`、`linearmodels`
+- 儲存：Parquet
+- 模糊搜尋：`rapidfuzz`
+- 圖表：`matplotlib`
+- 測試與檢查：`pytest`、`ruff`
+
+## 目錄結構
+```
+.
+├── AGENTS.md                  # OpenCode 自動載入（根目錄）
+├── config/
+│   ├── main.yaml              # 所有研究參數
+│   └── pilot_universe.csv     # 含 selection_reason、selected_as_of
+├── data/                      # gitignore
+│   ├── raw/  clean/  features/
+│   └── explore/               # 探索區專用，研究管線禁止讀取
+├── docs/
+│   ├── SPEC.md                # 研究規格
+│   ├── TASKS.md               # 進度與決策
+│   ├── WEB_SPEC.md            # 控制台規格
+│   ├── DATA_SOURCES.md
+│   └── open_questions.md
+├── src/
+│   ├── ingest/  clean/  signals/  backtest/  inference/  research/  report/
+│   └── web/                   # 控制台（僅 127.0.0.1）
+├── tests/
+└── reports/
+    ├── pilot_v0/              # 凍結
+    ├── （其他版本各自目錄）
+    └── README.md              # 版本與產出說明
+```
+
+## 硬性規則（違反會讓研究無效）
+1. **Point-in-time：** 特徵只能用訊號日當天已公開資料；每個特徵函式需有測試證明改動未來資料不會改變過去特徵值。
+2. **進場時點：** 主版本為次月 10 日之後的下一個交易日開盤；開盤鎖漲停視為無法成交。
+3. **宇宙：** 含歷史下市櫃股票。正式版禁止用今日市值或今日清單挑股。
+4. **參數：** 全部放 `config/main.yaml`。主版本只有一組；穩健性版本 R1–R8 於 `spec-v3-freeze` 之後**不得新增或調整**，也不得因結果不好而修改。
+5. **樣本切分：** 樣本內 2013–2019，樣本外 2020 起；樣本外只驗證，不得調參。
+6. **成本：** 績效預設扣除成本，淨報酬為主要結果。
+7. **無資訊量版本：** 若某穩健性版本與主版本結果完全相同，報告必須標示「無資訊量」；無法實作者標 N/A，不得悄悄略過。
+8. **凍結結果：** `reports/pilot_v0/` 不得覆寫；方法修正的新結果寫入新目錄並與舊版並列。
+9. **隔離：** `src/signals`、`src/inference`、`src/backtest` 不得讀取 `data/explore/`；探索區股票不得進入任何檢定。
+10. **不產生單檔績效：** 個股頁不得顯示單檔 Sharpe、單檔策略年化或回測曲線，也不得出現「買進／賣出／目標價」字樣。
+11. **不確定就標記：** 資料欄位、公告日、除權息處理有疑問時，寫入 `docs/open_questions.md`，不要自行假設後悄悄繼續。
+12. **不捏造引用：** 不得宣稱某學術論文或業界做法採用 X，除非有可查證來源。
+13. **結論保守：** Pilot 結果不得寫成「台股因子結論」；報告與網站必須標示宇宙版本與限制。
+
+## 程式規範
+- 型別註記必填；函式 docstring 說明輸入時點與輸出時點。
+- 每個資料表有 schema 檢查（欄位、型別、主鍵唯一）。
+- 圖表由腳本重現，不手動修圖。
+- 控制台所有可執行指令為後端白名單；不接受任意 shell；只綁定 `127.0.0.1`。
+- 外部 API 呼叫需遵守頻率限制，走快取與斷點續傳，不得同步阻塞前端。
+- commit 訊息：`feat|fix|data|test|docs: 說明`。
+- 提交前必須通過：`uv run pytest` 與 `uv run ruff check .`。
+
+## 常用指令
+```bash
+uv run pytest
+uv run ruff check .
+uv run python -m src.web.app            # 啟動控制台 127.0.0.1:8787
+uv run python -m src.research.full      # 一鍵重跑（快取優先）
+uv run python -m src.ingest.run
+uv run python -m src.inference.run_main
+```
+
+## 工作流程建議
+1. 讀 `TASKS.md`，只做目前階段的未完成項目。
+2. 修改方法前，先確認是否影響 SPEC；若影響，先改 SPEC 並說明版本。
+3. 每完成一項，更新 `TASKS.md` 勾選與 `docs/open_questions.md`。
+4. 任何會改變研究結果的修改，都要重跑並把新舊結果並列。
+
+## 協作原則（若兩人共用）
+- 共用：`src/ingest`、`src/clean`、`tests` 中的資料與偏誤測試。
+- 各自獨立：因子細節、結論、個股覆盤標的、簡報。
+- 共用程式碼修改走 PR，另一人 review。

@@ -1,33 +1,58 @@
 # Reports
 
-此目錄由 `src/research/runner.py` 自動產生，請勿手動修改數字或圖表。
+`reports/` 是**結果版本容器**；每個研究版本一個子目錄。網站與 API 以版本名稱讀取，
+不再假設結果在 `reports/` 根目錄。
 
-| 檔案 | 內容 |
+| 目錄 | 內容 |
 |---|---|
-| `research_report.md` | 完整 pilot 研究報告（方法、績效、FM、籌碼、穩健性、容量、個股覆盤、限制） |
-| `research_summary.json` | 網站與後續程式使用的結構化摘要（headline、tables、figures、cases） |
-| `data_quality.md` | 資料覆蓋、價格連續性、抓取失敗與已知限制 |
-| `robustness.json` | R1–R8 穩健性表（由 `run_robust` 更新） |
-| `figures/` | 報告與網站圖表（PNG，深色底） |
-| `tables/` | 可下載的 CSV 表格 |
+| `pilot_v0/` | **已凍結**的 Pilot v0（97 檔、SPEC v2 方法）；不得覆寫 |
+| `dev/` | 預設開發輸出（`research.output_version = dev`） |
+| 其他版本 | 例如未來的 `pilot_v1_method/` |
+
+每個版本目錄應包含：
+
+```
+<version>/
+├── MANIFEST.md             # 凍結版本才有：commit、設定快照、雜湊、抓取日、測試數
+├── research_report.md
+├── research_summary.json
+├── data_quality.md
+├── robustness.json
+├── config_main.yaml        # 設定快照（凍結版本）
+├── pilot_universe.csv      # 宇宙快照（凍結版本）
+├── figures/*.png
+└── tables/
+    ├── universe_stats.csv
+    ├── q5_contributions.csv
+    └── ...（IC、FM、環境、容量等）
+```
 
 ## 重現
 
 ```bash
-uv run python -m src.ingest.run
+# 寫入預設版本 dev（不得寫入 pilot_v0）
 uv run python -m src.inference.run_main
-uv run python -m src.inference.run_robust
+
+# 指定新版本
+uv run python -m src.inference.run_main --version pilot_v1_method
+
+# 資料抓取（快取優先）
+uv run python -m src.ingest.run
 ```
 
-網站：
+## 網站
 
 ```bash
 uv run python -m src.web.app
 # http://127.0.0.1:8787
 ```
 
+研究報告頁與宇宙頁都有版本選擇器；預設讀取 `research.default_result_version`
+（`pilot_v0`）。
+
 ## 注意
 
-- 這是 **pilot**，樣本與公告日處理有已知限制；請先讀 `research_report.md` 的「限制與下一步」。
+- **`pilot_v0/` 不得覆寫**；`src/report/versions.py` 會拒絕寫入含 `MANIFEST.md` 的版本。
 - 圖表由腳本重現，不手動修圖。
+- Pilot 的限制見 `pilot_v0/MANIFEST.md` 與 `pilot_v0/research_report.md`。
 - 若資料抓取被 FinMind 免費額度中斷，重跑時會從 `data/raw/finmind/` 快取續傳。

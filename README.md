@@ -7,7 +7,7 @@
 - 完整規格：[docs/SPEC.md](docs/SPEC.md)
 - 資料來源與 pilot 宇宙：[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)
-- 協作與硬性規則：[docs/AGENTS.md](docs/AGENTS.md)
+- 協作與硬性規則：[AGENTS.md](AGENTS.md)
 - 決策與限制：[docs/open_questions.md](docs/open_questions.md)
 
 ## 目前狀態（2026-12-08）
@@ -57,8 +57,8 @@ uv run python -m src.web.app
 
 ## 研究結果（pilot）
 
-完整內容見 [`reports/research_report.md`](reports/research_report.md) 與
-[`reports/research_summary.json`](reports/research_summary.json)。Pilot 為 97 檔
+完整內容見 [`reports/pilot_v0/research_report.md`](reports/pilot_v0/research_report.md) 與
+[`reports/pilot_v0/research_summary.json`](reports/pilot_v0/research_summary.json)。Pilot 為 97 檔
 （84 現行 + 13 下市）、142 個月、保守公告日、扣除交易成本：
 
 | 指標 | 結果 |
@@ -107,7 +107,7 @@ uv run python -m src.ingest.run
 # 2. 建 SURP／籌碼／控制變數
 uv run python -m src.signals.build
 
-# 3. 主版本檢定＋報告＋圖表
+# 3. 主版本檢定＋報告＋圖表（寫入 reports/dev；不會覆寫 pilot_v0）
 uv run python -m src.inference.run_main
 
 # 4. 穩健性總表
@@ -121,30 +121,30 @@ uv run python -m src.research.full
 
 ```
 reports/
-├── research_report.md
-├── research_summary.json
-├── data_quality.md
-├── robustness.json
-├── figures/*.png
-└── tables/*.csv
+├── pilot_v0/             # 凍結結果（docs/TASKS.md 階段 0）
+├── dev/                  # 預設開發輸出（research.output_version）
+├── （其他版本）/
+└── README.md
 ```
 
 ## 目錄結構
 
 ```
 .
+├── AGENTS.md                 # OpenCode 自動載入
 ├── config/main.yaml          # 所有研究參數（唯讀介面）
 ├── config/pilot_universe.csv # 固定 pilot 宇宙（含下市股）
 ├── data/                     # gitignore；raw / clean / features
-├── docs/                     # SPEC、TASKS、AGENTS、open_questions
-├── reports/                  # 報告、summary、圖表、表格
+├── docs/                     # SPEC、TASKS、WEB_SPEC、DATA_SOURCES、open_questions
+├── reports/                  # 結果版本容器：pilot_v0/、dev/
 ├── src/
 │   ├── ingest/               # FinMind 抓取與清洗
 │   ├── clean/                # 宇宙、還原價檢查
 │   ├── signals/              # SURP、進場日、籌碼、控制變數
 │   ├── backtest/             # 成本、部位上限
-│   ├── research/             # 報酬、統計、圖表、報告 runner
+│   ├── research/             # 報酬、統計、圖表、報告 runner、宇宙統計
 │   ├── inference/            # CLI：run_main / run_robust
+│   ├── report/               # 結果版本管理
 │   ├── web/                  # FastAPI 控制台與前端
 │   ├── config.py             # 設定載入、未決參數檢查
 │   └── schemas.py            # 每張表的欄位／型別／主鍵檢查

@@ -13,6 +13,10 @@
       title: "研究報告",
       eyebrow: "PILOT RESULTS · 2013–2024",
     },
+    universe: {
+      title: "宇宙",
+      eyebrow: "UNIVERSE / PILOT V0",
+    },
     actions: {
       title: "操作台",
       eyebrow: "PIPELINE & EXECUTION",
@@ -59,6 +63,14 @@
     page: "overview",
     overview: null,
     research: null,
+    researchVersion: null,
+    universe: null,
+    universeVersion: null,
+    universeQuery: "",
+    universeGroup: "ALL",
+    universeReason: "ALL",
+    universeIndustry: "ALL",
+    universeSort: { key: "stock_id", dir: 1 },
     actions: null,
     config: null,
     questions: null,
@@ -225,8 +237,19 @@
       if (page === "overview") {
         renderOverview();
       } else if (page === "research") {
-        if (!state.research || force) state.research = await api("/api/research");
+        if (!state.research || force) {
+          const query = state.researchVersion ? `?version=${encodeURIComponent(state.researchVersion)}` : "";
+          state.research = await api(`/api/research${query}`);
+          state.researchVersion = state.research.version || state.researchVersion;
+        }
         renderResearch();
+      } else if (page === "universe") {
+        if (!state.universe || force) {
+          const query = state.universeVersion ? `?version=${encodeURIComponent(state.universeVersion)}` : "";
+          state.universe = await api(`/api/universe${query}`);
+          state.universeVersion = state.universe.version || state.universeVersion;
+        }
+        renderUniverse();
       } else if (page === "actions") {
         if (!state.runs || force) state.runs = await api("/api/runs");
         paintShell();
@@ -283,6 +306,7 @@
     const openBlocking = (overview.open_questions || []).filter((q) => ["OPEN", "DEFAULT"].includes(q.status));
     const reportReady = Boolean(research?.available);
     const stageDone = ["REPORT", "FEATURES", "CLEAN"].includes(overview.stage?.code);
+    const researchBase = reportReady ? `/reports/${research.version}` : "";
 
     const quickFigures = reportReady ? `
       <section class="panel" style="margin-top:14px">
@@ -292,11 +316,11 @@
         </div>
         <div class="grid two">
           <figure class="figure-card">
-            <img src="/reports/figures/performance.png" alt="累積報酬" loading="lazy" />
+            <img src="${researchBase}/figures/performance.png" alt="累積報酬" loading="lazy" />
             <figcaption>累積報酬：多空、Q5 與樣本等權基準</figcaption>
           </figure>
           <figure class="figure-card">
-            <img src="/reports/figures/ic.png" alt="SURP IC" loading="lazy" />
+            <img src="${researchBase}/figures/ic.png" alt="SURP IC" loading="lazy" />
             <figcaption>月頻 IC 與 12 個月滾動平均</figcaption>
           </figure>
         </div>
@@ -310,6 +334,7 @@
           <p>從 SURP 訊號、法人籌碼到扣成本後績效。所有研究決策、資料狀態與可執行動作都集中在這個控制台。</p>
           <div class="hero-actions">
             <button class="btn primary" data-goto="research">${reportReady ? "查看研究報告" : "查看研究進度"}</button>
+            <button class="btn ghost" data-goto="universe">查看宇宙</button>
             <button class="btn ghost" data-goto="actions">前往操作台</button>
             <button class="btn ghost" data-goto="decisions">檢視決策</button>
           </div>
@@ -438,6 +463,9 @@
     const summary = payload.summary;
     const h = summary.headline || {};
     const pilot = summary.pilot || {};
+    const version = payload.version || state.researchVersion || "pilot_v0";
+    const base = `/reports/${encodeURIComponent(version)}`;
+    const versions = payload.versions || [];
     const figures = summary.figures || [];
     const caseFigures = (summary.cases || []).map((item) => ({
       key: item.label,
@@ -450,7 +478,7 @@
 
     root.innerHTML = `
       <section class="research-hero">
-        <span class="stage-badge done">PILOT REPORT · ${esc(pilot.universe)} STOCKS</span>
+        <span class="stage-badge done">PILOT REPORT · ${esc(pilot.universe)} STOCKS · ${esc(version)}</span>
         <h2>營收驚喜 × 法人籌碼：<br>扣成本後還剩下什麼？</h2>
         <p>這是可重現的 pilot：固定 ${esc(pilot.universe)} 檔樣本（含歷史下市股）、2013–2024、保守公告日、ADV 分級成本。
         結果用來驗證研究管線與揭露限制，不取代完整上市櫃宇宙的最終結論。</p>
@@ -461,6 +489,11 @@
           <span class="pill">${esc(pilot.current)} 現行 + ${esc(pilot.delisted)} 下市</span>
           <span class="pill default">selected sample · 非全市場</span>
           <span class="pill default">${esc(fmtDate(summary.generated_at, true))}</span>
+          <label class="version-select">結果版本
+            <select id="research-version">
+              ${versions.map((item) => `<option value="${esc(item.version)}" ${item.version === version ? "selected" : ""}>${esc(item.version)}${item.frozen ? " · frozen" : ""}</option>`).join("")}
+            </select>
+          </label>
         </div>
         <div class="highlight-row">
           <div class="highlight"><span>Q5 純多淨年化</span><strong class="${(h.q5_net_ann || 0) >= 0 ? "pos" : "neg"}">${pct(h.q5_net_ann, 1, true)}</strong></div>
@@ -468,11 +501,11 @@
           <div class="highlight"><span>多空 50/50 淨年化</span><strong class="${(h.long_short_net_ann || 0) >= 0 ? "pos" : "neg"}">${pct(h.long_short_net_ann, 1, true)}</strong></div>
         </div>
         <div class="hero-actions">
-          <a class="btn primary" href="/reports/research_report.md" target="_blank" rel="noreferrer">下載 Markdown</a>
-          <a class="btn ghost" href="/reports/research_summary.json" target="_blank" rel="noreferrer">下載 Summary JSON</a>
+          <a class="btn primary" href="${base}/research_report.md" target="_blank" rel="noreferrer">下載 Markdown</a>
+          <a class="btn ghost" href="${base}/research_summary.json" target="_blank" rel="noreferrer">下載 Summary JSON</a>
         </div>
         <div class="research-meta" style="margin-top:12px">
-          ${["performance", "quintiles", "ic", "fama_macbeth", "environments", "robustness", "capacity", "monthly_portfolios"].map((name) => `<a class="pill" href="/reports/tables/${name}.csv" target="_blank" rel="noreferrer">${name}.csv ↗</a>`).join("")}
+          ${["performance", "quintiles", "ic", "fama_macbeth", "environments", "robustness", "capacity", "monthly_portfolios"].map((name) => `<a class="pill" href="${base}/tables/${name}.csv" target="_blank" rel="noreferrer">${name}.csv ↗</a>`).join("")}
         </div>
       </section>
 
@@ -485,7 +518,7 @@
         ${metricCard("樣本外 Sharpe", num(h.out_sample_sharpe, 2, true), "2020–2024", (h.out_sample_sharpe || 0) >= 0 ? "pos" : "neg")}
       </div>
 
-      ${figureGrid(allFigures)}
+      ${figureGrid(allFigures, base)}
 
       <section class="panel" style="margin-top:14px">
         <div class="panel-head">
@@ -502,15 +535,233 @@
     `;
   }
 
-  function figureGrid(figures) {
+  function figureGrid(figures, base) {
     if (!figures.length) return "";
     return `<div class="report-figures">
       ${figures.map((figure, index) => `
         <figure class="figure-card ${["performance", "double_sort"].includes(figure.key) ? "wide" : ""}">
-          <img src="/reports/${esc(figure.path)}" alt="${esc(figure.title)}" loading="lazy" />
+          <img src="${base}/${esc(figure.path)}" alt="${esc(figure.title)}" loading="lazy" />
           <figcaption>${esc(figure.title)}</figcaption>
         </figure>`).join("")}
     </div>`;
+  }
+
+  const REASON_LABELS = {
+    industry_top2: "產業市值前二",
+    mktcap_top30: "市值前 30",
+    random_mid: "中型股隨機",
+    delisted: "下市樣本",
+  };
+
+  function renderUniverse() {
+    const root = pageRoot("universe");
+    const payload = state.universe;
+    if (!payload?.available) {
+      root.innerHTML = `<div class="panel empty"><strong>宇宙資料尚未建立</strong>${esc(payload?.message || "請先執行結果版本的主版本檢定。")}</div>`;
+      return;
+    }
+    const rows = payload.rows || [];
+    const meta = payload.meta || {};
+    const versions = payload.versions || [];
+    const version = payload.version || state.universeVersion || "pilot_v0";
+    const industries = [...new Set(rows.map((row) => row.industry).filter(Boolean))].sort();
+    const reasons = [...new Set(rows.map((row) => row.selection_reason).filter(Boolean))];
+    const industryBars = collapseIndustry(meta.industry_counts || [], 10);
+    const filtered = getUniverseRows(rows);
+
+    root.innerHTML = `
+      <div class="config-banner universe-banner">
+        <span style="font-size:16px">◈</span>
+        <div>
+          <strong>宇宙版本：${esc(version)}${payload.frozen ? "（已凍結）" : ""} · 基準日 ${esc(payload.selected_as_of || "—")}。</strong>
+          這是 Pilot 樣本：僅 TWSE、以 2026 年市值／產業與現行清單挑選、偏大型股，存在選擇與前視偏誤。
+          不可外推為全市場因子結論。詳見
+          <a href="/reports/${encodeURIComponent(version)}/research_report.md" target="_blank" rel="noreferrer">研究報告</a>、
+          <a href="#/docs">DATA SOURCES／Q22</a>。
+        </div>
+      </div>
+
+      <section class="research-hero" style="padding:24px 28px">
+        <div style="display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:flex-start">
+          <div>
+            <span class="stage-badge done">UNIVERSE · ${esc(meta.universe)} STOCKS</span>
+            <h2 style="font-size:clamp(24px,3.2vw,38px);margin-bottom:8px">研究樣本長什麼樣子？</h2>
+            <p>宇宙是回測的唯一股票集合。這頁把 97 檔的成分、資料覆蓋、Q5 入選與報酬貢獻攤開，讓取樣偏誤可以被檢查，而不是藏在 CSV 裡。</p>
+          </div>
+          <label class="version-select" style="margin-top:4px">結果版本
+            <select id="universe-version">
+              ${versions.map((item) => `<option value="${esc(item.version)}" ${item.version === version ? "selected" : ""}>${esc(item.version)}${item.frozen ? " · frozen" : ""}</option>`).join("")}
+            </select>
+          </label>
+        </div>
+        <div class="research-meta">
+          <span class="pill">${meta.current} 現行</span>
+          <span class="pill">${meta.delisted} 下市</span>
+          <span class="pill">${meta.industries} 產業</span>
+          <span class="pill default">Q5 貢獻合計（算術） ${pct(meta.q5_contribution_sum, 1, true)}</span>
+          <span class="pill default">報告 ${esc(fmtDate(meta.report_generated_at, true))}</span>
+        </div>
+      </section>
+
+      <div class="universe-charts">
+        <section class="panel">
+          <div class="panel-head"><div><h3>產業組成</h3><p>檔數；金融／電子權重較高</p></div><span class="mono">${meta.industries} 類</span></div>
+          <div class="bar-list">${barList(industryBars, "industry", "count", (value) => `${value} 檔`)}</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>入選原因</h3><p>selection_reason</p></div></div>
+          <div class="bar-list">${barList(meta.reason_counts || [], "selection_reason", "count", (value) => `${value} 檔`, REASON_LABELS)}</div>
+          <div class="composition-split">${barList(meta.group_counts || [], "group", "count", (value) => `${value} 檔`, {current: "現行", delisted: "下市"})}</div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>Q5 貢獻前 10</h3><p>毛報酬貢獻（算術加總） ${pct(meta.q5_contribution_sum, 1, true)}</p></div><span class="mono">集中度</span></div>
+          <div class="bar-list">${barList(meta.q5_top || [], "name", "q5_contribution", (value) => pct(value, 1, true), null, "stock_id")}</div>
+        </section>
+      </div>
+
+      <section class="panel" style="margin-top:14px">
+        <div class="panel-head">
+          <div><h3>成分股</h3><p>搜尋、排序、篩選；匯出目前結果</p></div>
+          <button class="btn ghost small" id="universe-export">匯出 CSV</button>
+        </div>
+        <div class="universe-toolbar">
+          <label class="search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+            <input id="universe-search" type="search" placeholder="搜尋代號、名稱、產業…" value="${esc(state.universeQuery)}" />
+          </label>
+          <select id="universe-group" class="filter-select">
+            <option value="ALL">全部狀態</option>
+            <option value="current" ${state.universeGroup === "current" ? "selected" : ""}>現行</option>
+            <option value="delisted" ${state.universeGroup === "delisted" ? "selected" : ""}>下市</option>
+          </select>
+          <select id="universe-reason" class="filter-select">
+            <option value="ALL">全部入選原因</option>
+            ${reasons.map((reason) => `<option value="${esc(reason)}" ${state.universeReason === reason ? "selected" : ""}>${esc(REASON_LABELS[reason] || reason)}</option>`).join("")}
+          </select>
+          <select id="universe-industry" class="filter-select">
+            <option value="ALL">全部產業</option>
+            ${industries.map((industry) => `<option value="${esc(industry)}" ${state.universeIndustry === industry ? "selected" : ""}>${esc(industry)}</option>`).join("")}
+          </select>
+          <span class="universe-count">${filtered.length} / ${rows.length} 檔</span>
+        </div>
+        <div class="table-wrap universe-table-wrap">
+          <table class="universe-table">
+            <thead>
+              <tr>
+                ${universeHeader("代號 / 名稱", "stock_id")}
+                ${universeHeader("產業", "industry")}
+                ${universeHeader("狀態", "group")}
+                <th>下市日</th>
+                ${universeHeader("入選原因", "selection_reason")}
+                <th>資料起訖</th>
+                ${universeHeader("月營收", "revenue_months", true)}
+                ${universeHeader("日行情", "price_days", true)}
+                ${universeHeader("法人", "flow_days", true)}
+                ${universeHeader("Q5 月數", "q5_months", true)}
+                ${universeHeader("平均 SURP", "avg_surp", true)}
+                ${universeHeader("Q5 貢獻", "q5_contribution", true)}
+                ${universeHeader("占比", "q5_contribution_share", true)}
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.length ? filtered.map((row) => `
+                <tr title="個股探索區為階段 4；目前僅顯示宇宙統計">
+                  <td><strong>${esc(row.stock_id)}</strong><div class="muted">${esc(row.name)}</div></td>
+                  <td>${esc(row.industry)}</td>
+                  <td>${row.group === "delisted" ? '<span class="pill loser">下市</span>' : '<span class="pill ok">現行</span>'}</td>
+                  <td>${row.delisting_date_approx ? `${fmtDate(row.delisting_date)} <span class="faint">近似</span>` : "—"}</td>
+                  <td>${esc(REASON_LABELS[row.selection_reason] || row.selection_reason)}</td>
+                  <td class="mono-cell">${coverage(row)}</td>
+                  <td class="num">${row.revenue_months ?? 0}</td>
+                  <td class="num">${row.price_days ?? 0}</td>
+                  <td class="num">${row.flow_days ?? 0}</td>
+                  <td class="num">${row.q5_months ?? 0}</td>
+                  <td class="num">${num(row.avg_surp, 2, true)}</td>
+                  <td class="num ${Number(row.q5_contribution) >= 0 ? "pos-text" : "neg-text"}">${pct(row.q5_contribution, 1, true)}</td>
+                  <td class="num">${pct(row.q5_contribution_share, 2)}</td>
+                </tr>`).join("") : '<tr><td colspan="13"><div class="empty"><strong>沒有符合條件的股票</strong>試試其他搜尋或篩選。</div></td></tr>'}
+            </tbody>
+          </table>
+        </div>
+        <p class="faint" style="margin:10px 2px 0;font-size:9px">Q5 貢獻為月頻毛報酬的算術加總，權重已套用 5% ADV 上限；不是單檔策略績效，也不是投資建議。</p>
+      </section>
+    `;
+  }
+
+  function universeHeader(label, key, numeric = false) {
+    const arrow = state.universeSort.key === key ? (state.universeSort.dir > 0 ? " ↑" : " ↓") : "";
+    return `<th class="${numeric ? "num" : ""}" data-universe-sort="${key}" style="cursor:pointer">${label}${arrow}</th>`;
+  }
+
+  function coverage(row) {
+    if (!row.price_start || !row.price_end) return "—";
+    return `${fmtDate(row.price_start)}–${fmtDate(row.price_end)}`;
+  }
+
+  function collapseIndustry(items, limit = 10) {
+    const sorted = [...items].sort((a, b) => Number(b.count) - Number(a.count));
+    if (sorted.length <= limit) return sorted;
+    const top = sorted.slice(0, limit);
+    const rest = sorted.slice(limit);
+    top.push({
+      industry: `其他 ${rest.length} 類`,
+      count: rest.reduce((sum, item) => sum + Number(item.count || 0), 0),
+    });
+    return top;
+  }
+
+  function barList(items, labelKey, valueKey, formatter, labelMap = null, secondaryKey = null) {    if (!items.length) return '<div class="empty">尚無資料</div>';
+    const max = Math.max(...items.map((item) => Math.abs(Number(item[valueKey]) || 0)), 0.000001);
+    return items.map((item) => {
+      const label = labelMap?.[item[labelKey]] || item[labelKey];
+      const value = Number(item[valueKey]) || 0;
+      const secondary = secondaryKey ? item[secondaryKey] : "";
+      return `<div class="bar-row">
+        <div class="bar-label"><span>${esc(label)}${secondary ? ` <em>${esc(secondary)}</em>` : ""}</span><strong>${formatter(value)}</strong></div>
+        <div class="bar-track"><div class="bar-fill ${value < 0 ? "negative" : ""}" style="width:${Math.max(2, Math.abs(value) / max * 100)}%"></div></div>
+      </div>`;
+    }).join("");
+  }
+
+  function getUniverseRows(rows = null) {
+    const data = rows || state.universe?.rows || [];
+    const query = state.universeQuery.trim().toLowerCase();
+    const filtered = data.filter((row) => {
+      if (state.universeGroup !== "ALL" && row.group !== state.universeGroup) return false;
+      if (state.universeReason !== "ALL" && row.selection_reason !== state.universeReason) return false;
+      if (state.universeIndustry !== "ALL" && row.industry !== state.universeIndustry) return false;
+      if (!query) return true;
+      return `${row.stock_id} ${row.name} ${row.industry} ${row.selection_reason}`.toLowerCase().includes(query);
+    });
+    const { key, dir } = state.universeSort;
+    const numeric = new Set(["revenue_months", "price_days", "flow_days", "q5_months", "avg_surp", "q5_contribution", "q5_contribution_share"]);
+    return filtered.sort((a, b) => {
+      const left = a[key];
+      const right = b[key];
+      if (numeric.has(key)) return ((Number(left) || 0) - (Number(right) || 0)) * dir;
+      return String(left || "").localeCompare(String(right || ""), "zh-Hant") * dir;
+    });
+  }
+
+  function downloadUniverseCsv() {
+    const rows = getUniverseRows();
+    const version = state.universe?.version || "pilot_v0";
+    const headers = ["stock_id", "name", "industry", "group", "selection_reason", "selected_as_of", "delisting_date", "price_start", "price_end", "price_days", "revenue_start", "revenue_end", "revenue_months", "flow_days", "avg_surp", "q5_months", "q5_contribution", "q5_contribution_share"];
+    const escapeCsv = (value) => {
+      const text = value === null || value === undefined ? "" : String(value);
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const csv = [headers.join(","), ...rows.map((row) => headers.map((key) => escapeCsv(row[key])).join(","))].join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `universe_${version}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast(`已匯出 ${rows.length} 檔`);
   }
 
   function renderActions() {
@@ -860,6 +1111,7 @@
         state.activeRun = null;
         state.overview = null;
         state.research = null;
+        state.universe = null;
         state.runs = null;
         state.config = null;
         $("#quick-test").disabled = false;
@@ -899,6 +1151,7 @@
 
   async function refreshCurrent() {
     if (state.research) state.research = null;
+    if (state.universe) state.universe = null;
     if (state.runs) state.runs = null;
     await showPage(state.page, true);
   }
@@ -935,6 +1188,20 @@
       if (figureImage) {
         event.preventDefault();
         openLightbox(figureImage.getAttribute("src"), figureImage.getAttribute("alt") || "圖表");
+        return;
+      }
+      const universeSort = event.target.closest("[data-universe-sort]");
+      if (universeSort) {
+        event.preventDefault();
+        const key = universeSort.dataset.universeSort;
+        if (state.universeSort.key === key) state.universeSort.dir *= -1;
+        else state.universeSort = { key, dir: 1 };
+        renderUniverse();
+        return;
+      }
+      if (event.target.closest("#universe-export")) {
+        event.preventDefault();
+        downloadUniverseCsv();
         return;
       }
       const filter = event.target.closest("[data-decision-filter]");
@@ -988,6 +1255,39 @@
           input.focus();
           input.setSelectionRange(input.value.length, input.value.length);
         }
+      }
+      if (event.target.id === "universe-search") {
+        state.universeQuery = event.target.value;
+        renderUniverse();
+        const input = $("#universe-search");
+        if (input) {
+          input.focus();
+          input.setSelectionRange(input.value.length, input.value.length);
+        }
+      }
+    });
+    document.addEventListener("change", (event) => {
+      if (event.target.id === "research-version") {
+        state.researchVersion = event.target.value;
+        state.research = null;
+        showPage("research", true);
+      }
+      if (event.target.id === "universe-version") {
+        state.universeVersion = event.target.value;
+        state.universe = null;
+        showPage("universe", true);
+      }
+      if (event.target.id === "universe-group") {
+        state.universeGroup = event.target.value;
+        renderUniverse();
+      }
+      if (event.target.id === "universe-reason") {
+        state.universeReason = event.target.value;
+        renderUniverse();
+      }
+      if (event.target.id === "universe-industry") {
+        state.universeIndustry = event.target.value;
+        renderUniverse();
       }
     });
     document.addEventListener("click", async (event) => {

@@ -26,6 +26,7 @@ from typing import Any
 import pandas as pd
 
 from src.config import Config
+from src.report import versions
 from src.schemas import (
     DAILY_PRICES,
     DAILY_VALUATION,
@@ -568,7 +569,7 @@ def write_data_quality_report(cfg: Config, tables: dict[str, pd.DataFrame], prog
         for stock_id, reason in list(failed.items())[:15]:
             lines.append(f"| {stock_id} | {reason} |")
         lines.append("")
-    path = cfg.resolve_path("paths.reports_dir") / "data_quality.md"
+    path = versions.output_dir(cfg) / "data_quality.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
     print(f"  wrote {path}", flush=True)

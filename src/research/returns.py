@@ -229,25 +229,40 @@ def monthly_portfolios(
     return monthly, panel.reset_index(drop=True)
 
 
+def capped_weights(
+    bucket: pd.DataFrame, cfg: Config, portfolio_value: float | None = None
+) -> pd.Series:
+    """回傳某組股票在 5% ADV 上限下的等權重（可能保留現金）。"""
+    if bucket.empty:
+        return pd.Series(dtype=float)
+    value = float(
+        portfolio_value
+        if portfolio_value is not None
+        else cfg.require("research.portfolio_value_twd")
+    )
+    cap_pct = float(cfg.require("liquidity.position_cap_pct_of_adv"))
+    weights = pd.Series(1.0 / len(bucket), index=bucket["stock_id"].to_numpy(), dtype=float)
+    adv = pd.Series(
+        bucket["adv60_twd"].to_numpy(dtype=float), index=bucket["stock_id"].to_numpy()
+    )
+    return cap_position_weights(weights, adv, portfolio_value_twd=value, cap_pct_of_adv=cap_pct)
+
+
 def _portfolio_row(
     bucket: pd.DataFrame, cfg: Config, portfolio_value: float, cap_pct: float
 ) -> dict[str, float] | None:
     if bucket.empty:
         return None
-    weights = pd.Series(1.0 / len(bucket), index=bucket["stock_id"].to_numpy())
-    adv = pd.Series(bucket["adv60_twd"].to_numpy(dtype=float), index=bucket.index.to_numpy())
-    adv.index = weights.index
-    capped = cap_position_weights(
-        weights, adv, portfolio_value_twd=portfolio_value, cap_pct_of_adv=cap_pct
-    )
-    gross = float((capped * bucket.set_index("stock_id")["gross_return"]).sum())
+    capped = capped_weights(bucket, cfg, portfolio_value)
+    returns = bucket.set_index("stock_id")["gross_return"]
+    gross = float((capped * returns).sum())
     entry_values = capped * portfolio_value
-    exit_values = entry_values * (1.0 + bucket.set_index("stock_id")["gross_return"])
+    exit_values = entry_values * (1.0 + returns)
     costs = 0.0
     for stock_id in capped.index:
         entry_value = float(entry_values.loc[stock_id])
         exit_value = float(exit_values.loc[stock_id])
-        adv_value = float(adv.loc[stock_id])
+        adv_value = float(bucket.loc[bucket["stock_id"] == stock_id, "adv60_twd"].iloc[0])
         costs += trade_cost(entry_value, is_buy=True, adv_twd=adv_value, cfg=cfg)
         costs += trade_cost(exit_value, is_buy=False, adv_twd=adv_value, cfg=cfg)
     return {

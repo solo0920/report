@@ -123,10 +123,12 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     )
     surp_raw = (yoy - expected) / sigma.clip(lower=sigma_floor)
 
+    known = _known_by_uniform_entry(frame, surp_raw, cfg)
+    if known is not None:
+        surp_raw = surp_raw.where(known)
+
     lower_q, upper_q = (float(value) for value in cfg.require("surp.winsor_quantiles"))
-    lower = surp_raw.quantile(lower_q, axis=1)
-    upper = surp_raw.quantile(upper_q, axis=1)
-    surp = surp_raw.clip(lower=lower, upper=upper, axis=0)
+    surp = winsorize_by_month(surp_raw, (lower_q, upper_q), known)
 
     metrics = {
         "yoy": yoy,
@@ -146,6 +148,46 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     result = result.sort_values(["stock_id", "revenue_month"]).reset_index(drop=True)
     result["revenue_month"] = pd.PeriodIndex(result["revenue_month"], freq="M").to_timestamp()
     return result.loc[:, list(_OUTPUT_COLUMNS)]
+
+
+def _known_by_uniform_entry(
+    frame: pd.DataFrame, surp_raw: pd.DataFrame, cfg: Config
+) -> pd.DataFrame | None:
+    """回傳統一 11 日進場下，各月營收是否已在進場前公告。
+
+    - 主版本（conservative）統一次月 11 日進場；依法公告期限為次月 10 日。
+    - `announce_date` 為空者視為已在期限內公告（Pilot 資料源沒有公告日）。
+    - 若公告日晚於進場日（晚報／更正），該事件在該月不交易，且不納入縮尾橫斷面。
+    - 實際公告日版本（actual）需要逐檔進場日，這裡先不套用；由 Stage 2 的 R5 處理。
+    """
+    if str(cfg.get("events.announcement_date_policy")) != "conservative":
+        return None
+    months = surp_raw.index
+    cutoffs = pd.Series(
+        (months + 1).to_timestamp() + pd.Timedelta(days=10),
+        index=months,
+    )
+    announce = (
+        frame.pivot(index="revenue_month", columns="stock_id", values="announce_date")
+        .reindex(index=months, columns=surp_raw.columns)
+    )
+    return announce.isna() | announce.lt(cutoffs, axis=0)
+
+
+def winsorize_by_month(
+    surp_raw: pd.DataFrame,
+    quantiles: tuple[float, float],
+    known: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """依月份橫斷面做縮尾；`known` 為 False 的股票不納入分位數計算。
+
+    輸入：月份 × 股票的 SURP 矩陣、[下界, 上界]、可選的「進場前已公告」遮罩。
+    輸出：縮尾後矩陣；`known` 為 False 的格子維持 NaN。
+    """
+    values = surp_raw.where(known) if known is not None else surp_raw
+    lower = values.quantile(float(quantiles[0]), axis=1)
+    upper = values.quantile(float(quantiles[1]), axis=1)
+    return values.clip(lower=lower, upper=upper, axis=0)
 
 
 def _wide_to_long(frame: pd.DataFrame, value_name: str) -> pd.DataFrame:

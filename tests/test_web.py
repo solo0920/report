@@ -5,10 +5,11 @@ from __future__ import annotations
 import sys
 import time
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from src.config import load_config
+from src.config import PROJECT_ROOT, load_config
 from src.web.app import ActionSpec, JobManager, app, pending_config_paths
 
 
@@ -83,6 +84,48 @@ def test_research_payload(client: TestClient) -> None:
     if payload["available"]:
         assert "headline" in payload["summary"]
         assert payload["report_html"]
+        assert payload["version"]
+        assert payload["versions"]
+
+
+def test_versions_and_universe_payload(client: TestClient) -> None:
+    versions = client.get("/api/versions").json()
+    assert versions["default"] == "pilot_v0"
+    assert any(item["version"] == "pilot_v0" and item["frozen"] for item in versions["items"])
+
+    response = client.get("/api/universe?version=pilot_v0")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["version"] == "pilot_v0"
+    assert payload["meta"]["universe"] == 97
+    assert payload["meta"]["current"] == 84
+    assert payload["meta"]["delisted"] == 13
+    assert len(payload["rows"]) == 97
+    assert {"stock_id", "selection_reason", "selected_as_of", "q5_months", "q5_contribution"} <= set(
+        payload["rows"][0]
+    )
+    assert payload["meta"]["q5_contribution_sum"] == pytest.approx(
+        payload["meta"]["q5_contribution_total"], abs=1e-6
+    )
+    assert client.get("/api/universe?version=does_not_exist").status_code == 404
+
+
+def test_pilot_universe_metadata_complete() -> None:
+    frame = pd.read_csv(
+        PROJECT_ROOT / "config" / "pilot_universe.csv",
+        dtype={"stock_id": "string", "selected_as_of": "string"},
+    )
+    assert len(frame) == 97
+    assert frame["selection_reason"].notna().all()
+    assert frame["selected_as_of"].nunique() == 1
+    assert set(frame["selection_reason"]) == {
+        "industry_top2",
+        "mktcap_top30",
+        "random_mid",
+        "delisted",
+    }
+    assert (frame["group"] == "current").sum() == 84
+    assert (frame["group"] == "delisted").sum() == 13
 
 
 def test_unknown_action_is_rejected(client: TestClient) -> None:
