@@ -1,0 +1,123 @@
+# 所有研究參數集中於此檔。程式內不得寫死參數（AGENTS.md 硬性規則 4）。
+# 值為 null 者代表「尚未決策」，對應問題見 docs/open_questions.md。
+# 主版本只有一組參數；robustness 為預先登記的 R1–R8，不得新增（SPEC.md 第 6 節）。
+
+project:
+  name: tw-surp-flow
+  seed: 42
+
+paths:
+  raw_dir: data/raw
+  clean_dir: data/clean
+  feature_dir: data/features
+  reports_dir: reports
+
+sample:
+  in_sample_start: "2013-01-01"
+  in_sample_end: "2019-12-31"
+  out_sample_start: "2020-01-01"
+
+surp:
+  # YoY_t = Rev_t / Rev_{t-12} - 1
+  yoy_lag_months: 12
+  # E[YoY_t] = 過去 3 個月 YoY 平均（不含當月）
+  expectation_months: 3
+  # σ_12m = 過去 12 個月 YoY 標準差（不含當月，見 docs/open_questions.md Q7）
+  sigma_window: 12
+  sigma_ddof: 1
+  # 分母下限；SPEC 要求寫入 config，數值待決（Q5）
+  sigma_floor: null
+  # 基期營收過低或為負者剔除；門檻待決（Q6）
+  min_base_revenue_twd: null
+  # 橫斷面縮尾（每月）
+  winsor_quantiles: [0.01, 0.99]
+
+events:
+  # actual：使用資料源實際公告日；conservative：統一次月 11 日（SPEC 第 4 節）
+  announcement_date_policy: actual
+  conservative_entry_day: 11
+  entry: next_trading_day_open
+  skip_if_open_limit_up: true
+
+universe:
+  require_listed: true
+  include_delisted: true
+
+liquidity:
+  adv_window_days: 60
+  # D2：60 日均成交金額門檻（TWD），待決
+  min_adv_twd: null
+  # SPEC 第 2 節：單檔部位上限為 60 日均成交金額的 5%
+  position_cap_pct_of_adv: 0.05
+
+costs:
+  # 券商手續費 0.1425%，雙邊；折扣與最低手續費為暫定值，D3 一併確認
+  fee_rate: 0.001425
+  fee_discount: 0.6
+  min_fee_twd: 20
+  # 證交稅 0.3%，僅賣出
+  tax_rate: 0.003
+  slippage:
+    # D3：依市值分級的滑價（bps）。範例格式：
+    # - {max_market_cap_twd: 5000000000, bps: 30}
+    # - {max_market_cap_twd: null, bps: 10}
+    tiers: []
+
+chips:
+  investors: ["foreign", "trust"]
+  # 買超佔成交量比時窗（交易日）；SPEC 第 6 節
+  pre_windows_trading_days:
+    pre20: 20
+    pre5: 5
+  post_entry_day: true
+
+backtest:
+  holding_days: 20
+  rebalance: monthly_non_overlapping
+  weighting: equal
+
+inference:
+  n_quantile_groups: 5
+  # 每月橫斷面最少檔數（統計穩健性下限，見 docs/open_questions.md Q17）
+  min_names_per_month: 20
+  # Fama-MacBeth 同時報告 lag 0、3、6（SPEC 第 7 節）
+  newey_west_lags: [0, 3, 6]
+
+data_quality:
+  # 還原價連續性檢查：單日報酬絕對值超過此門檻即標記（台股漲跌幅限制 ±10%）
+  max_abs_daily_return: 0.11
+
+environments:
+  # 精確事件窗待確認（Q14），目前暫以年度為單位
+  correction_2018:
+    label: "2018 修正"
+    start: "2018-01-01"
+    end: "2018-12-31"
+  covid_2020:
+    label: "2020 疫情與反彈"
+    start: "2020-01-01"
+    end: "2020-12-31"
+  bear_2022:
+    label: "2022 空頭"
+    start: "2022-01-01"
+    end: "2022-12-31"
+
+# 預先登記的穩健性版本（固定 8 項，不得新增或事後調整）
+robustness:
+  R1:
+    expectation_months: 12
+  R2:
+    revenue_basis: cumulative
+  R3:
+    combine_jan_feb: true
+  R4:
+    sigma_exclude_jan_feb: true
+  R5:
+    announcement_date_policy: conservative
+  R6:
+    holding_days: 60
+    overlapping: true
+  R7:
+    cross_sectional_regression: true
+  R8:
+    winsor_quantiles: [0.05, 0.95]

@@ -1,0 +1,32 @@
+[project]
+name = "tw-surp-flow"
+version = "0.1.0"
+description = "台股月營收意外驚喜（SURP）× 法人籌碼因子研究"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pandas>=2.2",
+    "pyarrow>=16",
+    "pyyaml>=6",
+    "statsmodels>=0.14",
+    "linearmodels>=6",
+    "matplotlib>=3.9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

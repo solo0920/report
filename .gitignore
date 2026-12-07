@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+
+# Data: 原始與衍生資料不進版控（AGENTS.md）
+data/raw/*
+data/clean/*
+data/features/*
+!data/**/.gitkeep
+
+# 探索用 notebook 輸出
+notebooks/**/*.ipynb_checkpoints/
+
+# 編輯器
+.vscode/
+.idea/

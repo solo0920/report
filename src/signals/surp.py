@@ -1,0 +1,150 @@
+"""SURP（標準化營收意外驚喜）計算。
+
+主版本定義（SPEC.md 第 2 節）：
+    YoY_t     = Rev_t / Rev_{t-12} - 1
+    E[YoY_t]  = 過去 3 個月 YoY 平均（不含當月）
+    SURP_t    = (YoY_t - E[YoY_t]) / max(σ_12m, σ_floor)
+    σ_12m     = 過去 12 個月 YoY 標準差（不含當月）
+最後對每月橫斷面做 1%／99% 縮尾。
+
+Point-in-time：第 t 月的特徵只使用 t 月及以前的營收；σ 與期望值皆排除當月，
+因此當月資料不會回饋到自己的分母。缺月以日曆月對齊（不是 row shift），
+避免資料缺漏時誤用不同月份的基期。
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+
+from src.config import Config
+
+_REQUIRED_COLUMNS = ("stock_id", "revenue_month", "revenue")
+_OUTPUT_COLUMNS = (
+    "stock_id",
+    "revenue_month",
+    "revenue",
+    "announce_date",
+    "yoy",
+    "expected_yoy",
+    "sigma_yoy",
+    "surp_raw",
+    "surp",
+)
+
+
+def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+    """計算每檔股票每月的 SURP。
+
+    輸入：月營收表，至少含 stock_id、revenue_month、revenue；若含 announce_date 會保留。
+          參數全部讀自設定檔：yoy_lag_months、expectation_months、sigma_window、
+          sigma_ddof、sigma_floor、min_base_revenue_twd、winsor_quantiles。
+    輸出：欄位見 `_OUTPUT_COLUMNS`；`surp` 為每月橫斷面縮尾後的主版本因子。
+          每個 (stock_id, revenue_month) 一列，只保留實際有營收資料的月份。
+
+    輸入時點：t 月營收（及其以前）。
+    輸出時點：t 月營收公告後；不含任何 t 月以後的資訊。
+    """
+    _require_columns(revenue, _REQUIRED_COLUMNS)
+    if revenue.empty:
+        empty = pd.DataFrame(
+            {
+                "stock_id": pd.Series(dtype="string"),
+                "revenue_month": pd.Series(dtype="datetime64[ns]"),
+                "revenue": pd.Series(dtype="float64"),
+                "announce_date": pd.Series(dtype="datetime64[ns]"),
+                "yoy": pd.Series(dtype="float64"),
+                "expected_yoy": pd.Series(dtype="float64"),
+                "sigma_yoy": pd.Series(dtype="float64"),
+                "surp_raw": pd.Series(dtype="float64"),
+                "surp": pd.Series(dtype="float64"),
+            }
+        )
+        return empty.loc[:, list(_OUTPUT_COLUMNS)]
+
+    lag = int(cfg.require("surp.yoy_lag_months"))
+    expectation_months = int(cfg.require("surp.expectation_months"))
+    sigma_window = int(cfg.require("surp.sigma_window"))
+    ddof = int(cfg.require("surp.sigma_ddof"))
+    if ddof >= sigma_window:
+        raise ValueError("surp.sigma_ddof 必須小於 surp.sigma_window")
+    base_floor = float(cfg.require("surp.min_base_revenue_twd"))
+    if base_floor < 0:
+        raise ValueError("surp.min_base_revenue_twd 不可為負")
+    sigma_floor = float(cfg.require("surp.sigma_floor"))
+    if sigma_floor <= 0:
+        raise ValueError("surp.sigma_floor 必須為正數（避免分母趨近零）")
+
+    wanted = [*_REQUIRED_COLUMNS]
+    if "announce_date" in revenue.columns:
+        wanted.append("announce_date")
+    frame = revenue.loc[:, wanted].copy()
+    if not pd.api.types.is_numeric_dtype(frame["revenue"]):
+        raise ValueError("revenue 必須是數值欄位")
+    if frame.duplicated(["stock_id", "revenue_month"]).any():
+        raise ValueError("月營收表主鍵 (stock_id, revenue_month) 有重複")
+    frame["revenue_month"] = pd.to_datetime(frame["revenue_month"]).dt.to_period("M")
+    if "announce_date" in frame.columns:
+        frame["announce_date"] = pd.to_datetime(frame["announce_date"], errors="coerce")
+    else:
+        frame["announce_date"] = pd.NaT
+
+    wide = frame.pivot(index="revenue_month", columns="stock_id", values="revenue")
+    full_months = pd.period_range(wide.index.min(), wide.index.max(), freq="M")
+    wide = wide.reindex(full_months)
+
+    base = wide.shift(lag)
+    valid_base = base.notna() & (base > 0) & (base >= base_floor)
+    yoy = wide.div(base.where(valid_base)) - 1.0
+    yoy = yoy.where(valid_base)
+
+    expected = yoy.rolling(expectation_months, min_periods=expectation_months).mean().shift(1)
+    sigma = (
+        yoy.rolling(sigma_window, min_periods=sigma_window)
+        .std(ddof=ddof)
+        .shift(1)
+    )
+    surp_raw = (yoy - expected) / sigma.clip(lower=sigma_floor)
+
+    lower_q, upper_q = (float(value) for value in cfg.require("surp.winsor_quantiles"))
+    lower = surp_raw.quantile(lower_q, axis=1)
+    upper = surp_raw.quantile(upper_q, axis=1)
+    surp = surp_raw.clip(lower=lower, upper=upper, axis=0)
+
+    metrics = {
+        "yoy": yoy,
+        "expected_yoy": expected,
+        "sigma_yoy": sigma,
+        "surp_raw": surp_raw,
+        "surp": surp,
+    }
+    result = frame.loc[:, ["stock_id", "revenue_month", "revenue", "announce_date"]]
+    for name, values in metrics.items():
+        result = result.merge(
+            _wide_to_long(values, name),
+            on=["stock_id", "revenue_month"],
+            how="left",
+        )
+
+    result = result.sort_values(["stock_id", "revenue_month"]).reset_index(drop=True)
+    result["revenue_month"] = pd.PeriodIndex(result["revenue_month"], freq="M").to_timestamp()
+    return result.loc[:, list(_OUTPUT_COLUMNS)]
+
+
+def _wide_to_long(frame: pd.DataFrame, value_name: str) -> pd.DataFrame:
+    """將月份 × 股票矩陣轉為長表（保留缺值格）。"""
+    long = (
+        frame.rename_axis(index="revenue_month", columns="stock_id")
+        .reset_index()
+        .melt(
+            id_vars="revenue_month",
+            var_name="stock_id",
+            value_name=value_name,
+        )
+    )
+    return long
+
+
+def _require_columns(frame: pd.DataFrame, columns: tuple[str, ...]) -> None:
+    missing = [column for column in columns if column not in frame.columns]
+    if missing:
+        raise ValueError(f"月營收表缺少欄位：{', '.join(missing)}")
