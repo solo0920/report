@@ -17,6 +17,10 @@
       title: "個股分析",
       eyebrow: "STOCK ANALYSIS · LOCAL TIER 0",
     },
+    history: {
+      title: "歷史資料",
+      eyebrow: "DATA MAINTENANCE · COVERAGE & FRESHNESS",
+    },
     indicators: {
       title: "技術指標",
       eyebrow: "INDICATOR CATALOG · TECHNICAL ANALYSIS",
@@ -79,6 +83,18 @@
 
   const STRATEGY_STATUS_LABELS = { active: "正式", draft: "草稿", archived: "封存" };
 
+  const HISTORY_STATUS_LABELS = {
+    latest: "最新",
+    stale: "待更新",
+    missing: "缺資料",
+    pending_build: "待重建",
+    unknown: "未檢查",
+    delisted: "已下市",
+    delisted_partial: "下市資料缺漏",
+    delisted_missing: "下市無資料",
+  };
+  const HISTORY_GROUP_LABELS = { latest: "最新", stale: "待更新", missing: "缺資料", unknown: "未檢查" };
+
   const state = {
     page: "overview",
     overview: null,
@@ -88,6 +104,19 @@
     stockProfile: null,
     stockQuote: null,
     stockSearch: null,
+    history: null,
+    historyQuery: "",
+    historyMarket: "all",
+    historyGroup: "all",
+    historyStatus: "all",
+    historyDay: "",
+    historyCoverage: "all",
+    historySort: "priority",
+    historyOffset: 0,
+    historyLimit: 100,
+    historyBatch: 55,
+    historyChecking: false,
+    historyTimer: null,
     indicators: null,
     strategies: null,
     strategyKey: null,
@@ -158,6 +187,11 @@
     } : {
       year: "numeric", month: "2-digit", day: "2-digit",
     }).format(date);
+  };
+
+  const fmtMonth = (value) => {
+    if (!value) return "—";
+    return String(value).replace("-", "/");
   };
 
   const fmtDuration = (seconds) => {
@@ -283,6 +317,8 @@
         renderResearch();
       } else if (page === "stock") {
         await renderStock();
+      } else if (page === "history") {
+        await renderHistory();
       } else if (page === "indicators") {
         await renderIndicators();
       } else if (page === "code") {
@@ -706,6 +742,263 @@
     } catch (error) {
       summary.innerHTML = `<div class="empty">載入失敗：${esc(error.message)}</div>`;
     }
+  }
+
+  async function renderHistory() {
+    const root = pageRoot("history");
+    if (!state.history) {
+      root.innerHTML = '<div class="empty">載入歷史資料狀態…</div>';
+      await loadHistory();
+      return;
+    }
+    paintHistory(root);
+  }
+
+  async function loadHistory() {
+    const params = new URLSearchParams({
+      query: state.historyQuery,
+      market: state.historyMarket,
+      group: state.historyGroup,
+      status: state.historyStatus,
+      sort: state.historySort,
+      offset: String(state.historyOffset),
+      limit: String(state.historyLimit),
+    });
+    if (state.historyDay) {
+      params.set("day", state.historyDay);
+      params.set("coverage", state.historyCoverage);
+    }
+    const payload = await api(`/api/history/status?${params.toString()}`);
+    state.history = payload;
+    paintHistory(pageRoot("history"));
+  }
+
+  function historyStatusPill(row) {
+    const group = row.status_group || "unknown";
+    return `<span class="history-status ${esc(group)}" title="${esc(row.status || "")}">${esc(HISTORY_STATUS_LABELS[row.status] || row.status_label || row.status)}</span>`;
+  }
+
+  function historyDateCell(value, expected, kind = "date") {
+    if (!value) return '<span class="data-missing">—</span>';
+    const stale = Boolean(expected && value < expected);
+    const text = kind === "month" ? fmtMonth(value) : fmtDate(value);
+    return `<span class="data-chip ${stale ? "stale" : "ok"}">${esc(text)}</span>`;
+  }
+
+  function historyCoverageCell(flag, label) {
+    return flag
+      ? `<span class="data-chip ok" title="${esc(label)}">✓</span>`
+      : '<span class="data-missing" title="無資料">—</span>';
+  }
+
+  function paintHistory(root) {
+    const payload = state.history;
+    if (!payload) {
+      root.innerHTML = '<div class="empty">載入歷史資料狀態…</div>';
+      return;
+    }
+    const summary = payload.summary || {};
+    const sources = payload.sources || {};
+    const errors = payload.errors || [];
+    const rows = payload.rows || [];
+    const total = payload.filtered_total || 0;
+    const day = payload.day || "";
+    const checked = payload.checked_at;
+    const batch = Number(state.historyBatch || 55);
+    const sourceCard = (label, value, note, tone = "") => `
+      <div class="history-source ${tone}">
+        <span class="source-dot"></span>
+        <div><strong>${esc(label)}</strong><small>${esc(note || "")}</small></div>
+        <b>${esc(value || "—")}</b>
+      </div>`;
+
+    root.innerHTML = `
+      <div class="history-shell">
+        <section class="history-hero">
+          <div>
+            <span class="stage-badge">HISTORY DATA · ${esc(summary.total ?? 0)} SYMBOLS</span>
+            <h2>資料有沒有跟上？</h2>
+            <p>全市場標的的日行情、法人、估值、月營收與財報快取狀態。先按「檢查更新」取得官方 OpenAPI 最新日期，再決定要更新哪一批。</p>
+          </div>
+          <div class="history-actions">
+            <span class="history-check-time">${checked ? `上次檢查 ${esc(fmtDate(checked, true))}` : "尚未檢查資料來源"}</span>
+            <button type="button" class="btn ghost" id="history-check" ${state.historyChecking ? "disabled" : ""}>${state.historyChecking ? "檢查中…" : "檢查更新"}</button>
+            <label class="history-batch">批次
+              <select id="history-batch">
+                ${[25, 55, 100].map((value) => `<option value="${value}" ${value === batch ? "selected" : ""}>${value} 檔</option>`).join("")}
+              </select>
+            </label>
+            <button type="button" class="btn primary" id="history-update" ${checked ? "" : "disabled"}>更新資料</button>
+          </div>
+        </section>
+
+        ${checked ? "" : '<div class="config-banner history-banner"><span>◷</span><div><strong>尚未檢查官方來源。</strong>目前只依本地快取顯示；按「檢查更新」後才會出現最新／待更新的判定。</div></div>'}
+        ${errors.length ? `<div class="config-banner history-banner warn"><span>!</span><div><strong>部分來源檢查失敗：</strong>${errors.map((item) => esc(item)).join(" · ")}</div></div>` : ""}
+
+        <div class="history-sources">
+          ${sourceCard("TWSE 行情", sources.twse_price_date, sources.twse_price_date ? "官方 OpenAPI 最新交易日" : "未取得", sources.twse_price_date ? "ok" : "warn")}
+          ${sourceCard("TPEx 行情", sources.tpex_price_date, sources.tpex_price_date ? "官方 OpenAPI 最新交易日" : "未取得", sources.tpex_price_date ? "ok" : "warn")}
+          ${sourceCard("TWSE 月營收", sources.twse_revenue_month, sources.twse_revenue_month ? "上市公司最新資料年月" : "未取得", sources.twse_revenue_month ? "ok" : "warn")}
+          ${sourceCard("FinMind 本地", sources.finmind_local_latest, "clean_full 最新日行情；不代表遠端額度可用", sources.finmind_local_latest ? "ok" : "warn")}
+          ${sourceCard("FinMind 遠端", "未檢查", "檢查按鈕不消耗 FinMind 額度", "neutral")}
+        </div>
+
+        <div class="history-summary">
+          ${[
+            ["全部", summary.total, "total"],
+            ["最新", summary.latest, "latest"],
+            ["待更新", summary.stale, "stale"],
+            ["缺資料", summary.missing, "missing"],
+            ["未檢查", summary.unknown, "unknown"],
+            ["下市", summary.delisted, "delisted"],
+          ].map(([label, value, tone]) => `<div class="history-stat ${tone}"><span>${label}</span><strong>${Number(value || 0).toLocaleString()}</strong></div>`).join("")}
+        </div>
+
+        <section class="panel history-panel">
+          <div class="panel-head">
+            <div><h3>標的資料狀態</h3><p>${day ? `指定日 ${esc(day)} 的覆蓋；勾選代表該資料集在該日有資料。` : "預設把缺資料與待更新排前面；可依市場、狀態、日期篩選。"}</p></div>
+            <span class="mono">${total.toLocaleString()} / ${Number(summary.total || 0).toLocaleString()}</span>
+          </div>
+
+          <div class="history-filters">
+            <label class="search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></svg>
+              <input id="history-search" type="search" placeholder="搜尋代號、名稱…" value="${esc(state.historyQuery)}" />
+            </label>
+            <select id="history-market" class="filter-select">
+              <option value="all" ${state.historyMarket === "all" ? "selected" : ""}>全部市場</option>
+              <option value="twse" ${state.historyMarket === "twse" ? "selected" : ""}>TWSE</option>
+              <option value="tpex" ${state.historyMarket === "tpex" ? "selected" : ""}>TPEx</option>
+            </select>
+            <select id="history-group" class="filter-select">
+              <option value="all" ${state.historyGroup === "all" ? "selected" : ""}>全部股票</option>
+              <option value="current" ${state.historyGroup === "current" ? "selected" : ""}>現行</option>
+              <option value="delisted" ${state.historyGroup === "delisted" ? "selected" : ""}>下市</option>
+            </select>
+            <select id="history-status" class="filter-select">
+              <option value="all" ${state.historyStatus === "all" ? "selected" : ""}>全部狀態</option>
+              <option value="latest" ${state.historyStatus === "latest" ? "selected" : ""}>最新</option>
+              <option value="stale" ${state.historyStatus === "stale" ? "selected" : ""}>待更新</option>
+              <option value="missing" ${state.historyStatus === "missing" ? "selected" : ""}>缺資料</option>
+              <option value="unknown" ${state.historyStatus === "unknown" ? "selected" : ""}>未檢查</option>
+            </select>
+            <input id="history-day" class="filter-select history-day" type="date" value="${esc(state.historyDay)}" title="查詢特定日期的資料覆蓋" />
+            <select id="history-coverage" class="filter-select ${day ? "" : "hidden"}" ${day ? "" : "hidden"}>
+              <option value="all" ${state.historyCoverage === "all" ? "selected" : ""}>該日全部</option>
+              <option value="complete" ${state.historyCoverage === "complete" ? "selected" : ""}>該日完整</option>
+              <option value="partial" ${state.historyCoverage === "partial" ? "selected" : ""}>該日部分</option>
+              <option value="none" ${state.historyCoverage === "none" ? "selected" : ""}>該日無資料</option>
+            </select>
+            <select id="history-sort" class="filter-select">
+              <option value="priority" ${state.historySort === "priority" ? "selected" : ""}>待更新優先</option>
+              <option value="code" ${state.historySort === "code" ? "selected" : ""}>代號</option>
+              <option value="name" ${state.historySort === "name" ? "selected" : ""}>名稱</option>
+            </select>
+            <button type="button" class="btn ghost small" id="history-reset">清除</button>
+          </div>
+
+          <div class="table-wrap history-table-wrap">
+            <table class="history-table">
+              <thead><tr>
+                <th>代號 / 名稱</th>
+                <th>市場</th>
+                <th>狀態</th>
+                <th>日行情</th>
+                <th>法人</th>
+                <th>估值</th>
+                <th>月營收</th>
+                <th>財報</th>
+                ${day ? "<th>指定日</th>" : ""}
+                <th>最後資料</th>
+              </tr></thead>
+              <tbody>
+                ${rows.length ? rows.map((row) => `
+                  <tr>
+                    <td><a class="stock-link" href="/stocks/${encodeURIComponent(row.stock_id)}" target="_blank" rel="noreferrer"><strong>${esc(row.stock_id)}</strong><div class="muted">${esc(row.name)}</div></a></td>
+                    <td><span class="history-market ${esc(row.market)}">${row.market === "twse" ? "TWSE" : row.market === "tpex" ? "TPEx" : "—"}</span></td>
+                    <td>${historyStatusPill(row)}</td>
+                    <td>${day ? historyCoverageCell(row.coverage?.price, "日行情") : historyDateCell(row.last_price_date, row.expected_price_date)}</td>
+                    <td>${day ? historyCoverageCell(row.coverage?.institutional, "法人") : historyDateCell(row.last_institutional_date, row.expected_price_date)}</td>
+                    <td>${day ? historyCoverageCell(row.coverage?.valuation, "估值") : historyDateCell(row.last_valuation_date, row.expected_price_date)}</td>
+                    <td>${day ? historyCoverageCell(row.coverage?.revenue, "月營收") : historyDateCell(row.last_revenue_month, row.expected_revenue_month, "month")}</td>
+                    <td>${row.financial_cache ? '<span class="data-chip ok">有</span>' : '<span class="data-missing">—</span>'}</td>
+                    ${day ? `<td><span class="coverage-pill ${esc(row.coverage_status || "none")}">${esc(row.coverage_label || "—")}</span></td>` : ""}
+                    <td class="mono-cell">${esc(row.last_price_date || "—")}</td>
+                  </tr>`).join("") : `<tr><td colspan="${day ? 10 : 9}"><div class="empty"><strong>沒有符合條件的標的</strong>${esc(payload.message || "試試其他搜尋、狀態或日期。")}</div></td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="history-pagination">
+            <span>顯示 ${total ? (payload.offset + 1).toLocaleString() : 0}–${(payload.offset + rows.length).toLocaleString()} / ${total.toLocaleString()}</span>
+            <div>
+              <button type="button" class="btn ghost small" data-history-page="prev" ${payload.offset <= 0 ? "disabled" : ""}>← 上一頁</button>
+              <button type="button" class="btn ghost small" data-history-page="next" ${payload.offset + rows.length >= total ? "disabled" : ""}>下一頁 →</button>
+            </div>
+          </div>
+          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；FinMind 免費層約 300 次請求，更新每批 ${batch} 檔，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
+        </section>
+      </div>`;
+  }
+
+  function resetHistoryFilters() {
+    state.historyQuery = "";
+    state.historyMarket = "all";
+    state.historyGroup = "all";
+    state.historyStatus = "all";
+    state.historyDay = "";
+    state.historyCoverage = "all";
+    state.historySort = "priority";
+    state.historyOffset = 0;
+    state.history = null;
+    loadHistory();
+  }
+
+  async function checkHistory() {
+    if (state.historyChecking) return;
+    state.historyChecking = true;
+    const button = $("#history-check");
+    if (button) {
+      button.disabled = true;
+      button.textContent = "檢查中…";
+    }
+    try {
+      await api("/api/history/check", { method: "POST" });
+      state.history = null;
+      await loadHistory();
+      showToast("資料來源檢查完成");
+    } catch (error) {
+      showToast(`檢查失敗：${error.message}`, true);
+    } finally {
+      state.historyChecking = false;
+      if (state.history) paintHistory(pageRoot("history"));
+    }
+  }
+
+  async function startHistoryUpdate() {
+    const batch = Number(state.historyBatch || 55);
+    try {
+      const run = await api(`/api/history/update?limit=${encodeURIComponent(batch)}`, { method: "POST" });
+      showToast(`已開始更新 ${batch} 檔`);
+      showRun(run);
+      state.activeRun = run;
+      const button = $("#history-update");
+      if (button) button.disabled = true;
+      startPolling(run.id, false);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+
+  function historyPage(direction) {
+    const payload = state.history;
+    if (!payload) return;
+    const next = direction === "next"
+      ? payload.offset + state.historyLimit
+      : Math.max(0, payload.offset - state.historyLimit);
+    if (next === payload.offset) return;
+    state.historyOffset = next;
+    loadHistory();
   }
 
   async function renderCode() {
@@ -1579,9 +1872,10 @@
         state.universe = null;
         state.runs = null;
         state.config = null;
+        state.history = null;
         $("#quick-test").disabled = false;
         showToast(run.status === "succeeded" ? `${run.label} 完成` : `${run.label} 失敗（exit ${run.returncode}）`, run.status !== "succeeded");
-        if (["actions", "overview", "research"].includes(state.page)) {
+        if (["actions", "overview", "research", "history"].includes(state.page)) {
           await showPage(state.page, true);
         }
         if (run.action === "main" || run.action === "robust") {
@@ -1618,6 +1912,7 @@
     if (state.research) state.research = null;
     if (state.universe) state.universe = null;
     if (state.runs) state.runs = null;
+    if (state.history) state.history = null;
     await showPage(state.page, true);
   }
 
@@ -1667,6 +1962,27 @@
       if (event.target.closest("#universe-export")) {
         event.preventDefault();
         downloadUniverseCsv();
+        return;
+      }
+      const historyPageButton = event.target.closest("[data-history-page]");
+      if (historyPageButton) {
+        event.preventDefault();
+        historyPage(historyPageButton.dataset.historyPage);
+        return;
+      }
+      if (event.target.closest("#history-check")) {
+        event.preventDefault();
+        checkHistory();
+        return;
+      }
+      if (event.target.closest("#history-update")) {
+        event.preventDefault();
+        startHistoryUpdate();
+        return;
+      }
+      if (event.target.closest("#history-reset")) {
+        event.preventDefault();
+        resetHistoryFilters();
         return;
       }
       const filter = event.target.closest("[data-decision-filter]");
@@ -1730,6 +2046,22 @@
           input.setSelectionRange(input.value.length, input.value.length);
         }
       }
+      if (event.target.id === "history-search") {
+        state.historyQuery = event.target.value;
+        state.historyOffset = 0;
+        clearTimeout(state.historyTimer);
+        state.historyTimer = setTimeout(() => {
+          loadHistory()
+            .then(() => {
+              const input = $("#history-search");
+              if (input) {
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+              }
+            })
+            .catch((error) => showToast(`查詢失敗：${error.message}`, true));
+        }, 300);
+      }
     });
     document.addEventListener("change", (event) => {
       if (event.target.id === "research-version") {
@@ -1753,6 +2085,27 @@
       if (event.target.id === "universe-industry") {
         state.universeIndustry = event.target.value;
         renderUniverse();
+      }
+      const historyFilter = {
+        "history-market": "historyMarket",
+        "history-group": "historyGroup",
+        "history-status": "historyStatus",
+        "history-coverage": "historyCoverage",
+        "history-sort": "historySort",
+      }[event.target.id];
+      if (historyFilter) {
+        state[historyFilter] = event.target.value;
+        state.historyOffset = 0;
+        loadHistory().catch((error) => showToast(`查詢失敗：${error.message}`, true));
+      }
+      if (event.target.id === "history-day") {
+        state.historyDay = event.target.value;
+        if (!state.historyDay) state.historyCoverage = "all";
+        state.historyOffset = 0;
+        loadHistory().catch((error) => showToast(`查詢失敗：${error.message}`, true));
+      }
+      if (event.target.id === "history-batch") {
+        state.historyBatch = Number(event.target.value || 55);
       }
     });
     document.addEventListener("click", async (event) => {

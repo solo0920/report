@@ -12,6 +12,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from src.config import PROJECT_ROOT, load_config
+from src.web import history as history_api
 from src.web.app import ActionSpec, JobManager, app, pending_config_paths
 from src.web.auth import AdminAuth
 
@@ -185,6 +186,9 @@ def test_index_serves_shell(client: TestClient) -> None:
     assert "技術指標" in response.text
     assert "#/indicators" in response.text
     assert 'id="page-indicators"' in response.text
+    assert "歷史資料" in response.text
+    assert "#/history" in response.text
+    assert 'id="page-history"' in response.text
 
 
 def test_authenticated_reports_static(client: TestClient) -> None:
@@ -597,3 +601,57 @@ def test_job_manager_runs_echo(tmp_path) -> None:
         time.sleep(0.05)
     assert snapshot["status"] == "succeeded"
     assert "hello-console" in snapshot["output"]
+
+
+def test_history_status_and_date_coverage(client: TestClient) -> None:
+    response = client.get("/api/history/status", params={"query": "2330", "limit": 5})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["summary"]["total"] >= 2000
+    assert payload["filtered_total"] == 1
+    row = payload["rows"][0]
+    assert row["stock_id"] == "2330"
+    assert row["last_price_date"] == "2024-12-31"
+    assert "status_group" in row
+
+    day = client.get(
+        "/api/history/status",
+        params={"query": "2330", "day": "2024-12-31"},
+    )
+    assert day.status_code == 200
+    covered = day.json()["rows"][0]
+    assert covered["coverage_status"] == "complete"
+    assert covered["coverage"]["price"] is True
+    assert covered["coverage"]["revenue"] is True
+
+
+def test_history_check_marks_stale_and_validates_update_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setattr(history_api, "CHECK_PATH", tmp_path / "history_check.json")
+
+    def fake_fetch(url: str):
+        if "STOCK_DAY_ALL" in url:
+            return [{"Date": "1151207"}]
+        if "tpex_mainboard_daily_close_quotes" in url:
+            return [{"Date": "1151208"}]
+        if "t187ap05_L" in url:
+            return [{"資料年月": "11510"}]
+        raise AssertionError(url)
+
+    monkeypatch.setattr(history_api, "_fetch_json", fake_fetch)
+    checked = client.post("/api/history/check")
+    assert checked.status_code == 200
+    sources = checked.json()
+    assert sources["twse_price_date"] == "2026-12-07"
+    assert sources["tpex_price_date"] == "2026-12-08"
+    assert sources["twse_revenue_month"] == "2026-10"
+
+    status = client.get("/api/history/status", params={"query": "2330"}).json()
+    row = status["rows"][0]
+    assert row["status"] == "stale"
+    assert row["expected_price_date"] == "2026-12-07"
+    assert row["expected_revenue_month"] == "2026-10"
+
+    invalid = client.post("/api/history/update", params={"limit": 0})
+    assert invalid.status_code == 400

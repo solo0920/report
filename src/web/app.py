@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.report import versions
-from src.web import code_editor, stocks
+from src.web import code_editor, history, stocks
 from src.web.auth import (
     AdminAuth,
     OAuthError,
@@ -128,6 +128,13 @@ def _actions() -> dict[str, ActionSpec]:
             "抓取資料（快取優先）→ 特徵 → 主版本檢定 → 報告與圖表。",
             (python, "-m", "src.research.full"),
             "資料管線",
+        ),
+        "history_update": ActionSpec(
+            "history_update",
+            "更新歷史資料",
+            "抓取下一批完整宇宙資料（預設 55 檔），更新到官方最新交易日並重建清洗表。",
+            (python, "-m", "src.ingest.history_maintenance", "--limit", "55"),
+            "資料維護",
         ),
         "main": ActionSpec(
             "main",
@@ -621,6 +628,7 @@ app.mount("/reports", StaticFiles(directory=_reports_dir), name="reports")
 manager = JobManager(PROJECT_ROOT)
 app.include_router(stocks.router)
 app.include_router(code_editor.router)
+app.include_router(history.router)
 
 
 def _hardened(response: Response) -> Response:
@@ -1066,6 +1074,20 @@ def run_detail(job_id: str) -> dict[str, Any]:
     if job is None:
         raise HTTPException(status_code=404, detail="找不到這次執行")
     return job.snapshot(include_output=True)
+
+
+@app.post("/api/history/update", status_code=202)
+def start_history_update(limit: int = 55) -> dict[str, Any]:
+    """啟動白名單的完整宇宙分批更新；limit 只能是 1–100 的整數。"""
+    if limit < 1 or limit > 100:
+        raise HTTPException(status_code=400, detail="limit 必須介於 1–100")
+    spec = ACTIONS["history_update"]
+    command = [*spec.command[:-1], str(limit)]
+    try:
+        job = manager.start(spec, command=command)
+    except JobBusyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return job.snapshot()
 
 
 @app.post("/api/runs", status_code=202)

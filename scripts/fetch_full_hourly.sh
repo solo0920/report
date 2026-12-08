@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 每小時抓取一批完整宇宙資料；只更新快取，不重建 clean tables。
+# 每小時抓取一批完整宇宙資料；增量更新 clean tables。
 # 由 automation 或 cron 呼叫；同一時間只允許一個實例。
 set -euo pipefail
 
@@ -20,9 +20,9 @@ trap 'rmdir "$LOCK_DIR"' EXIT
 {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] start：limit=$LIMIT"
   if [ -x ".venv/bin/python" ]; then
-    .venv/bin/python -m src.ingest.full_universe --fetch-only --limit "$LIMIT"
+    .venv/bin/python -m src.ingest.history_maintenance --limit "$LIMIT"
   else
-    uv run python -m src.ingest.full_universe --fetch-only --limit "$LIMIT"
+    uv run python -m src.ingest.history_maintenance --limit "$LIMIT"
   fi
   CACHED="$(find data/raw/finmind/TaiwanStockPrice -maxdepth 1 -name '*.json' ! -name 'ALL_*' | wc -l | tr -d ' ')"
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] done；price cache files=$CACHED"

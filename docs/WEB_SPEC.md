@@ -99,6 +99,27 @@
 
 ---
 
+## 3A 功能 C：歷史資料維護頁（2026-12-08）
+
+- 側欄「歷史資料」，位於「個股分析」與「技術指標」之間。
+- 顯示 `config/full_universe_candidates.csv` 全部 2,218 檔的：
+  - 日行情、法人、估值、月營收、財報快取
+  - 最新本地日期、官方 expected 日期、狀態（最新／待更新／缺資料／待重建／未檢查／下市）
+- 顏色：最新＝綠色；待更新／待重建＝灰色；缺資料＝紅色；未檢查＝中性。
+- 「檢查更新」只打 TWSE／TPEx OpenAPI，不消耗 FinMind 額度：
+  - TWSE `STOCK_DAY_ALL`
+  - TPEx `tpex_mainboard_daily_close_quotes`
+  - TWSE `t187ap05_L` 月營收
+  - FinMind 遠端不檢查，避免免費層 402
+- 「更新資料」每次 25／55／100 檔，優先 stale，其次 missing；使用增量合併，不重寫全部 clean_full。
+- 指定日期查詢：顯示該日行情／法人／估值／該月營收的覆蓋，支援完整／部分／無資料篩選。
+- API：
+  - `GET /api/history/status`
+  - `POST /api/history/check`
+  - `POST /api/history/update?limit=55`
+- 更新流程受 `history_maintenance.lock` 保護；指令走白名單，不接受任意 shell。
+- 測試：`tests/test_web.py::test_history_status_and_date_coverage`、`test_history_check_marks_stale_and_validates_update_limit`。
+
 ## 4. 研究報告頁調整（配合 SPEC v3）
 
 - 穩健性表 R1–R8 每列顯示狀態：已實作／待實作／N/A／**無資訊量（與主版本相同）**。

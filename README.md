@@ -81,6 +81,7 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 - **總覽**：研究階段、待決問題、資料檔案、最近測試、研究快照。
 - **研究報告**：版本選擇、績效、五分組、IC、雙重排序、事件時間、分環境、穩健性、容量、個股覆盤。
 - **個股分析**：搜尋／快速選股、技術分析（預設）、基本資料、財務分析（估值／DuPont／會計比率）、近期事件、研究脈絡（需管理者登入）。
+- **歷史資料**：全市場 2,218 檔的日行情／法人／估值／月營收／財報狀態、指定日期覆蓋查詢、官方 OpenAPI 最新日期檢查與分批更新。
 - **技術指標**：SMA、布林、KD、RSI、MACD、成交量均線、波段高低點的參數與用途目錄。
 - **交易策略**：策略目錄、搜尋／篩選、參數與狀態管理、市場型態 A–E 分級、個股訊號。
 - **宇宙**：97 檔成分、搜尋／排序／篩選、CSV 匯出、產業／入選原因／Q5 貢獻圖。
@@ -128,19 +129,23 @@ uv run python -m src.web.demo_app
 ## 完整宇宙分批抓取
 
 免費層約 300 次請求／小時；每檔需 5 個資料集，因此一次抓 55 檔左右就會遇到
-HTTP 402。抓取器支援續傳，建議用 `--fetch-only` 分批，最後再重建一次：
+HTTP 402。抓取器支援續傳。日常維護優先用增量更新，只抓 stale／missing 的下一批：
 
 ```bash
-# 只抓一批，不重建 clean tables
-uv run python -m src.ingest.full_universe --fetch-only --limit 55
+# 推薦：抓 55 檔並增量合併 clean_full（更新到官方最新交易日）
+uv run python -m src.ingest.history_maintenance --limit 55
+
+# 只抓快取、不合併（背景預抓）
+uv run python -m src.ingest.history_maintenance --fetch-only --limit 55
 
 # 每小時自動抓一批（含 lock，避免重疊）
 ./scripts/fetch_full_hourly.sh
 
-# 全部抓完後，重建 clean tables 與資料品質報告
+# 初始全量重建（需要時才用）
 uv run python -m src.ingest.full_universe --limit 0
 ```
 
+控制台「歷史資料」頁會先檢查 TWSE／TPEx OpenAPI，再按「更新資料」執行上述增量流程。
 目前每小時排程由 OpenCode automation 執行，日誌在 `.run/full_fetch.log`。
 
 ## 研究結果（pilot）

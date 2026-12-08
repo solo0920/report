@@ -104,3 +104,26 @@ def test_fetch_only_skips_cached_stocks(
     assert set(collected) == {"2222"}
     assert {stock_id for _, stock_id in calls} == {"2222"}
     assert len(calls) == len(DATASETS)
+
+
+def test_merge_table_replaces_only_selected_stocks() -> None:
+    from src.ingest.history_maintenance import _merge_table
+
+    existing = pd.DataFrame(
+        {
+            "stock_id": ["2330", "2330", "2317"],
+            "date": pd.to_datetime(["2024-12-30", "2024-12-31", "2024-12-31"]),
+            "close": [100.0, 101.0, 200.0],
+        }
+    )
+    fresh = pd.DataFrame(
+        {
+            "stock_id": ["2330"],
+            "date": pd.to_datetime(["2026-12-07"]),
+            "close": [1500.0],
+        }
+    )
+    merged = _merge_table(existing, fresh, ["stock_id", "date"], {"2330"})
+    assert len(merged) == 2
+    assert merged.loc[merged["stock_id"] == "2330", "close"].tolist() == [1500.0]
+    assert merged.loc[merged["stock_id"] == "2317", "close"].tolist() == [200.0]
