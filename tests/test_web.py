@@ -189,6 +189,9 @@ def test_index_serves_shell(client: TestClient) -> None:
     assert "歷史資料" in response.text
     assert "#/history" in response.text
     assert 'id="page-history"' in response.text
+    assert "風險模型" in response.text
+    assert "#/risk" in response.text
+    assert 'id="page-risk"' in response.text
 
 
 def test_authenticated_reports_static(client: TestClient) -> None:
@@ -395,6 +398,15 @@ def test_stock_pivots(client: TestClient) -> None:
     assert {row["type"] for row in payload["rows"]} <= {"high", "low"}
     invalid = client.get("/api/stocks/2330/pivots", params={"left": 0})
     assert invalid.status_code == 400
+
+
+def test_risk_summary(client: TestClient) -> None:
+    response = client.get("/api/risk")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "factor_names" in payload
+    assert "validation" in payload
+    assert payload["factor_names"][0] == "market"
 
 
 def test_indicator_catalog(client: TestClient) -> None:

@@ -33,6 +33,10 @@
       title: "交易策略",
       eyebrow: "STRATEGY LIBRARY · REGIME GRADES",
     },
+    risk: {
+      title: "風險模型",
+      eyebrow: "BARRA-STYLE · FACTOR RISK",
+    },
     universe: {
       title: "宇宙",
       eyebrow: "UNIVERSE / PILOT V0",
@@ -119,6 +123,7 @@
     historyTimer: null,
     indicators: null,
     strategies: null,
+    risk: null,
     strategyKey: null,
     strategyRegime: null,
     strategyQuery: "",
@@ -325,6 +330,8 @@
         await renderCode();
       } else if (page === "strategies") {
         await renderStrategies();
+      } else if (page === "risk") {
+        await renderRisk();
       } else if (page === "universe") {
         if (!state.universe || force) {
           const query = state.universeVersion ? `?version=${encodeURIComponent(state.universeVersion)}` : "";
@@ -1309,6 +1316,81 @@
       await loadStrategyDetail(key);
     } catch (error) {
       if (status) status.textContent = `回復失敗：${error.message}`;
+    }
+  }
+
+  async function renderRisk() {
+    const root = pageRoot("risk");
+    root.innerHTML = '<div class="empty">載入風險模型…</div>';
+    try {
+      const payload = await api("/api/risk");
+      const validation = payload.validation || {};
+      const factors = payload.factor_names || [];
+      const attribution = payload.attribution || {};
+      const checks = [
+        ["Barra-style", validation.factor],
+        ["Ledoit-Wolf", validation.ledoit_wolf],
+        ["Historical", validation.historical],
+      ];
+      root.innerHTML = `
+        <div class="risk-shell">
+          <section class="risk-hero">
+            <div>
+              <span class="stage-badge done">RISK MODEL · PROTOTYPE</span>
+              <h2>風險不是一個數字，是一組曝露。</h2>
+              <p>Reduced Barra-style 模型：市場、Beta、動能、殘差波動、流動性、Value、Size 與產業。左側為模型狀態；未通過驗收前不作為正式風險預測。</p>
+            </div>
+            <div class="risk-hero-meta">
+              <span class="pill ${payload.shares_available ? "ok" : "open"}">Size ${payload.shares_available ? "已納入" : "未納入"}</span>
+              <span class="pill ${payload.corporate_actions_available ? "ok" : "open"}">公司行動 ${payload.corporate_actions_available ? "已修正" : "未修正"}</span>
+              <span class="pill default">${esc(payload.start)}–${esc(payload.end)}</span>
+            </div>
+          </section>
+
+          <div class="risk-grid">
+            ${[
+              ["月數", payload.months, "total"],
+              ["平均檔數", num(payload.mean_obs, 1), "total"],
+              ["平均 R²", num(payload.mean_r2, 3), "latest"],
+              ["Barra bias", num(validation.factor?.bias, 3), validation.factor?.bias >= 0.82 && validation.factor?.bias <= 1.18 ? "latest" : "stale"],
+              ["Ledoit-Wolf", num(validation.ledoit_wolf?.bias, 3), "stale"],
+              ["Size", payload.shares_available ? "有" : "無", payload.shares_available ? "latest" : "stale"],
+            ].map(([label, value, tone]) => `<div class="risk-stat ${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")}
+          </div>
+
+          <div class="risk-two-col">
+            <section class="panel">
+              <div class="panel-head"><div><h3>因子與驗收</h3><p>樣本外 bias；區間依月數變動</p></div><span class="mono">${factors.length} factors</span></div>
+              <div class="risk-factor-list">
+                ${factors.map((item) => `<span class="risk-factor">${esc(item)}</span>`).join("")}
+              </div>
+              <div class="table-wrap" style="margin-top:12px">
+                <table class="risk-table">
+                  <thead><tr><th>模型</th><th class="num">bias</th><th>區間</th><th class="num">月數</th></tr></thead>
+                  <tbody>${checks.map(([label, item]) => item ? `<tr><td>${esc(label)}</td><td class="num">${num(item.bias, 3)}</td><td class="mono-cell">${num(item.lower, 3)}–${num(item.upper, 3)}</td><td class="num">${item.months}</td></tr>` : "").join("") || '<tr><td colspan="4" class="empty">尚無驗證</td></tr>'}</tbody>
+                </table>
+              </div>
+              ${validation.periods ? `<div class="risk-periods">${Object.entries(validation.periods).map(([period, item]) => `<span><b>${esc(period)}</b> ${num(item.bias, 3)} <small>${num(item.lower, 3)}–${num(item.upper, 3)}</small></span>`).join("")}</div>` : ""}
+            </section>
+
+            <section class="panel">
+              <div class="panel-head"><div><h3>最近月歸因</h3><p>${esc(attribution.date || "—")} · 因子＋個股貢獻</p></div><span class="mono">${num(attribution.total, 4)}</span></div>
+              <div class="table-wrap">
+                <table class="risk-table">
+                  <thead><tr><th>來源</th><th class="num">貢獻</th></tr></thead>
+                  <tbody>${Object.entries(attribution.items || {}).map(([key, value]) => `<tr><td>${esc(key)}</td><td class="num ${Number(value) >= 0 ? "pos-text" : "neg-text"}">${num(value, 4, true)}</td></tr>`).join("") || '<tr><td colspan="2" class="empty">尚無歸因</td></tr>'}</tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+
+          <div class="config-banner risk-caveat">
+            <span>!</span>
+            <div><strong>Prototype，不是 Barra 官方模型。</strong>目前 bias ${num(validation.factor?.bias, 3)}，尚未通過風險驗收；Size、PIT 財報與全市場資料仍需完成。不得作為投資建議或正式最佳化輸入。</div>
+          </div>
+        </div>`;
+    } catch (error) {
+      root.innerHTML = `<div class="panel error-panel"><p>${esc(error.message)}</p></div>`;
     }
   }
 

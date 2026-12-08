@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.report import versions
-from src.web import code_editor, history, stocks
+from src.web import code_editor, history, risk, stocks
 from src.web.auth import (
     AdminAuth,
     OAuthError,
@@ -629,6 +629,7 @@ manager = JobManager(PROJECT_ROOT)
 app.include_router(stocks.router)
 app.include_router(code_editor.router)
 app.include_router(history.router)
+app.include_router(risk.router)
 
 
 def _hardened(response: Response) -> Response:

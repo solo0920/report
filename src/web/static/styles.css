@@ -823,3 +823,30 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
   .history-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .history-summary-note { margin: -4px 2px 0; font-size: 9px; }
+
+/* Barra-style 風險模型 */
+.risk-shell { display: flex; flex-direction: column; gap: 14px; }
+.risk-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; padding: 24px 28px; border: 1px solid var(--border); border-radius: 22px; background: linear-gradient(135deg, rgba(96,165,250,.08), rgba(255,255,255,.018) 55%, rgba(94,234,212,.05)); }
+.risk-hero h2 { margin: 10px 0 7px; font-size: clamp(24px, 3vw, 36px); letter-spacing: -.04em; line-height: 1.1; }
+.risk-hero p { margin: 0; max-width: 760px; color: var(--muted); font-size: 12px; }
+.risk-hero-meta { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.risk-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 9px; }
+.risk-stat { padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(255,255,255,.022); }
+.risk-stat span { display: block; color: var(--faint); font-size: 9px; letter-spacing: .05em; }
+.risk-stat strong { display: block; margin-top: 2px; font-size: 20px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.risk-stat.latest strong { color: var(--teal); }
+.risk-stat.stale strong { color: var(--amber); }
+.risk-stat.total strong { color: var(--text); }
+.risk-two-col { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 12px; align-items: start; }
+.risk-factor-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.risk-factor { padding: 3px 7px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; }
+.risk-table { min-width: 0; width: 100%; }
+.risk-table th, .risk-table td { font-size: 10px; }
+.risk-periods { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; color: var(--faint); font-size: 9px; }
+.risk-periods span { display: inline-flex; gap: 5px; align-items: baseline; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; }
+.risk-periods b { color: var(--muted); font-weight: 500; }
+.risk-periods small { color: var(--faint); }
+.risk-caveat { margin-top: 0; }
+.risk-caveat span { color: var(--amber); }
+@media (max-width: 1100px) { .risk-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .risk-two-col { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .risk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .risk-hero { padding: 20px; } }
