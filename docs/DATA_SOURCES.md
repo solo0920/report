@@ -62,6 +62,13 @@ Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照�
   `pilot_v1_method` 以 close-to-close 計算月報酬；組合為 open-to-open，報告揭露
   少許日內 alignment 差異。
 
+## 3.5 完整宇宙候選清單（Stage 3 起點）
+
+- 來源：FinMind `TaiwanStockInfo`（current，TWSE/TPEx）與 `TaiwanStockDelisting`（2013 後下市）。
+- 產出：`config/full_universe_candidates.csv`，目前 2,218 檔（2,046 現行 + 172 下市）。
+- 這**不是** point-in-time 宇宙：listing date 仍需用第一筆行情／月營收近似，且需在每個再平衡日套用當時上市／下市狀態。
+- 完整歷史抓取受 FinMind 免費層限制，需分批續傳；尚未跑正式版結果。
+
 ## 4. 樣本與限制
 - 訊號期間：2013-01 至 2024-12；樣本內 2013–2019、樣本外 2020–2024。
 - 2024-12 訊號需要 2025 年價格，pilot 價格資料只到 2024-12-31，因此最後可評價 cohort

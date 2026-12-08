@@ -110,6 +110,23 @@ costs:
       - {max_adv_twd: 2000000000, bps: 20}
       - {max_adv_twd: null, bps: 10}
 
+indicators:
+  # 個股頁顯示用途，非研究參數；不得產生交易訊號。
+  sma_windows: [5, 20, 60, 120, 240]
+  bollinger:
+    window: 20
+    std: 2
+  kd:
+    window: 9
+    k_smooth: 3
+    d_smooth: 3
+  rsi_window: 14
+  macd:
+    fast: 12
+    slow: 26
+    signal: 9
+  volume_ma_window: 20
+
 chips:
   investors: ["foreign", "trust"]
   # 買超佔成交量比時窗（交易日）；SPEC 第 6 節

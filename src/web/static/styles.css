@@ -182,6 +182,8 @@ button:disabled { cursor: not-allowed; }
   color: var(--text); font-size: 10px; font-weight: 500;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 132px;
 }
+.stock-link { color: inherit; text-decoration: none; display: inline-block; }
+.stock-link:hover strong { color: var(--teal); }
 
 
 /* Main */

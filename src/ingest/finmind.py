@@ -91,9 +91,11 @@ class FinMindClient:
         self.raw_dir = cfg.resolve_path("data.raw_dir")
         self._last_request = 0.0
 
-    def fetch(self, dataset: str, stock_id: str) -> list[dict[str, Any]]:
-        """取得單檔單一資料集；成功結果寫入快取。"""
-        cache = self.cache_path(dataset, stock_id)
+    def fetch(
+        self, dataset: str, stock_id: str = "", *, with_dates: bool = True
+    ) -> list[dict[str, Any]]:
+        """取得資料集；`stock_id` 為空時抓 dataset-level 資料（如全市場清單）。"""
+        cache = self.cache_path(dataset, stock_id, with_dates=with_dates)
         if cache.is_file():
             try:
                 payload = json.loads(cache.read_text(encoding="utf-8"))
@@ -101,15 +103,13 @@ class FinMindClient:
             except json.JSONDecodeError:
                 cache.unlink(missing_ok=True)
 
-        params = urllib.parse.urlencode(
-            {
-                "dataset": dataset,
-                "data_id": stock_id,
-                "start_date": self.start,
-                "end_date": self.end,
-            }
-        )
-        url = f"{API_URL}?{params}"
+        params: dict[str, str] = {"dataset": dataset}
+        if stock_id:
+            params["data_id"] = stock_id
+        if with_dates:
+            params["start_date"] = self.start
+            params["end_date"] = self.end
+        url = f"{API_URL}?{urllib.parse.urlencode(params)}"
         last_error: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             self._throttle()
@@ -164,9 +164,12 @@ class FinMindClient:
             time.sleep(self.interval - elapsed)
         self._last_request = time.monotonic()
 
-    def cache_path(self, dataset: str, stock_id: str) -> Path:
-        """回傳單檔單一資料集的快取路徑。"""
-        return self.raw_dir / dataset / f"{stock_id}_{self.start}_{self.end}.json"
+    def cache_path(
+        self, dataset: str, stock_id: str = "", *, with_dates: bool = True
+    ) -> Path:
+        """回傳單檔或 dataset-level 快取路徑。"""
+        suffix = f"{self.start}_{self.end}" if with_dates else "nodates"
+        return self.raw_dir / dataset / f"{stock_id or 'ALL'}_{suffix}.json"
 
     def has_complete_cache(self, stock_id: str) -> bool:
         """檢查該股票五個資料集是否都已有快取。"""

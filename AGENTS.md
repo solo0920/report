@@ -17,7 +17,7 @@
 ## 目前階段
 - Pilot v0（97 檔 TWSE）已完成並**凍結**，結果在 `reports/pilot_v0/`，不得覆寫。
 - 方法修正版 `pilot_v1_method` 已完成並**凍結**，結果在 `reports/pilot_v1_method/`，tag `pilot-v1-method`。
-- 下一步：Tier 1 demo、個股頁（本機管理者）、完整宇宙正式版 v1。
+- Tier 1 Demo 8788 已完成（唯讀 bundle）；本機個股頁與完整宇宙為進行中。
 
 ## 技術棧
 - Python 3.11+，套件管理 `uv`

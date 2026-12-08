@@ -31,6 +31,7 @@ from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.report import versions
+from src.web import stocks
 from src.web.auth import (
     AdminAuth,
     OAuthError,
@@ -616,6 +617,7 @@ _reports_dir = PROJECT_ROOT / "reports"
 _reports_dir.mkdir(parents=True, exist_ok=True)
 app.mount("/reports", StaticFiles(directory=_reports_dir), name="reports")
 manager = JobManager(PROJECT_ROOT)
+app.include_router(stocks.router)
 
 
 def _hardened(response: Response) -> Response:

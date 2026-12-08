@@ -1,0 +1,467 @@
+"""本機個股檔案頁 API（Tier 0，僅管理者登入後可用）。
+
+資料只來自 `data/clean/` 與已凍結結果的 `tables/`；不讀 `data/explore/`。
+不提供單檔績效、買賣建議或目標價。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from functools import lru_cache
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse
+from rapidfuzz import fuzz, process
+
+from src.config import load_config
+from src.indicators.technical import indicator_frame
+from src.report import versions
+from src.schemas import (
+    DAILY_PRICES,
+    DAILY_VALUATION,
+    INSTITUTIONAL_FLOWS,
+    MONTHLY_REVENUE,
+    validate_table,
+)
+
+router = APIRouter()
+_CODE_RE = re.compile(r"^[0-9A-Z]{4,6}$")
+_MAX_ROWS = 2000
+
+
+@lru_cache(maxsize=1)
+def _data() -> dict[str, Any]:
+    cfg = load_config()
+    clean = cfg.resolve_path("paths.clean_dir")
+    features = cfg.resolve_path("paths.feature_dir")
+    universe = pd.read_csv(
+        cfg.resolve_path("data.universe_file"),
+        dtype={"stock_id": "string", "selected_as_of": "string"},
+    )
+    prices = pd.read_parquet(clean / "daily_prices.parquet")
+    revenue = pd.read_parquet(clean / "monthly_revenue.parquet")
+    flows = pd.read_parquet(clean / "institutional_flows.parquet")
+    valuation = pd.read_parquet(clean / "daily_valuation.parquet")
+    master = pd.read_parquet(clean / "security_master.parquet")
+    validate_table(prices, DAILY_PRICES)
+    validate_table(revenue, MONTHLY_REVENUE)
+    validate_table(flows, INSTITUTIONAL_FLOWS)
+    validate_table(valuation, DAILY_VALUATION)
+    events = pd.read_parquet(features / "events.parquet") if (features / "events.parquet").is_file() else pd.DataFrame()
+    return {
+        "cfg": cfg,
+        "universe": universe,
+        "prices": prices,
+        "revenue": revenue,
+        "flows": flows,
+        "valuation": valuation,
+        "master": master,
+        "events": events,
+    }
+
+
+@lru_cache(maxsize=8)
+def _q5_months(version: str) -> set[tuple[str, pd.Timestamp]]:
+    path = versions.version_dir(_data()["cfg"], version, must_exist=True) / "tables" / "q5_contributions.csv"
+    if not path.is_file():
+        return set()
+    frame = pd.read_csv(path, usecols=["stock_id", "revenue_month"], dtype={"stock_id": "string"})
+    return {
+        (str(row.stock_id), pd.Timestamp(row.revenue_month).normalize())
+        for row in frame.itertuples(index=False)
+    }
+
+
+def _resolve_version(version: str | None) -> str:
+    cfg = _data()["cfg"]
+    target = version or versions.default_version(cfg)
+    if not versions.is_frozen(cfg, target):
+        raise HTTPException(status_code=404, detail=f"版本 {target} 不存在或尚未凍結")
+    return target
+
+
+def _require_code(code: str) -> str:
+    value = code.strip()
+    if not _CODE_RE.fullmatch(value):
+        raise HTTPException(status_code=400, detail="股票代號格式錯誤")
+    universe = _data()["universe"]
+    if value not in set(universe["stock_id"].astype(str)):
+        raise HTTPException(status_code=404, detail="股票不在 pilot 宇宙")
+    return value
+
+
+def _iso(value: Any) -> str | None:
+    if value is None or (isinstance(value, float) and not np.isfinite(value)):
+        return None
+    stamp = pd.Timestamp(value)
+    return None if pd.isna(stamp) else stamp.strftime("%Y-%m-%d")
+
+
+def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
+    clean = frame.replace({np.nan: None})
+    for column in clean.columns:
+        if pd.api.types.is_datetime64_any_dtype(clean[column]):
+            clean[column] = clean[column].dt.strftime("%Y-%m-%d")
+    return json.loads(clean.to_json(orient="records", force_ascii=False))
+
+
+@router.get("/api/stocks/search")
+def search(q: str = "", limit: int = 10) -> dict[str, Any]:
+    """Pilot 宇宙內的模糊搜尋；limit 上限 20。"""
+    universe = _data()["universe"].copy()
+    universe["label"] = (
+        universe["stock_id"].astype(str)
+        + " "
+        + universe["name"].fillna("").astype(str)
+        + " "
+        + universe["industry"].fillna("").astype(str)
+    )
+    query = q.strip()
+    if not query:
+        subset = universe.head(max(1, min(limit, 20)))
+        score = [100.0] * len(subset)
+    else:
+        matches = process.extract(
+            query,
+            universe["label"].tolist(),
+            scorer=fuzz.WRatio,
+            limit=max(1, min(limit, 20)),
+        )
+        indices = [int(index) for _, _, index in matches]
+        subset = universe.iloc[indices]
+        score = [float(value) for _, value, _ in matches]
+    items = []
+    for (_, row), value in zip(subset.iterrows(), score, strict=True):
+        items.append(
+            {
+                "stock_id": str(row["stock_id"]),
+                "name": row.get("name"),
+                "industry": row.get("industry"),
+                "group": row.get("group"),
+                "in_universe": True,
+                "score": round(value, 1),
+            }
+        )
+    return {"items": items, "count": len(items)}
+
+
+@router.get("/api/stocks/{code}/profile")
+def profile(code: str, version: str | None = None) -> dict[str, Any]:
+    """個股基本資料與研究脈絡；不含單檔績效。"""
+    resolved = _resolve_version(version)
+    stock = _require_code(code)
+    data = _data()
+    universe = data["universe"]
+    row = universe.loc[universe["stock_id"].astype(str) == stock].iloc[0]
+    stats_path = versions.version_dir(data["cfg"], resolved) / "tables" / "universe_stats.csv"
+    stats = pd.read_csv(stats_path, dtype={"stock_id": "string"})
+    stat = stats.loc[stats["stock_id"].astype(str) == stock]
+    master = data["master"].loc[data["master"]["stock_id"].astype(str) == stock]
+    prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock]
+    revenue = data["revenue"].loc[data["revenue"]["stock_id"].astype(str) == stock]
+    flows = data["flows"].loc[data["flows"]["stock_id"].astype(str) == stock]
+    q5_months = sum(
+        1 for stock_id, _ in _q5_months(resolved) if stock_id == stock
+    )
+    return {
+        "stock_id": stock,
+        "name": row.get("name"),
+        "industry": row.get("industry"),
+        "market": row.get("market"),
+        "group": row.get("group"),
+        "selection_reason": row.get("selection_reason"),
+        "selected_as_of": str(row.get("selected_as_of")),
+        "listing_date": _iso(master["listing_date"].iloc[0]) if len(master) else None,
+        "delisting_date": _iso(master["delisting_date"].iloc[0])
+        if len(master) and pd.notna(master["delisting_date"].iloc[0])
+        else None,
+        "coverage": {
+            "price_start": _iso(prices["date"].min()),
+            "price_end": _iso(prices["date"].max()),
+            "price_days": int(len(prices)),
+            "revenue_months": int(len(revenue)),
+            "flow_days": int(len(flows)),
+        },
+        "research": {
+            "version": resolved,
+            "q5_months": int(stat["q5_months"].iloc[0]) if len(stat) else q5_months,
+            "avg_surp": float(stat["avg_surp"].iloc[0]) if len(stat) else None,
+            "q5_contribution": float(stat["q5_contribution"].iloc[0]) if len(stat) else None,
+        },
+        "disclaimer": "本頁為單一個股的描述性資訊，不構成策略績效或投資建議。",
+    }
+
+
+@router.get("/api/stocks/{code}/ohlcv")
+def ohlcv(
+    code: str,
+    adjusted: bool = True,
+    freq: str = "D",
+    start: str | None = None,
+    end: str | None = None,
+    limit: int = _MAX_ROWS,
+) -> dict[str, Any]:
+    """還原價 OHLCV；本地端時間範圍與筆數上限。"""
+    stock = _require_code(code)
+    if not adjusted:
+        raise HTTPException(status_code=400, detail="目前只提供還原價序列")
+    if freq not in {"D", "W", "M"}:
+        raise HTTPException(status_code=400, detail="freq 只接受 D/W/M")
+    data = _data()["prices"]
+    frame = data.loc[data["stock_id"].astype(str) == stock].copy()
+    frame["date"] = pd.to_datetime(frame["date"])
+    if start:
+        frame = frame.loc[frame["date"] >= pd.Timestamp(start)]
+    if end:
+        frame = frame.loc[frame["date"] <= pd.Timestamp(end)]
+    frame = frame.sort_values("date")
+    if freq != "D":
+        frame = (
+            frame.set_index("date")
+            .resample("W-FRI" if freq == "W" else "ME")
+            .agg(
+                {
+                    "open_adj": "first",
+                    "high_adj": "max",
+                    "low_adj": "min",
+                    "close_adj": "last",
+                    "volume_shares": "sum",
+                    "turnover_twd": "sum",
+                }
+            )
+            .dropna(subset=["open_adj", "close_adj"])
+            .reset_index()
+        )
+    limit = max(1, min(int(limit), _MAX_ROWS))
+    frame = frame.tail(limit)
+    frame = frame.rename(
+        columns={
+            "open_adj": "open",
+            "high_adj": "high",
+            "low_adj": "low",
+            "close_adj": "close",
+            "volume_shares": "volume",
+            "turnover_twd": "turnover",
+        }
+    )
+    return {
+        "stock_id": stock,
+        "adjusted": True,
+        "freq": freq,
+        "rows": _records(
+            frame.loc[:, ["date", "open", "high", "low", "close", "volume", "turnover"]]
+        ),
+    }
+
+
+@router.get("/api/stocks/{code}/indicators")
+def indicators(
+    code: str,
+    names: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    limit: int = _MAX_ROWS,
+) -> dict[str, Any]:
+    """技術指標；只使用當期與過去資料。"""
+    stock = _require_code(code)
+    data = _data()
+    prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock].copy()
+    prices["date"] = pd.to_datetime(prices["date"])
+    frame = indicator_frame(prices, data["cfg"], set(names.split(",")) if names else None)
+    if start:
+        frame = frame.loc[frame["date"] >= pd.Timestamp(start)]
+    if end:
+        frame = frame.loc[frame["date"] <= pd.Timestamp(end)]
+    limit = max(1, min(int(limit), _MAX_ROWS))
+    frame = frame.tail(limit)
+    return {"stock_id": stock, "rows": _records(frame)}
+
+
+@router.get("/api/stocks/{code}/events")
+def events(
+    code: str,
+    version: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+) -> dict[str, Any]:
+    """營收、Q5 入選、漲跌停、爆量與下市事件。"""
+    resolved = _resolve_version(version)
+    stock = _require_code(code)
+    data = _data()
+    items: list[dict[str, Any]] = []
+    events_frame = data["events"]
+    if not events_frame.empty:
+        subset = events_frame.loc[events_frame["stock_id"].astype(str) == stock].copy()
+        selected = {
+            month for stock_id, month in _q5_months(resolved) if stock_id == stock
+        }
+        for row in subset.itertuples(index=False):
+            month = pd.Timestamp(row.revenue_month).normalize()
+            items.append(
+                {
+                    "date": _iso(row.entry_date),
+                    "type": "revenue",
+                    "label": "月營收（保守估計日）",
+                    "revenue_month": month.strftime("%Y-%m-%d"),
+                    "revenue": float(row.revenue) if pd.notna(row.revenue) else None,
+                    "yoy": float(row.yoy) if pd.notna(row.yoy) else None,
+                    "surp": float(row.surp) if pd.notna(row.surp) else None,
+                    "q5": month in selected,
+                }
+            )
+    prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock].copy()
+    prices["date"] = pd.to_datetime(prices["date"])
+    prices = prices.sort_values("date")
+    prices["volume_ma60"] = prices["volume_shares"].rolling(60, min_periods=60).mean()
+    for row in prices.itertuples(index=False):
+        if bool(row.open_limit_up):
+            items.append({"date": _iso(row.date), "type": "limit_up", "label": "開盤漲停"})
+        if bool(row.open_limit_down):
+            items.append({"date": _iso(row.date), "type": "limit_down", "label": "開盤跌停"})
+        if pd.notna(row.volume_ma60) and row.volume_shares >= row.volume_ma60 * 3.0:
+            items.append(
+                {
+                    "date": _iso(row.date),
+                    "type": "volume_spike",
+                    "label": "成交量 ≥ 60 日均量 3 倍",
+                }
+            )
+    master = data["master"].loc[data["master"]["stock_id"].astype(str) == stock]
+    if len(master) and pd.notna(master["delisting_date"].iloc[0]):
+        items.append(
+            {
+                "date": _iso(master["delisting_date"].iloc[0]),
+                "type": "delisting",
+                "label": "下市日（近似）",
+            }
+        )
+    if start:
+        items = [item for item in items if item["date"] and item["date"] >= start]
+    if end:
+        items = [item for item in items if item["date"] and item["date"] <= end]
+    items.sort(key=lambda item: item["date"] or "")
+    return {"stock_id": stock, "version": resolved, "items": items}
+
+
+@router.get("/api/stocks/{code}/fundamentals")
+def fundamentals(
+    code: str,
+    version: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+) -> dict[str, Any]:
+    """月營收、SURP、PBR/PER；季度 EPS／毛利率暫不提供。"""
+    resolved = _resolve_version(version)
+    stock = _require_code(code)
+    data = _data()
+    revenue = data["revenue"].loc[data["revenue"]["stock_id"].astype(str) == stock].copy()
+    revenue["revenue_month"] = pd.to_datetime(revenue["revenue_month"])
+    events = data["events"]
+    if not events.empty:
+        subset = events.loc[events["stock_id"].astype(str) == stock, ["revenue_month", "yoy", "surp"]]
+        subset["revenue_month"] = pd.to_datetime(subset["revenue_month"])
+        revenue = revenue.merge(subset, on="revenue_month", how="left")
+    valuation = data["valuation"].loc[data["valuation"]["stock_id"].astype(str) == stock].copy()
+    valuation["date"] = pd.to_datetime(valuation["date"])
+    if start:
+        revenue = revenue.loc[revenue["revenue_month"] >= pd.Timestamp(start)]
+        valuation = valuation.loc[valuation["date"] >= pd.Timestamp(start)]
+    if end:
+        revenue = revenue.loc[revenue["revenue_month"] <= pd.Timestamp(end)]
+        valuation = valuation.loc[valuation["date"] <= pd.Timestamp(end)]
+    return {
+        "stock_id": stock,
+        "version": resolved,
+        "revenue": _records(
+            revenue.sort_values("revenue_month").loc[:, ["revenue_month", "revenue", "yoy", "surp"]]
+        ),
+        "valuation": _records(
+            valuation.sort_values("date").loc[:, ["date", "pbr", "per", "dividend_yield"]]
+        ),
+        "note": "季度 EPS／毛利率需可驗證公告日，暫不提供。",
+    }
+
+
+@router.get("/stocks/{code}", response_class=HTMLResponse)
+def stock_page(code: str, version: str | None = None) -> HTMLResponse:
+    """個股頁 HTML shell；資料由同源 API 載入。"""
+    stock = _require_code(code)
+    resolved = _resolve_version(version)
+    row = _data()["universe"].loc[_data()["universe"]["stock_id"].astype(str) == stock].iloc[0]
+    title = f"{stock} {row.get('name', '')}"
+    body = f"""<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>{_escape(title)} · SURP × Flow</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/stock.css" />
+</head>
+<body data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
+  <main class="stock-shell">
+    <header class="stock-head">
+      <a href="/#/universe" class="back-link">← 宇宙</a>
+      <div>
+        <div class="eyebrow">STOCK PROFILE · 描述性資訊</div>
+        <h1>{_escape(title)}</h1>
+        <p id="stock-meta" class="stock-meta">載入中…</p>
+      </div>
+      <div class="stock-version">結果版本 <strong>{_escape(resolved)}</strong></div>
+    </header>
+    <nav class="stock-tabs" aria-label="個股分頁">
+      <button type="button" data-stock-tab="technical" class="active">技術</button>
+      <button type="button" data-stock-tab="fundamental">基本面</button>
+      <button type="button" data-stock-tab="research">研究脈絡</button>
+    </nav>
+    <section id="stock-technical" class="stock-panel active">
+      <div id="stock-chart" class="stock-chart"></div>
+      <div id="stock-volume" class="stock-volume"></div>
+      <div class="stock-controls">
+        <span>週期</span>
+        <button type="button" data-stock-freq="D" class="active">日</button>
+        <button type="button" data-stock-freq="W">週</button>
+        <button type="button" data-stock-freq="M">月</button>
+        <span id="stock-chart-note" class="faint"></span>
+      </div>
+      <div id="stock-events" class="stock-events"></div>
+    </section>
+    <section id="stock-fundamental" class="stock-panel">
+      <h2>月營收與 SURP</h2>
+      <div id="stock-revenue" class="stock-table"></div>
+      <h2>估值</h2>
+      <div id="stock-valuation" class="stock-table"></div>
+      <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供。</p>
+    </section>
+    <section id="stock-research" class="stock-panel">
+      <div id="stock-research-body" class="stock-research"></div>
+      <p class="faint">本頁為單一個股的描述性資訊，不構成策略績效或投資建議。</p>
+    </section>
+    <footer class="stock-foot">
+      <span>資料來源：FinMind（原始來源含臺灣證券交易所等）</span>
+      <span>圖表：
+      <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts</a>
+      （Apache 2.0） · 非投資建議</span>
+    </footer>
+  </main>
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="/static/stock.js"></script>
+</body>
+</html>"""
+    return HTMLResponse(body)
+
+
+def _escape(value: Any) -> str:
+    import html
+
+    return html.escape(str(value))
+
+
+def include_router(app: Any) -> None:
+    """將個股路由掛到主控制台。"""
+    app.include_router(router)

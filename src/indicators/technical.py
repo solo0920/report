@@ -1,0 +1,133 @@
+"""技術指標（描述性，不產生交易訊號）。"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from src.config import Config
+
+
+def sma(values: pd.Series, window: int) -> pd.Series:
+    """簡單移動平均；前 window-1 期為 NaN。"""
+    return values.rolling(window, min_periods=window).mean()
+
+
+def ema(values: pd.Series, span: int) -> pd.Series:
+    """指數移動平均；min_periods=span，避免早期不穩定值。"""
+    return values.ewm(span=span, adjust=False, min_periods=span).mean()
+
+
+def rsi(values: pd.Series, window: int = 14) -> pd.Series:
+    """Wilder RSI；全漲時為 100，全跌時為 0。"""
+    delta = values.diff()
+    gain = delta.clip(lower=0.0)
+    loss = -delta.clip(upper=0.0)
+    avg_gain = gain.ewm(alpha=1.0 / window, adjust=False, min_periods=window).mean()
+    avg_loss = loss.ewm(alpha=1.0 / window, adjust=False, min_periods=window).mean()
+    result = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss.replace(0.0, np.nan))
+    return result.where(avg_loss > 0, 100.0).where(avg_gain.notna())
+
+
+def kd(
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    *,
+    window: int = 9,
+    k_smooth: int = 3,
+    d_smooth: int = 3,
+) -> pd.DataFrame:
+    """KD（9,3,3）；K/D 以前一期平滑，僅使用當期與過去資料。"""
+    low_min = low.rolling(window, min_periods=window).min()
+    high_max = high.rolling(window, min_periods=window).max()
+    span = (high_max - low_min).replace(0.0, np.nan)
+    rsv = (close - low_min) / span * 100.0
+    k = rsv.ewm(alpha=1.0 / k_smooth, adjust=False, min_periods=window).mean()
+    d = k.ewm(alpha=1.0 / d_smooth, adjust=False, min_periods=window).mean()
+    return pd.DataFrame({"k": k, "d": d})
+
+
+def macd(
+    values: pd.Series,
+    *,
+    fast: int = 12,
+    slow: int = 26,
+    signal: int = 9,
+) -> pd.DataFrame:
+    """MACD 12/26/9；histogram = MACD - signal。"""
+    fast_ema = ema(values, fast)
+    slow_ema = ema(values, slow)
+    line = fast_ema - slow_ema
+    signal_line = line.ewm(span=signal, adjust=False, min_periods=signal).mean()
+    return pd.DataFrame(
+        {"macd": line, "signal": signal_line, "histogram": line - signal_line}
+    )
+
+
+def bollinger(
+    values: pd.Series, *, window: int = 20, num_std: float = 2.0
+) -> pd.DataFrame:
+    """布林通道（20, 2）；使用母體標準差。"""
+    middle = sma(values, window)
+    std = values.rolling(window, min_periods=window).std(ddof=0)
+    return pd.DataFrame(
+        {
+            "middle": middle,
+            "upper": middle + num_std * std,
+            "lower": middle - num_std * std,
+        }
+    )
+
+
+def indicator_frame(
+    prices: pd.DataFrame, cfg: Config, names: set[str] | None = None
+) -> pd.DataFrame:
+    """由 OHLCV 計算指標；`names` 為 None 時計算全部預設指標。"""
+    required = {"date", "open_adj", "high_adj", "low_adj", "close_adj", "volume_shares"}
+    missing = required.difference(prices.columns)
+    if missing:
+        raise ValueError(f"行情資料缺少欄位：{sorted(missing)}")
+    frame = prices.sort_values("date").reset_index(drop=True)
+    close = frame["close_adj"].astype(float)
+    out = pd.DataFrame({"date": frame["date"]})
+    windows = tuple(int(value) for value in cfg.get("indicators.sma_windows", [5, 20, 60, 120, 240]))
+    boll = cfg.get("indicators.bollinger", {"window": 20, "std": 2})
+    kd_cfg = cfg.get("indicators.kd", {"window": 9, "k_smooth": 3, "d_smooth": 3})
+    macd_cfg = cfg.get("indicators.macd", {"fast": 12, "slow": 26, "signal": 9})
+    rsi_window = int(cfg.get("indicators.rsi_window", 14))
+    volume_window = int(cfg.get("indicators.volume_ma_window", 20))
+
+    if names is None or "sma" in names:
+        for window in windows:
+            out[f"sma_{window}"] = sma(close, window)
+    if names is None or "bollinger" in names:
+        bands = bollinger(
+            close,
+            window=int(boll.get("window", 20)),
+            num_std=float(boll.get("std", 2)),
+        )
+        out = pd.concat([out, bands.add_prefix("boll_")], axis=1)
+    if names is None or "kd" in names:
+        kd_frame = kd(
+            frame["high_adj"].astype(float),
+            frame["low_adj"].astype(float),
+            close,
+            window=int(kd_cfg.get("window", 9)),
+            k_smooth=int(kd_cfg.get("k_smooth", 3)),
+            d_smooth=int(kd_cfg.get("d_smooth", 3)),
+        )
+        out = pd.concat([out, kd_frame], axis=1)
+    if names is None or "rsi" in names:
+        out["rsi"] = rsi(close, rsi_window)
+    if names is None or "macd" in names:
+        macd_frame = macd(
+            close,
+            fast=int(macd_cfg.get("fast", 12)),
+            slow=int(macd_cfg.get("slow", 26)),
+            signal=int(macd_cfg.get("signal", 9)),
+        )
+        out = pd.concat([out, macd_frame], axis=1)
+    if names is None or "volume_ma" in names:
+        out["volume_ma"] = sma(frame["volume_shares"].astype(float), volume_window)
+    return out

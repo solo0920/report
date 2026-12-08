@@ -55,6 +55,7 @@
     inference: "統計檢定",
     data_quality: "資料品質",
     environments: "分環境",
+    indicators: "技術指標",
     robustness: "穩健性 R1–R8",
     web: "控制台",
     auth: "管理者認證",
@@ -686,8 +687,8 @@
             </thead>
             <tbody>
               ${filtered.length ? filtered.map((row) => `
-                <tr title="個股探索區為階段 4；目前僅顯示宇宙統計">
-                  <td><strong>${esc(row.stock_id)}</strong><div class="muted">${esc(row.name)}</div></td>
+                <tr>
+                  <td><a class="stock-link" href="/stocks/${encodeURIComponent(row.stock_id)}" target="_blank" rel="noreferrer"><strong>${esc(row.stock_id)}</strong><div class="muted">${esc(row.name)}</div></a></td>
                   <td>${esc(row.industry)}</td>
                   <td>${row.group === "delisted" ? '<span class="pill loser">下市</span>' : '<span class="pill ok">現行</span>'}</td>
                   <td>${row.delisting_date_approx ? `${fmtDate(row.delisting_date)} <span class="faint">近似</span>` : "—"}</td>

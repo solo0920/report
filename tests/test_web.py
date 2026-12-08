@@ -8,6 +8,7 @@ import urllib.parse
 
 import pandas as pd
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from src.config import PROJECT_ROOT, load_config
@@ -177,6 +178,70 @@ def test_authenticated_reports_static(client: TestClient) -> None:
     response = client.get("/reports/pilot_v0/research_report.md")
     assert response.status_code == 200
     assert "月營收" in response.text
+
+
+def test_stock_search_and_profile(client: TestClient) -> None:
+    search = client.get("/api/stocks/search", params={"q": "台積"})
+    assert search.status_code == 200
+    items = search.json()["items"]
+    assert items[0]["stock_id"] == "2330"
+
+    profile = client.get("/api/stocks/2330/profile", params={"version": "pilot_v1_method"})
+    assert profile.status_code == 200
+    payload = profile.json()
+    assert payload["stock_id"] == "2330"
+    assert payload["research"]["version"] == "pilot_v1_method"
+    assert "sharpe" not in payload
+    assert "annualized_return" not in payload
+
+
+def test_stock_ohlcv_and_indicators(client: TestClient) -> None:
+    ohlcv = client.get("/api/stocks/2330/ohlcv", params={"limit": 50})
+    assert ohlcv.status_code == 200
+    rows = ohlcv.json()["rows"]
+    assert len(rows) == 50
+    assert {"date", "open", "high", "low", "close", "volume"} <= set(rows[0])
+
+    indicators = client.get(
+        "/api/stocks/2330/indicators", params={"names": "sma", "limit": 50}
+    )
+    assert indicators.status_code == 200
+    indicator_rows = indicators.json()["rows"]
+    assert "sma_20" in indicator_rows[-1]
+    assert "rsi" not in indicator_rows[-1]
+
+
+def test_stock_events_and_fundamentals(client: TestClient) -> None:
+    events = client.get(
+        "/api/stocks/2330/events", params={"version": "pilot_v1_method"}
+    )
+    assert events.status_code == 200
+    assert events.json()["items"]
+    fundamentals = client.get(
+        "/api/stocks/2330/fundamentals", params={"version": "pilot_v1_method"}
+    )
+    assert fundamentals.status_code == 200
+    assert fundamentals.json()["revenue"]
+
+
+def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
+    client: TestClient,
+) -> None:
+    page = client.get("/stocks/2330", params={"version": "pilot_v1_method"})
+    assert page.status_code == 200
+    payload = yaml.safe_load(
+        (PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8")
+    )
+    for term in payload.get("terms", []):
+        assert term not in page.text
+    assert "單檔 Sharpe" not in page.text
+
+
+def test_stock_api_requires_admin(client: TestClient) -> None:
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/stocks/2330/profile").status_code == 401
+    assert anonymous.get("/stocks/2330", follow_redirects=False).status_code == 303
+    assert client.get("/api/stocks/9999/profile").status_code == 404
 
 
 def test_overview_payload(client: TestClient) -> None:
