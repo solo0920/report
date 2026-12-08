@@ -95,7 +95,10 @@ uv run pytest
 uv run ruff check .
 ./up.sh                                  # 背景啟動控制台（Google OAuth）
 ./down.sh                                # 停止控制台
-uv run python -m src.web.app             # 前景啟動（除錯用）
+uv run python -m src.report.demo_bundle --version pilot_v1_method --force
+uv run python -m src.web.demo_app        # Tier 1 Demo 127.0.0.1:8788
+uv run python -m src.web.app             # 前景啟動控制台（除錯用）
+uv run python -m src.ingest.full_universe --limit 20
 uv run python -m src.research.full      # 一鍵重跑（快取優先）
 uv run python -m src.ingest.run
 uv run python -m src.inference.run_main
