@@ -22,6 +22,9 @@
 
 > 註：`pilot_universe.csv` 快照已補上 v3 的 `selection_reason` / `selected_as_of` metadata；股票集合與結果來源 commit `b1b305a` 相同（97 檔），僅欄位擴充，未改選股。
 
+
+> 註：`config_main.yaml` 與結果來源 commit `b1b305a` 的差異僅為 `research.output_version` 與 `research.default_result_version` 兩個版本管理欄位；研究參數未變。
+
 ## 內容
 
 - `research_report.md`：完整 Pilot 報告（僅供 pilot 參考，不作結論）

@@ -804,6 +804,7 @@ def research_view(version: str | None = None) -> dict[str, Any]:
     return {
         "available": True,
         "version": resolved,
+        "frozen": versions.is_frozen(cfg, resolved),
         "versions": versions.list_versions(cfg),
         "summary": summary,
         "report_html": report_html,

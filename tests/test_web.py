@@ -86,6 +86,7 @@ def test_research_payload(client: TestClient) -> None:
         assert payload["report_html"]
         assert payload["version"]
         assert payload["versions"]
+        assert payload["frozen"] is True
 
 
 def test_versions_and_universe_payload(client: TestClient) -> None:

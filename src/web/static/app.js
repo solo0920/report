@@ -477,6 +477,7 @@
     const qualityHtml = payload.data_quality_html || "";
 
     root.innerHTML = `
+      ${payload.frozen ? `<div class="config-banner"><span style="font-size:16px">◈</span><div><strong>此版本已凍結（${esc(version)}）。</strong> 報告忠實保留產生時的內容；SPEC v3 的 R5（實際公告日）與 R7（流動性門檻加倍）尚未套用，R3 也尚未實作。請以新版本結果作方法比較。</div></div>` : ""}
       <section class="research-hero">
         <span class="stage-badge done">PILOT REPORT · ${esc(pilot.universe)} STOCKS · ${esc(version)}</span>
         <h2>營收驚喜 × 法人籌碼：<br>扣成本後還剩下什麼？</h2>

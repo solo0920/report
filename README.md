@@ -20,15 +20,19 @@
 | SURP、保守進場日、法人籌碼時窗、控制變數 | ✅ |
 | 月度分組、IC、Fama-MacBeth、雙重排序 | ✅ |
 | 交易成本、ADV 部位上限、容量敏感度 | ✅ |
-| R1–R8 穩健性 | ✅（R3 未實作；R5/R7 與主版本相同） |
+| R1–R8 穩健性 | [~] R1/R2/R4/R6/R8 已實作；R3 未實作；R5 無公告日標 N/A；R7 待重定義 |
 | 報告、圖表、summary JSON | ✅ |
 | 本機網站控制台（FastAPI + 無 build 前端） | ✅ |
+| 宇宙瀏覽頁（版本化、Q5 貢獻、CSV 匯出） | ✅ |
+| Pilot v0 凍結 | ✅ `reports/pilot_v0/` + `MANIFEST.md` + tag `pilot-v0` |
 | 完整上市櫃＋歷史下市宇宙 | ⛔ pilot 只有 97 檔 |
-| 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場 |
+| 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 
 **Pilot 範圍與判讀限制：** 固定 97 檔 TWSE 樣本（84 檔現行 + 13 檔歷史下市），
 2013–2024，無逐檔公告日，滑價以 60 日 ADV 分級替代歷史市值分級。
-這是方法與系統的驗證，不應外推為完整台股結論。詳細決策見 `docs/open_questions.md`。
+這是方法與系統的驗證，不應外推為完整台股結論。Pilot v0 已凍結；
+方法修正與正式版結果會寫入新的 `reports/<version>/`，不得覆寫 `pilot_v0`。
+詳細決策見 `docs/open_questions.md`。
 
 ## 啟動研究控制台
 
@@ -41,7 +45,8 @@ uv run python -m src.web.app
 控制台功能：
 
 - **總覽**：研究階段、待決問題、資料檔案、最近測試、研究快照。
-- **研究報告**：績效、五分組、IC、雙重排序、事件時間、分環境、穩健性、容量、個股覆盤。
+- **研究報告**：版本選擇、績效、五分組、IC、雙重排序、事件時間、分環境、穩健性、容量、個股覆盤。
+- **宇宙**：97 檔成分、搜尋／排序／篩選、CSV 匯出、產業／入選原因／Q5 貢獻圖。
 - **操作台**：Selftest、lint、資料抓取、特徵、主版本檢定、穩健性；即時 log。
 - **參數**：`config/main.yaml` 唯讀檢視，null／未設定會高亮。
 - **決策**：解析 `docs/open_questions.md`，可搜尋與篩選 OPEN／DEFAULT／RESOLVED。
@@ -54,6 +59,8 @@ uv run python -m src.web.app
 ![研究控制台總覽](docs/console_overview.png)
 
 ![研究報告頁](docs/console_report.png)
+
+![宇宙瀏覽頁](docs/console_universe.png)
 
 ## 研究結果（pilot）
 
@@ -83,8 +90,8 @@ uv run python -m src.web.app
 - 籌碼增量證據薄弱：外資／投信 pre20 與 SURP 的交乘項未達穩定顯著。
 - 結果屬 pilot，樣本選擇、公告日近似與滑價假設都會影響結論（見下方限制）。
 
-> 註：市場數據與計算結果會隨資料抓取完成度變動；請以 `reports/` 內最新產出為準。
-> README 不重複貼上具體數值，避免與報告不同步。
+> 註：表格是 Pilot v0 的數字，之後的方法修正會寫入新版本；請以
+> `reports/<version>/research_report.md` 為準。
 
 ## 快速開始
 

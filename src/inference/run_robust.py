@@ -1,7 +1,9 @@
 """穩健性 R1–R8 入口。
 
-R5（保守公告日）與 R7（不重疊報酬）與 pilot 主版本相同；R3（1–2 月合併）
-尚未實作，會在表格中標記。其餘版本以 config/main.yaml 的預先登記設定執行。
+SPEC v3 狀態：
+  R1、R2、R4、R6、R8 已實作；R3 待實作；R5 因無公告日暫 N/A；
+  R7 待改為流動性門檻加倍。
+輸出寫入 `reports/<version>/`，預設 `dev`，不得寫入凍結的 `pilot_v0`。
 """
 
 from __future__ import annotations
