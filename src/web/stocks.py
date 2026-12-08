@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -43,30 +44,94 @@ _CODE_RE = re.compile(r"^[0-9A-Z]{4,6}$")
 _MAX_ROWS = 2000
 
 
-@lru_cache(maxsize=1)
+_DATA_CACHE: tuple[tuple[tuple[str, int], ...], dict[str, Any]] | None = None
+
+
+def _mtime(path: Path) -> int:
+    return path.stat().st_mtime_ns if path.is_file() else 0
+
+
+def _combined(
+    pilot: pd.DataFrame,
+    full_path: Path,
+    keys: list[str],
+) -> pd.DataFrame:
+    """以 clean_full 覆蓋 pilot 的同鍵資料；沒有 full 時直接回傳 pilot。"""
+    if not full_path.is_file():
+        return pilot
+    full = pd.read_parquet(full_path)
+    combined = pd.concat([pilot, full], ignore_index=True)
+    present = [key for key in keys if key in combined.columns]
+    if present:
+        combined = combined.drop_duplicates(subset=present, keep="last")
+        combined = combined.sort_values(present)
+    return combined.reset_index(drop=True)
+
+
 def _data() -> dict[str, Any]:
+    """個股頁資料：pilot 為底，clean_full 的最新列覆蓋同鍵舊列。"""
+    global _DATA_CACHE
     cfg = load_config()
     clean = cfg.resolve_path("paths.clean_dir")
+    full = clean.parent / "clean_full"
     features = cfg.resolve_path("paths.feature_dir")
+    paths = {
+        "prices": (clean / "daily_prices.parquet", full / "daily_prices.parquet"),
+        "revenue": (clean / "monthly_revenue.parquet", full / "monthly_revenue.parquet"),
+        "flows": (clean / "institutional_flows.parquet", full / "institutional_flows.parquet"),
+        "valuation": (clean / "daily_valuation.parquet", full / "daily_valuation.parquet"),
+        "master": (clean / "security_master.parquet", full / "security_master.parquet"),
+        "benchmark": (clean / "benchmark_index.parquet", full / "benchmark_index.parquet"),
+        "financials": (clean / "financial_statements.parquet", full / "financial_statements.parquet"),
+        "events": (features / "events.parquet", None),
+        "config": (cfg.path or Path("config/main.yaml"), None),
+    }
+    key = tuple(
+        (name, _mtime(path))
+        for name, pair in paths.items()
+        for path in pair
+        if path is not None
+    )
+    if _DATA_CACHE is not None and _DATA_CACHE[0] == key:
+        return _DATA_CACHE[1]
+
     universe = pd.read_csv(
         cfg.resolve_path("data.universe_file"),
         dtype={"stock_id": "string", "selected_as_of": "string"},
     )
-    prices = pd.read_parquet(clean / "daily_prices.parquet")
-    revenue = pd.read_parquet(clean / "monthly_revenue.parquet")
-    flows = pd.read_parquet(clean / "institutional_flows.parquet")
-    valuation = pd.read_parquet(clean / "daily_valuation.parquet")
-    master = pd.read_parquet(clean / "security_master.parquet")
-    benchmark_path = clean / "benchmark_index.parquet"
-    benchmark = pd.read_parquet(benchmark_path) if benchmark_path.is_file() else pd.DataFrame()
-    financial_path = clean / "financial_statements.parquet"
-    financials = pd.read_parquet(financial_path) if financial_path.is_file() else pd.DataFrame()
+    prices = _combined(
+        pd.read_parquet(paths["prices"][0]), paths["prices"][1], ["stock_id", "date"]
+    )
+    revenue = _combined(
+        pd.read_parquet(paths["revenue"][0]),
+        paths["revenue"][1],
+        ["stock_id", "revenue_month"],
+    )
+    flows = _combined(
+        pd.read_parquet(paths["flows"][0]),
+        paths["flows"][1],
+        ["stock_id", "date"],
+    )
+    valuation = _combined(
+        pd.read_parquet(paths["valuation"][0]),
+        paths["valuation"][1],
+        ["stock_id", "date"],
+    )
+    master = _combined(
+        pd.read_parquet(paths["master"][0]), paths["master"][1], ["stock_id"]
+    )
+    benchmark = _combined(
+        pd.read_parquet(paths["benchmark"][0]),
+        paths["benchmark"][1],
+        ["date"],
+    )
+    financials = pd.read_parquet(paths["financials"][0]) if paths["financials"][0].is_file() else pd.DataFrame()
     validate_table(prices, DAILY_PRICES)
     validate_table(revenue, MONTHLY_REVENUE)
     validate_table(flows, INSTITUTIONAL_FLOWS)
     validate_table(valuation, DAILY_VALUATION)
-    events = pd.read_parquet(features / "events.parquet") if (features / "events.parquet").is_file() else pd.DataFrame()
-    return {
+    events = pd.read_parquet(paths["events"][0]) if paths["events"][0].is_file() else pd.DataFrame()
+    data = {
         "cfg": cfg,
         "universe": universe,
         "prices": prices,
@@ -78,6 +143,8 @@ def _data() -> dict[str, Any]:
         "benchmark": benchmark,
         "financials": financials,
     }
+    _DATA_CACHE = (key, data)
+    return data
 
 
 @lru_cache(maxsize=8)
@@ -1101,6 +1168,8 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <span id="stock-signal-summary" class="faint"></span>
       </div>
       <div id="stock-legend" class="stock-legend"></div>
+      <p class="faint" style="margin:8px 2px 0;font-size:9px">技術分析優先使用本地最新快取（clean_full）；
+      該檔尚無完整資料時回退 pilot。研究報告與 Q5 仍使用凍結版本。</p>
       <details class="stock-params">
         <summary>指標參數</summary>
         <div class="param-grid">
