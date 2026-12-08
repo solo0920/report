@@ -152,6 +152,9 @@ def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any
             "items": {str(key): float(value) for key, value in attribution_frame.items()},
         },
         "shares_available": data.shares_available,
+        "corporate_actions_available": (
+            PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet"
+        ).is_file(),
     }
     (output / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -171,6 +174,7 @@ def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any
         f"- 平均 R²：{summary['mean_r2']:.3f}",
         f"- specific vol 中位數：{summary['specific_vol_median']:.3f}",
         f"- Size 可用：{data.shares_available}",
+        f"- 公司行動表可用：{summary['corporate_actions_available']}",
         "",
         "## 最近月歸因",
         "",

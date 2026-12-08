@@ -13,7 +13,7 @@
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 | D7 | 主要資料源是否改官方 OpenAPI | **已決** | **不改**；TWSE／TAIFEX OpenAPI 無 2013–2024 歷史日資料；FinMind 維持 primary，OpenAPI 作驗證／宇宙 metadata，詳見 `docs/OPENAPI_EVALUATION.md` |
-| D8 | Barra-style 多因子風險模型 | **暫緩實作** | 完整 Barra 不可行；總市值可自算、free float 待補；先修 close_adj、補全市場／財報 PIT 與 Ledoit-Wolf 基準 |
+| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model 已可跑；Size 待 shares、close_adj 待修正；目前 bias 1.198，暫不可上線 |
 
 ## 未完成工作總覽（2026-12-08）
 
@@ -67,7 +67,7 @@
 
 ## 資料源與存取政策（2026-12-08）
 - [x] 官方資料授權與歷史涵蓋 spike（`docs/OFFICIAL_DATA_SPIKE.md`）
-- [x] Barra 多因子風險模型可行性評估（`docs/BARRA_RISK_MODEL_EVALUATION.md`）；D8 暫緩
+- [x] Barra 多因子風險模型可行性評估（`docs/BARRA_RISK_MODEL_EVALUATION.md`）；D8 轉為原型實作
 - [x] 抽測 FinMind 發行股數（18 檔中 17 檔有資料；總市值可自算）
 - [x] 2408 減資跳空診斷（confirmed；`docs/PRICE_ADJUSTMENT_REVIEW.md`）
 - [~] 還原價減資／分割修正：公司行動事件表與 `_adjust_prices` 已加入，待抓取事件與重算
