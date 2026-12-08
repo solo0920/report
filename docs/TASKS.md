@@ -43,7 +43,7 @@
 - [ ] Demo 限時 lease 實作
 - [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）
 
-## 階段 2（P1）：方法修正（在 Pilot 上先做，再套用正式版）
+## 階段 2（P1）：方法修正（已完成；`pilot_v1_method` 凍結）
 - [x] **主版本改為「持有至下次再平衡日」**，消除 cohort 重疊（Q11）；確認 Newey-West 與 alpha t 值設定
 - [~] **Q21 驗證：** 已加 PIT winsorization helper 與測試（晚報不進入他人縮尾）；R5 實際公告日版本仍需逐檔 entry，待資料源
 - [x] **基準改 TAIEX 報酬指數**（Q25；FinMind `TaiwanStockTotalReturnIndex`，2013–2024 完整），樣本等權保留作對照
