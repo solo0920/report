@@ -1389,7 +1389,7 @@
 
           <div class="config-banner risk-caveat">
             <span>!</span>
-            <div><strong>Prototype，不是 Barra 官方模型。</strong>目前 bias ${num(validation.factor?.bias, 3)}，尚未通過風險驗收；Size、PIT 財報與全市場資料仍需完成。不得作為投資建議或正式最佳化輸入。</div>
+            <div><strong>Prototype，不是 Barra 官方模型。</strong>目前 bias ${num(validation.factor?.bias, 3)}，尚未通過風險驗收；Size 覆蓋、PIT 財報與完整宇宙仍需完成。不得作為投資建議或正式最佳化輸入。</div>
           </div>
         </div>`;
     } catch (error) {

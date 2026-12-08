@@ -425,7 +425,7 @@ def run(
             "",
             "### 隨機組合壓力檢定",
             "",
-            f"- 隨機等權組合數：{random.get('count', 0)}",
+            f"- 隨機等權組合數：{random.get('count', 0)}（每月重新抽樣）",
             f"- bias 中位數：{random.get('median', float('nan')):.3f}",
             f"- 10–90 百分位：{random.get('p10', float('nan')):.3f}–{random.get('p90', float('nan')):.3f}",
             f"- 落在等權區間內比例：{random.get('within_interval', float('nan')):.1%}",
