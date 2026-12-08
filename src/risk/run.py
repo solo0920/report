@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from src.config import PROJECT_ROOT
+from src.config import PROJECT_ROOT, load_config
 from src.risk.data import RiskData, load_risk_data
 from src.risk.exposures import compute_exposures
 from src.risk.model import (
@@ -41,6 +41,8 @@ def walk_forward(
     exposures: pd.DataFrame,
     *,
     min_train: int = 36,
+    min_obs: int = 30,
+    halflife: float = 12.0,
 ) -> dict[str, Any]:
     """擴展窗滾動驗證；每月只用前一個月以前的資料估計。"""
     months = sorted(data.monthly_returns.index)
@@ -54,7 +56,13 @@ def walk_forward(
         if train_returns.empty or train_exposures.empty:
             continue
         try:
-            model = fit_factor_model(train_exposures, train_returns, data.market_cap, min_obs=25)
+            model = fit_factor_model(
+                train_exposures,
+                train_returns,
+                data.market_cap,
+                min_obs=min_obs,
+                halflife=halflife,
+            )
         except ValueError:
             continue
         prev_month = max(train_exposures["date"])
@@ -114,14 +122,37 @@ def walk_forward(
     return result
 
 
-def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any]:
+def run(
+    clean_dir: Path,
+    *,
+    start: str,
+    end: str,
+    output: Path,
+    min_obs: int = 30,
+    halflife: float = 12.0,
+    min_train: int = 36,
+) -> dict[str, Any]:
     data = load_risk_data(clean_dir, start=start, end=end)
     exposures = compute_exposures(data)
-    model = fit_factor_model(exposures, data.monthly_returns, data.market_cap)
-    validation = walk_forward(data, exposures)
+    model = fit_factor_model(
+        exposures,
+        data.monthly_returns,
+        data.market_cap,
+        min_obs=min_obs,
+        halflife=halflife,
+    )
+    validation = walk_forward(
+        data,
+        exposures,
+        min_train=min_train,
+        min_obs=min_obs,
+        halflife=halflife,
+    )
     output.mkdir(parents=True, exist_ok=True)
     model.factor_returns.to_csv(output / "factor_returns.csv")
     model.factor_cov.to_csv(output / "factor_cov.csv")
+    latest_exposures = exposures.loc[exposures["date"] == exposures["date"].max()].set_index("stock_id")
+    latest_exposures.to_csv(output / "latest_exposures.csv")
     attribution_frame = pd.Series(dtype=float)
     attribution_month = model.factor_returns.index[-1]
     latest = exposures.loc[exposures["date"] == attribution_month].set_index("stock_id")
@@ -212,15 +243,21 @@ def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reduced Barra-style 風險模型")
     parser.add_argument("--clean-dir", default=None)
-    parser.add_argument("--start", default="2013-01-01")
-    parser.add_argument("--end", default="2024-12-31")
+    parser.add_argument("--start", default=None)
+    parser.add_argument("--end", default=None)
     parser.add_argument("--output", default="reports/risk_v1")
     args = parser.parse_args()
+    cfg = load_config()
+    start = args.start or str(cfg.get("risk.start", "2013-01-01"))
+    end = args.end or str(cfg.get("risk.end", "2024-12-31"))
     summary = run(
         _clean_dir(args.clean_dir),
-        start=args.start,
-        end=args.end,
+        start=start,
+        end=end,
         output=PROJECT_ROOT / args.output,
+        min_obs=int(cfg.get("risk.min_obs", 30)),
+        halflife=float(cfg.get("risk.factor_halflife_months", 12)),
+        min_train=int(cfg.get("risk.validation_min_train_months", 36)),
     )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 

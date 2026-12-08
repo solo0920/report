@@ -155,6 +155,13 @@ backtest:
   rebalance: monthly_non_overlapping
   weighting: equal
 
+risk:
+  start: "2013-01-01"
+  end: "2024-12-31"
+  min_obs: 30
+  factor_halflife_months: 12
+  validation_min_train_months: 36
+
 research:
   portfolio_value_twd: 100000000
   annualization_days: 252

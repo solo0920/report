@@ -33,6 +33,7 @@ def _panel() -> tuple[pd.DataFrame, pd.DataFrame]:
                     "resid_vol": rng.normal(0.0, 1.0),
                     "liquidity": rng.normal(0.0, 1.0),
                     "value": rng.normal(0.0, 1.0),
+                    "size": rng.normal(0.0, 1.0),
                     "ind_A": 1.0 if index % 2 else 0.0,
                     "ind_B": 0.0 if index % 2 else 0.0,
                 }
@@ -99,3 +100,15 @@ def test_bias_statistic_interval_scales_with_months() -> None:
     assert result["bias"] == pytest.approx(1.0)
     assert result["lower"] < 0.82
     assert result["upper"] > 1.18
+
+
+def test_size_is_included_when_market_cap_available() -> None:
+    exposures, returns = _panel()
+    market_cap = pd.DataFrame(
+        1e10,
+        index=returns.index,
+        columns=returns.columns,
+    )
+    model = fit_factor_model(exposures, returns, market_cap, min_obs=20)
+    assert "size" in model.factor_names
+    assert "size" not in model.dropped
