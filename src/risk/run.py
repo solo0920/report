@@ -401,6 +401,8 @@ def run(
             for name, value in attribution_frame.items()
         ],
         "",
+        "風險占比可為負（避險效果），合計為 1。",
+        "",
         "## 樣本外風險驗證",
         "",
         "| 模型 | bias statistic | 近似 95% 區間 | 月數 |",
