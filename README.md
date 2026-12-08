@@ -145,6 +145,12 @@ uv run python -m src.ingest.history_maintenance --fetch-only --limit 55
 # 每小時自動抓一批（含 lock，避免重疊）
 ./scripts/fetch_full_hourly.sh
 
+# 公司行動事件表（減資／分割／面額變更；FinMind）
+uv run python -m src.ingest.corporate_actions --pilot
+
+# 用修正後還原價重跑新版本（不可覆寫 frozen）
+uv run python -m src.research.full --version pilot_v1_adjusted
+
 # 初始全量重建（需要時才用）
 uv run python -m src.ingest.full_universe --limit 0
 ```

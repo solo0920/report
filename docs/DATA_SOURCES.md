@@ -15,6 +15,9 @@
 | `TaiwanStockInstitutionalInvestorsBuySell` | 法人 | `name`、`buy`、`sell`（股數） |
 | `TaiwanStockDividendResult` | 還原價 | `date`、`before_price`、`after_price` |
 | `TaiwanStockPER` | 價值控制 | `date`、`PBR`、`PER`、`dividend_yield` |
+| `TaiwanStockCapitalReductionReferencePrice` | 減資參考價 | `date`、前收盤價、減資後參考價、原因 |
+| `TaiwanStockSplitPrice` | 分割／反分割參考價 | `date`、`type`、before/after price |
+| `TaiwanStockParValueChange` | 面額變更參考價 | `date`、before_close、after_ref_close |
 | `TaiwanStockTotalReturnIndex` | 市場基準 | `date`、`price`（TAIEX 報酬指數） |
 | `TaiwanStockFinancialStatements` | 損益表 | `date`、`type`、`value`、`origin_name` |
 | `TaiwanStockBalanceSheet` | 資產負債表 | 同上 |

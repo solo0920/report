@@ -8,7 +8,7 @@ TaiwanStockDividendResult、TaiwanStockPER；另抓 TaiwanStockTotalReturnIndex�
 設計原則：
 - 原始 JSON 一律快取在 data/raw/finmind，可重跑、可回溯。
 - 宇宙固定於 config/pilot_universe.csv（含歷史下市股），不因目前是否上市而篩選。
-- 價格以股利發放結果的 before/after price 做還原；無法處理的企業行動由資料品質報告標記。
+- 價格以股利與公司行動（減資／分割／面額變更）的 before/after 參考價做還原；缺少事件時由資料品質報告標記。
 - 月營收資料源沒有逐檔公告日，因此主版本採 SPEC 允許的保守進場日（次月 11 日）。
 """
 
@@ -26,7 +26,7 @@ from typing import Any
 
 import pandas as pd
 
-from src.config import Config
+from src.config import PROJECT_ROOT, Config
 from src.report import versions
 from src.schemas import (
     BENCHMARK_INDEX,
@@ -309,6 +309,7 @@ def build_clean_tables(
 ) -> dict[str, pd.DataFrame]:
     """將原始 JSON 轉為專案 schema 定義的 clean 表。"""
     meta = universe.set_index("stock_id")
+    corporate_actions = _load_corporate_actions()
     price_frames: list[pd.DataFrame] = []
     revenue_frames: list[pd.DataFrame] = []
     flow_frames: list[pd.DataFrame] = []
@@ -316,8 +317,16 @@ def build_clean_tables(
     master_rows: list[dict[str, Any]] = []
 
     for stock_id, stock_data in collected.items():
+        stock_actions = (
+            corporate_actions.loc[corporate_actions["stock_id"].astype(str) == stock_id]
+            if not corporate_actions.empty
+            else None
+        )
         prices = _clean_prices(
-            stock_id, stock_data.get("TaiwanStockPrice", []), stock_data.get("TaiwanStockDividendResult", [])
+            stock_id,
+            stock_data.get("TaiwanStockPrice", []),
+            stock_data.get("TaiwanStockDividendResult", []),
+            stock_actions,
         )
         if prices.empty:
             continue
@@ -389,7 +398,10 @@ def build_clean_tables(
 
 
 def _clean_prices(
-    stock_id: str, rows: list[dict[str, Any]], dividends: list[dict[str, Any]]
+    stock_id: str,
+    rows: list[dict[str, Any]],
+    dividends: list[dict[str, Any]],
+    actions: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
@@ -410,7 +422,7 @@ def _clean_prices(
     open_limit_up = (raw_open >= previous_close * 1.095 - 1e-9).fillna(False)
     open_limit_down = (raw_open <= previous_close * 0.905 + 1e-9).fillna(False)
 
-    frame = _adjust_prices(frame, dividends)
+    frame = _adjust_prices(frame, dividends, actions)
     frame["stock_id"] = stock_id
     frame["volume_shares"] = (
         pd.to_numeric(frame["Trading_Volume"], errors="coerce").fillna(0.0).astype(float)
@@ -445,33 +457,80 @@ def _clean_prices(
     ].reset_index(drop=True)
 
 
-def _adjust_prices(frame: pd.DataFrame, dividends: list[dict[str, Any]]) -> pd.DataFrame:
-    """以除權息參考價的 before/after 比例，將歷史價格乘上累積還原因子。"""
-    if not dividends:
+def _load_corporate_actions() -> pd.DataFrame:
+    """讀取獨立建立的公司行動表；不存在時回傳空表。"""
+    path = PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet"
+    if not path.is_file():
+        return pd.DataFrame()
+    frame = pd.read_parquet(path)
+    if "event_date" in frame.columns:
+        frame["event_date"] = pd.to_datetime(frame["event_date"])
+    return frame
+
+
+def _adjust_prices(
+    frame: pd.DataFrame,
+    dividends: list[dict[str, Any]],
+    corporate_actions: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """以官方參考價的 before/after 比例，將歷史價格乘上累積還原因子。
+
+    事件優先序：減資／面額變更／分割 > 除權息。同一天若同時有公司行動與
+    除權息，只採用公司行動的官方參考價，避免重複調整。
+    """
+    events: list[dict[str, Any]] = []
+    for row in dividends:
+        if not row.get("date"):
+            continue
+        events.append(
+            {
+                "event_date": row.get("date"),
+                "before_price": row.get("before_price"),
+                "after_price": row.get("after_price"),
+                "action_type": "dividend",
+                "source": "finmind_dividend",
+            }
+        )
+    if corporate_actions is not None and not corporate_actions.empty:
+        for row in corporate_actions.to_dict("records"):
+            events.append(
+                {
+                    "event_date": row.get("event_date"),
+                    "before_price": row.get("before_price"),
+                    "after_price": row.get("after_price"),
+                    "action_type": row.get("action_type"),
+                    "source": row.get("source"),
+                }
+            )
+    if not events:
         return frame
-    actions = pd.DataFrame(dividends)
-    if "date" not in actions.columns:
-        return frame
-    actions["date"] = pd.to_datetime(actions["date"])
-    actions["before_price"] = pd.to_numeric(actions.get("before_price"), errors="coerce")
-    actions["after_price"] = pd.to_numeric(actions.get("after_price"), errors="coerce")
-    actions = actions.dropna(subset=["date", "before_price", "after_price"])
+    actions = pd.DataFrame(events)
+    actions["event_date"] = pd.to_datetime(actions["event_date"], errors="coerce")
+    actions["before_price"] = pd.to_numeric(actions["before_price"], errors="coerce")
+    actions["after_price"] = pd.to_numeric(actions["after_price"], errors="coerce")
+    actions = actions.dropna(subset=["event_date", "before_price", "after_price"])
     actions = actions[(actions["before_price"] > 0) & (actions["after_price"] > 0)]
     if actions.empty:
         return frame
 
-    factors = (
-        actions.assign(factor=actions["after_price"] / actions["before_price"])
-        .groupby("date", as_index=False)["factor"]
-        .prod()
-        .sort_values("date", ascending=False)
-    )
-    for action in factors.itertuples(index=False):
-        mask = frame["date"] < action.date
+    priority = {
+        "capital_reduction": 3,
+        "par_value_change": 3,
+        "split": 3,
+        "reverse_split": 3,
+        "dividend": 1,
+    }
+    actions["_priority"] = actions["action_type"].map(priority).fillna(0)
+    actions = actions.sort_values(["event_date", "_priority"], ascending=[True, False])
+    actions = actions.drop_duplicates(subset=["event_date"], keep="first")
+    actions = actions.sort_values("event_date", ascending=False)
+    for action in actions.itertuples(index=False):
+        factor = float(action.after_price) / float(action.before_price)
+        mask = frame["date"] < action.event_date
         if not mask.any():
             continue
         for column in ("open", "max", "min", "close"):
-            frame.loc[mask, column] = frame.loc[mask, column] * float(action.factor)
+            frame.loc[mask, column] = frame.loc[mask, column] * factor
     return frame
 
 

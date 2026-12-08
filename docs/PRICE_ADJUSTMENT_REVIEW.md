@@ -139,7 +139,27 @@
 原因尚未確認；可能是 FinMind 該資料集未收錄、該公司無外資持股紀錄，或下市資料缺口。
 **不可用 0 或推估值補市值**；若正式版要做 Size，需另找官方股數或將該檔標為 missing。
 
-## 7. 建議修正流程（尚未實作）
+## 6.5 公司行動資料來源與覆蓋
+
+| 資料集 | 範圍 | 用途 | 備註 |
+|---|---|---|---|
+| FinMind `TaiwanStockCapitalReductionReferencePrice` | 2011–now | 減資參考價 | 逐檔免費；全市場查詢需 Backer/Sponsor |
+| FinMind `TaiwanStockSplitPrice` | 文件未明示 | 分割／反分割 | 全市場資料集 |
+| FinMind `TaiwanStockParValueChange` | 2020–now | 面額變更 | 2020 前可能缺漏 |
+| 證交所減資參考價表 | 2011 起 | 交叉驗證／補漏 | 官方公告頁；使用時需確認條款與格式 |
+| 櫃買中心減資／面額變更參考價 | 依官方 | 上櫃交叉驗證／補漏 | 需另處理 |
+
+**重要：** 62 檔／144 筆只是以 >11% 門檻找出的診斷清單，不是完整受影響清單；小比例減資可能沒有超過門檻。正式修正必須用完整公司行動事件表，不能只看跳空。
+
+## 7. 修正程式（已加入，尚未套用）
+
+`src/ingest/corporate_actions.py` 已建立事件表模組；`_adjust_prices()` 已改為可讀取公司行動的 before/after 參考價。尚未做的事：
+
+- 尚未抓取完整事件表。
+- 尚未重算 `data/clean`／`data/clean_full`。
+- 尚未用修正後資料重跑 pilot 與事件研究。
+
+原建議流程：
 
 1. 建立 corporate action 表：
    - `TaiwanStockShareholding` 的股數變動
