@@ -23,6 +23,8 @@
     pivots: true,
     emaLines: false,
     indicatorTab: "sma",
+    settingsTimer: null,
+    seriesTabs: new Map(),
     emaCloudCleanup: null,
   };
   const DEFAULT_PARAMS = {
@@ -40,6 +42,7 @@
     macdFast: 12,
     macdSlow: 26,
     macdSignal: 9,
+    volumeMa: 20,
     pivotLeft: 5,
     pivotRight: 5,
   };
@@ -383,15 +386,23 @@
     };
   }
 
-  function lineSeries(chart, color, width = 1) {
-    return chart.addSeries(LightweightCharts.LineSeries, {
+  function lineSeries(chart, color, width = 1, tab = "") {
+    const series = chart.addSeries(LightweightCharts.LineSeries, {
       color, lineWidth: width, priceLineVisible: false, lastValueVisible: false,
     });
+    if (tab) state.seriesTabs.set(series, tab);
+    return series;
   }
 
   function emaCloudPairs(params) {
     const pairs = params?.emaPairs || DEFAULT_PARAMS.emaPairs;
     return pairs.slice(0, EMA_CLOUD_STYLES.length);
+  }
+
+  function handleIndicatorDblClick(param) {
+    const series = param?.hoveredSeries || Array.from(param?.seriesData?.keys() || [])[0];
+    const tab = series ? state.seriesTabs.get(series) : null;
+    if (tab) openIndicatorSettings(tab);
   }
 
   function drawEmaClouds(priceChart, candle, rows, indicatorByDate, params) {
@@ -419,9 +430,9 @@
         return { time: iso(row.date), short: Number(shortValue), long: Number(longValue) };
       }).filter(Boolean);
       if (!points.length) return null;
-      const shortLine = lineSeries(priceChart, state.emaLines ? style.short : "rgba(0,0,0,0)", 1);
+      const shortLine = lineSeries(priceChart, state.emaLines ? style.short : "rgba(0,0,0,0)", 1, "ema_clouds");
       shortLine.setData(points.map((point) => ({ time: point.time, value: point.short })));
-      const longLine = lineSeries(priceChart, state.emaLines ? style.long : "rgba(0,0,0,0)", 2);
+      const longLine = lineSeries(priceChart, state.emaLines ? style.long : "rgba(0,0,0,0)", 2, "ema_clouds");
       longLine.setData(points.map((point) => ({ time: point.time, value: point.long })));
       series.push(shortLine, longLine);
       return { points, style, shortWindow, longWindow };
@@ -480,6 +491,7 @@
 
   function drawTechnicals(rows, indicators, pivots = []) {
     destroyCharts();
+    state.seriesTabs = new Map();
     state.pivotPrimitive = null;
     const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
 
@@ -514,7 +526,7 @@
     const smaColors = ["#fbbf24", "#60a5fa", "#c084fc", "#34d399", "#f472b6"];
     if (state.overlays.has("sma")) {
       smaKeys.forEach((key, index) => {
-        const line = lineSeries(priceChart, smaColors[index % smaColors.length], 1);
+        const line = lineSeries(priceChart, smaColors[index % smaColors.length], 1, "sma");
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -524,7 +536,7 @@
     }
     if (state.overlays.has("bollinger")) {
       for (const [key, color] of [["boll_upper", "#94a3b8"], ["boll_middle", "#64748b"], ["boll_lower", "#94a3b8"]]) {
-        const line = lineSeries(priceChart, color, 1);
+        const line = lineSeries(priceChart, color, 1, "bollinger");
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -536,6 +548,7 @@
       state.emaCloudCleanup = drawEmaClouds(priceChart, candle, rows, indicatorByDate, state.params);
     }
     state.charts.price = priceChart;
+    priceChart.subscribeDblClick(handleIndicatorDblClick);
 
     const volumeChart = LightweightCharts.createChart($("#stock-volume"), baseOptions(130));
     const volume = volumeChart.addSeries(LightweightCharts.HistogramSeries, {
@@ -545,26 +558,27 @@
       time: iso(row.date), value: row.volume,
       color: row.close >= row.open ? "#134e4a" : "#7f1d1d",
     })));
-    const volumeMa = lineSeries(volumeChart, "#fbbf24", 1);
+    const volumeMa = lineSeries(volumeChart, "#fbbf24", 1, "volume");
     volumeMa.setData(rows.map((row) => {
       const value = indicatorByDate.get(iso(row.date))?.volume_ma;
       return value === null || value === undefined ? null : { time: iso(row.date), value };
     }).filter(Boolean));
     state.charts.volume = volumeChart;
+    volumeChart.subscribeDblClick(handleIndicatorDblClick);
 
     const oscillatorChart = $("#stock-oscillator")
       ? LightweightCharts.createChart($("#stock-oscillator"), baseOptions(170))
       : null;
     if (oscillatorChart && state.osc === "kd") {
       for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
-        const line = lineSeries(oscillatorChart, color, 1.2);
+        const line = lineSeries(oscillatorChart, color, 1.2, "kd");
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
         }).filter(Boolean));
       }
     } else if (oscillatorChart && state.osc === "rsi") {
-      const line = lineSeries(oscillatorChart, "#c084fc", 1.2);
+      const line = lineSeries(oscillatorChart, "#c084fc", 1.2, "rsi");
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.rsi;
         return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -581,7 +595,7 @@
         };
       }).filter(Boolean));
       for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
-        const line = lineSeries(oscillatorChart, color, 1.1);
+        const line = lineSeries(oscillatorChart, color, 1.1, "macd");
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -589,28 +603,31 @@
       }
     }
     state.charts.oscillator = oscillatorChart;
+    if (oscillatorChart) oscillatorChart.subscribeDblClick(handleIndicatorDblClick);
     $("#stock-chart-note").textContent = `${rows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
     const legend = [];
     if (state.overlays.has("sma")) {
       smaKeys.forEach((key, index) => {
-        legend.push([smaColors[index % smaColors.length], `SMA${key.split("_")[1]}`]);
+        legend.push([smaColors[index % smaColors.length], `SMA${key.split("_")[1]}`, "sma"]);
       });
     }
     if (state.overlays.has("bollinger")) {
-      legend.push(["#94a3b8", "布林上／下"], ["#64748b", "布林中"]);
+      legend.push(["#94a3b8", "布林上／下", "bollinger"], ["#64748b", "布林中", "bollinger"]);
     }
     if (state.overlays.has("ema_clouds")) {
       emaCloudPairs(state.params).forEach(([shortWindow, longWindow], index) => {
         const style = EMA_CLOUD_STYLES[index % EMA_CLOUD_STYLES.length];
-        legend.push([style.up, `EMA 雲 ${shortWindow}/${longWindow}`]);
+        legend.push([style.up, `EMA 雲 ${shortWindow}/${longWindow}`, "ema_clouds"]);
       });
     }
-    if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`], ["#60a5fa", `D${state.params?.kdD || ""}`]);
-    if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`]);
-    if (state.osc === "macd") legend.push(["#5eead4", "MACD"], ["#fbbf24", "Signal"], ["#64748b", "Histogram"]);
-    legend.push(["#fbbf24", "量均20"]);
+    if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`, "kd"], ["#60a5fa", `D${state.params?.kdD || ""}`, "kd"]);
+    if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`, "rsi"]);
+    if (state.osc === "macd") legend.push(["#5eead4", "MACD", "macd"], ["#fbbf24", "Signal", "macd"], ["#64748b", "Histogram", "macd"]);
+    legend.push(["#fbbf24", `量均${state.params?.volumeMa || 20}`, "volume"]);
     const legendRoot = $("#stock-legend");
-    if (legendRoot) legendRoot.innerHTML = legend.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join("");
+    if (legendRoot) {
+      legendRoot.innerHTML = legend.map(([color, label, tab]) => `<span class="legend-item" data-legend-tab="${esc(tab)}" title="雙擊開啟指標設定"><i style="background:${color}"></i>${esc(label)}</span>`).join("");
+    }
     if (state.pendingLocate) {
       const date = state.pendingLocate;
       state.pendingLocate = null;
@@ -658,6 +675,7 @@
     setParamValue("param-macd-fast", params.macdFast);
     setParamValue("param-macd-slow", params.macdSlow);
     setParamValue("param-macd-signal", params.macdSignal);
+    setParamValue("param-volume-ma", params.volumeMa);
     setParamValue("param-pivot-left", params.pivotLeft);
     setParamValue("param-pivot-right", params.pivotRight);
     const pairs = params.emaPairs || DEFAULT_PARAMS.emaPairs;
@@ -694,9 +712,9 @@
     if (body) body.scrollTop = 0;
   }
 
-  function openIndicatorSettings() {
+  function openIndicatorSettings(tab = state.indicatorTab || "sma") {
     syncIndicatorForm();
-    setIndicatorTab(state.indicatorTab || "sma");
+    setIndicatorTab(tab);
     const modal = $("#indicator-settings");
     if (!modal) return;
     modal.classList.add("open");
@@ -734,6 +752,7 @@
       macdFast: Number($("#param-macd-fast").value),
       macdSlow: Number($("#param-macd-slow").value),
       macdSignal: Number($("#param-macd-signal").value),
+      volumeMa: Number($("#param-volume-ma")?.value || DEFAULT_PARAMS.volumeMa),
       pivotLeft: Number($("#param-pivot-left")?.value || DEFAULT_PARAMS.pivotLeft),
       pivotRight: Number($("#param-pivot-right")?.value || DEFAULT_PARAMS.pivotRight),
     };
@@ -765,6 +784,7 @@
       macd_fast: String(params.macdFast),
       macd_slow: String(params.macdSlow),
       macd_signal: String(params.macdSignal),
+      volume_ma: String(params.volumeMa),
     }).toString();
   }
 
@@ -780,6 +800,7 @@
     setParamValue("param-macd-fast", DEFAULT_PARAMS.macdFast);
     setParamValue("param-macd-slow", DEFAULT_PARAMS.macdSlow);
     setParamValue("param-macd-signal", DEFAULT_PARAMS.macdSignal);
+    setParamValue("param-volume-ma", DEFAULT_PARAMS.volumeMa);
     setParamValue("param-pivot-left", DEFAULT_PARAMS.pivotLeft);
     setParamValue("param-pivot-right", DEFAULT_PARAMS.pivotRight);
     for (let index = 1; index <= 5; index += 1) {
@@ -792,11 +813,18 @@
     setParamValue("param-ema-offset", DEFAULT_PARAMS.emaOffset);
     const lines = $("#param-ema-lines");
     if (lines) lines.checked = false;
-    $("#param-status").textContent = "已載入預設；按「套用」生效";
+    $("#param-status").textContent = "已載入預設";
+    scheduleLiveApply();
   }
 
-  async function applyParams() {
+  function scheduleLiveApply() {
+    clearTimeout(state.settingsTimer);
+    state.settingsTimer = setTimeout(() => applyParams({ close: false }), 300);
+  }
+
+  async function applyParams(options = {}) {
     if (!$("#param-sma")) return;
+    const close = options.close !== false;
     try {
       state.params = readParams();
       state.emaLines = Boolean($("#param-ema-lines")?.checked);
@@ -804,7 +832,7 @@
         button.classList.toggle("active", state.emaLines);
       });
       $("#param-status").textContent = "套用中…";
-      closeIndicatorSettings();
+      if (close) closeIndicatorSettings();
       state.technicalLoaded = true;
       await loadTechnical();
     } catch (error) {
@@ -1209,11 +1237,16 @@
       });
     });
     const applyButton = $("#param-apply");
-    if (applyButton) applyButton.addEventListener("click", applyParams);
+    if (applyButton) applyButton.addEventListener("click", () => applyParams());
+    const settingsBody = $(".indicator-modal-body");
+    if (settingsBody) {
+      settingsBody.addEventListener("input", scheduleLiveApply);
+      settingsBody.addEventListener("change", scheduleLiveApply);
+    }
     const resetButton = $("#param-reset");
     if (resetButton) resetButton.addEventListener("click", resetParams);
     const settingsOpen = $("#indicator-settings-open");
-    if (settingsOpen) settingsOpen.addEventListener("click", openIndicatorSettings);
+    if (settingsOpen) settingsOpen.addEventListener("click", () => openIndicatorSettings());
     document.querySelectorAll("[data-indicator-tab]").forEach((button) => {
       button.addEventListener("click", () => setIndicatorTab(button.dataset.indicatorTab));
     });
@@ -1229,6 +1262,13 @@
     }
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") closeIndicatorSettings();
+    });
+    document.addEventListener("dblclick", (event) => {
+      const item = event.target.closest("[data-legend-tab]");
+      if (item && item.dataset.legendTab) {
+        event.preventDefault();
+        openIndicatorSettings(item.dataset.legendTab);
+      }
     });
     const strategySelect = $("#stock-strategy");
     if (strategySelect) {

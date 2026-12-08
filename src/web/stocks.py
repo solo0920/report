@@ -1075,7 +1075,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261208f" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261208g" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1198,6 +1198,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
             <button type="button" data-indicator-tab="kd" role="tab" aria-selected="false">KD</button>
             <button type="button" data-indicator-tab="rsi" role="tab" aria-selected="false">RSI</button>
             <button type="button" data-indicator-tab="macd" role="tab" aria-selected="false">MACD</button>
+            <button type="button" data-indicator-tab="volume" role="tab" aria-selected="false">量</button>
             <button type="button" data-indicator-tab="pivots" role="tab" aria-selected="false">波段</button>
           </div>
           <div class="indicator-modal-body">
@@ -1295,6 +1296,10 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>訊號<input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
               </div>
             </section>
+            <section class="indicator-settings-group" data-indicator-section="volume">
+              <div class="indicator-settings-title"><strong>成交量均線</strong><span>Volume MA</span></div>
+              <label>週期<input id="param-volume-ma" type="number" min="2" max="250" value="20" /></label>
+            </section>
             <section class="indicator-settings-group" data-indicator-section="pivots">
               <div class="indicator-settings-title">
                 <strong>波段高低點</strong><span>左右各 N 根 K 線</span>
@@ -1374,7 +1379,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261208f"></script>
+  <script src="/static/stock.js?v=20261208g"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

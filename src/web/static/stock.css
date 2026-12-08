@@ -243,3 +243,5 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
   .indicator-modal-panel { width: 100%; }
   .indicator-grid-3 { grid-template-columns: 1fr 1fr; }
 }
+.legend-item { cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
+.legend-item:hover { background: rgba(94,234,212,.09); }
