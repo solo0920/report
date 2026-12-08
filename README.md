@@ -71,7 +71,8 @@ cp .env.example .env
 `down.sh` 會先送 SIGTERM，逾時才 SIGKILL；若 8787 被非預期程式佔用，需明確使用
 `./down.sh --force`。
 
-Session 儲存在本機記憶體，預設 8 小時；重新啟動控制台後需重新登入。
+Session 持久化在 `.run/sessions.json`（只存 token 雜湊、檔案權限 600），預設 7 天；
+重新啟動控制台後通常不需重新登入，登出、過期或移除 allowlist 才會失效。
 Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 
 控制台功能：

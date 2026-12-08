@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import stat
 import urllib.parse
 from collections.abc import Callable
 from typing import Any
@@ -32,6 +34,7 @@ def make_auth(
         cfg,
         client=fake_client(email=email, verified=verified),
         clock=clock,
+        persist_sessions=False,
     )
 
 
@@ -158,7 +161,7 @@ def test_login_is_disabled_without_env(
 ) -> None:
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
     monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
-    auth = AdminAuth(base_config)
+    auth = AdminAuth(base_config, persist_sessions=False)
     assert auth.configured is False
     with pytest.raises(OAuthError) as exc_info:
         auth.start_login("/")
@@ -186,3 +189,44 @@ def test_redirect_uri_must_be_loopback(
     )
     with pytest.raises(ValueError):
         make_auth(cfg, fake_oauth_client_class, frozen_clock_class())
+
+
+def test_session_survives_restart_without_storing_raw_token(
+    tmp_path, base_config: Config, fake_oauth_client_class, frozen_clock_class
+) -> None:
+    clock = frozen_clock_class()
+    store = tmp_path / "sessions.json"
+    auth = AdminAuth(
+        base_config,
+        client=fake_oauth_client_class(),
+        clock=clock,
+        session_store=store,
+    )
+    token = auth.create_session("solo4study@gmail.com")
+
+    assert store.is_file()
+    assert stat.S_IMODE(store.stat().st_mode) == 0o600
+    payload = json.loads(store.read_text(encoding="utf-8"))
+    assert token not in store.read_text(encoding="utf-8")
+    assert all(len(key) == 64 for key in payload["sessions"])
+
+    restarted = AdminAuth(
+        base_config,
+        client=fake_oauth_client_class(),
+        clock=clock,
+        session_store=store,
+    )
+    assert restarted.get_session(token) is not None
+
+    clock.advance(auth.session_max_age + 1)
+    assert restarted.get_session(token) is None
+
+    token = restarted.create_session("solo4study@gmail.com")
+    restarted.destroy_session(token)
+    after_logout = AdminAuth(
+        base_config,
+        client=fake_oauth_client_class(),
+        clock=clock,
+        session_store=store,
+    )
+    assert after_logout.get_session(token) is None

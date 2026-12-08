@@ -19,8 +19,9 @@ auth:
     - solo4study@gmail.com
   session_cookie: "surp_console_session"
   state_cookie: "surp_oauth_state"
-  session_max_age_seconds: 28800
+  session_max_age_seconds: 604800  # 7 天；session 持久化，重啟不需重新登入
   login_state_max_age_seconds: 600
+  session_store: ".run/sessions.json"  # 只存 token 雜湊；檔案權限 600
   # 本機 http://127.0.0.1 不適合 Secure cookie；若未來有 TLS 反向代理再開。
   cookie_secure: false
   google:

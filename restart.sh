@@ -13,4 +13,4 @@ fi
 echo "重啟控制台…"
 ./down.sh
 ./up.sh
-echo "重啟完成；session 儲存在記憶體，需重新登入。"
+echo "重啟完成；session 已持久化，通常不需重新登入。"

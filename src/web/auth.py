@@ -5,6 +5,8 @@
 - **只允許 allowlist**：`config/main.yaml` 的 `auth.admin_emails` 預設只有 `solo4study@gmail.com`。
 - **Authorization Code + PKCE + state**：state 同時存在伺服器端與 HttpOnly cookie，避免登入 CSRF 與重放。
 - **Session 只放隨機 token**：伺服器端保存 session，cookie 不含 email 或簽章密鑰。
+- **Session 持久化**：預設寫入 `.run/sessions.json`，只存 token 的 SHA-256 雜湊與到期時間，
+  檔案權限 600；重啟後仍可沿用，登出或到期即刪除。
 - 只用標準函式庫，不新增第三方認證套件。
 
 本模組只處理認證；資料分級與 Demo 唯讀規則見 `docs/DATA_TERMS.md`、`docs/DEMO_MODE_SPEC.md`。
@@ -18,6 +20,7 @@ import html
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -25,9 +28,10 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
-from src.config import Config
+from src.config import PROJECT_ROOT, Config
 
 PUBLIC_PATHS = frozenset(
     {"/login", "/auth/login", "/auth/callback", "/auth/logout", "/api/auth/me"}
@@ -206,6 +210,8 @@ class AdminAuth:
         client: OAuthClient | None = None,
         clock: Callable[[], float] = time.time,
         token_factory: Callable[[], str] | None = None,
+        persist_sessions: bool = True,
+        session_store: Path | None = None,
     ) -> None:
         self.cfg = cfg
         emails = cfg.get("auth.admin_emails", [])
@@ -230,14 +236,28 @@ class AdminAuth:
         self._clock = clock
         self._token_factory = token_factory or (lambda: secrets.token_urlsafe(32))
         self._client = client if client is not None else self._build_client(cfg)
+        self._persist_sessions = persist_sessions
+        if session_store is not None:
+            self._session_store = session_store
+        else:
+            raw_store = Path(str(cfg.get("auth.session_store", ".run/sessions.json"))).expanduser()
+            self._session_store = (
+                raw_store if raw_store.is_absolute() else PROJECT_ROOT / raw_store
+            )
         self._sessions: dict[str, AdminSession] = {}
         self._pending: dict[str, PendingLogin] = {}
         self._lock = threading.Lock()
+        self._load_sessions()
 
     @property
     def configured(self) -> bool:
         """Google OAuth 是否已具備 client id／secret。"""
         return self._client is not None
+
+    @property
+    def session_store(self) -> Path:
+        """session 持久化檔案路徑；僅供啟動訊息與測試讀取。"""
+        return self._session_store
 
     def is_admin(self, email: str) -> bool:
         """判斷 email 是否在管理者 allowlist；大小寫不敏感。"""
@@ -300,7 +320,8 @@ class AdminAuth:
             self._prune_locked()
             while len(self._sessions) >= 20:
                 self._sessions.pop(next(iter(self._sessions)))
-            self._sessions[token] = session
+            self._sessions[_session_key(token)] = session
+            self._save_locked()
         return token
 
     def get_session(self, token: str | None) -> AdminSession | None:
@@ -308,8 +329,10 @@ class AdminAuth:
         if not token:
             return None
         with self._lock:
-            self._prune_locked()
-            session = self._sessions.get(token)
+            pruned = self._prune_locked()
+            session = self._sessions.get(_session_key(token))
+            if pruned:
+                self._save_locked()
         if session is None or session.expires_at <= self._clock():
             return None
         return session
@@ -319,16 +342,70 @@ class AdminAuth:
         if not token:
             return
         with self._lock:
-            self._sessions.pop(token, None)
+            removed = self._sessions.pop(_session_key(token), None)
+            if removed is not None:
+                self._save_locked()
 
-    def _prune_locked(self) -> None:
+    def _load_sessions(self) -> None:
+        """從本機 store 載入未過期、且仍在 allowlist 的 session。"""
+        if not self._persist_sessions or not self._session_store.is_file():
+            return
+        try:
+            payload = json.loads(self._session_store.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return
+        raw = payload.get("sessions", {}) if isinstance(payload, dict) else {}
+        if not isinstance(raw, dict):
+            return
         now = self._clock()
-        self._sessions = {
+        loaded: dict[str, AdminSession] = {}
+        for key, value in raw.items():
+            if not isinstance(key, str) or not isinstance(value, dict):
+                continue
+            if len(key) != 64 or any(char not in "0123456789abcdef" for char in key):
+                continue
+            email = str(value.get("email", "")).strip().lower()
+            try:
+                expires_at = float(value.get("expires_at", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if email in self.admin_emails and expires_at > now:
+                loaded[key] = AdminSession(email=email, expires_at=expires_at)
+        self._sessions = loaded
+
+    def _save_locked(self) -> None:
+        """原子寫入 session store；只存 token 雜湊與到期時間。"""
+        if not self._persist_sessions:
+            return
+        payload = {
+            "version": 1,
+            "sessions": {
+                key: {"email": session.email, "expires_at": session.expires_at}
+                for key, session in self._sessions.items()
+            },
+        }
+        try:
+            self._session_store.parent.mkdir(parents=True, exist_ok=True)
+            temp = self._session_store.with_name(f"{self._session_store.name}.tmp")
+            temp.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            os.chmod(temp, 0o600)
+            temp.replace(self._session_store)
+        except OSError as exc:
+            print(f"session store 寫入失敗：{exc}", file=sys.stderr)
+
+    def _prune_locked(self) -> bool:
+        now = self._clock()
+        sessions = {
             token: session for token, session in self._sessions.items() if session.expires_at > now
         }
+        changed = len(sessions) != len(self._sessions)
+        self._sessions = sessions
         self._pending = {
             state: pending for state, pending in self._pending.items() if pending.expires_at > now
         }
+        return changed
 
     def _build_client(self, cfg: Config) -> GoogleOAuthClient | None:
         client_id = os.environ.get(self.client_id_env, "").strip()
@@ -352,6 +429,11 @@ class AdminAuth:
             scopes=scopes,
             timeout_seconds=float(cfg.get("auth.google.timeout_seconds", 15.0)),
         )
+
+
+def _session_key(token: str) -> str:
+    """session store 只保存 token 的 SHA-256 雜湊，不保存 cookie 原文。"""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def code_challenge(verifier: str) -> str:

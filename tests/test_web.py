@@ -19,7 +19,11 @@ from src.web.auth import AdminAuth
 @pytest.fixture(scope="module")
 def admin_auth(base_config, fake_oauth_client_class) -> AdminAuth:
     """測試用管理者認證：fake OAuth client，不連 Google。"""
-    auth = AdminAuth(base_config, client=fake_oauth_client_class())
+    auth = AdminAuth(
+        base_config,
+        client=fake_oauth_client_class(),
+        persist_sessions=False,
+    )
     app.state.auth = auth
     return auth
 

@@ -1112,7 +1112,7 @@ def run() -> None:
         "Google OAuth："
         + ("已設定" if auth.configured else "未設定（只會顯示登入設定頁，不提供資料）")
     )
-    print(f"管理者 allowlist：{len(auth.admin_emails)} 個帳號；session 儲存在本機記憶體")
+    print(f"管理者 allowlist：{len(auth.admin_emails)} 個帳號；session 持久化於 {auth.session_store}")
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 

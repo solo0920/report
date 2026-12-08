@@ -72,6 +72,7 @@
 - [ ] 來源 adapter 與 `config/data_sources.yaml` provenance
 - [x] Tier 1 demo report projection（`reports/demo/pilot_v1_method` + 8788）
 - [x] 管理者 Google OAuth（allowlist、PKCE、state、session、登入／登出）
+- [x] Session 持久化（`.run/sessions.json`，只存 token 雜湊、7 天；重啟不需重新登入）
 - [ ] Demo 限時 lease 實作
 - [x] 財務報表 ingest（三大報表）與個股財務分析 API／頁面
 - [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）

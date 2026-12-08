@@ -136,7 +136,7 @@
   - `GET /api/auth/me`：只回傳登入狀態與 email。
 - **門禁：** middleware 對所有非公開路徑要求有效 session；`/api/*` 未登入回 401 JSON，頁面與 `/reports/*` 導向 `/login`。
 - **Cookie：** session 只放隨機 token，`HttpOnly`、`SameSite=Lax`、`Path=/`；state cookie 限制在 `/auth` 且 10 分鐘過期。
-- **Session：** 伺服器端記憶體保存，預設 8 小時；重新啟動即失效。
+- **Session：** 伺服器端保存，持久化在 `.run/sessions.json`（只存 token 雜湊，權限 600），預設 7 天；重啟後仍有效，登出或到期即刪除。
 - **Fail closed：** 缺少 `GOOGLE_OAUTH_CLIENT_ID`／`GOOGLE_OAUTH_CLIENT_SECRET` 時，`/login` 只顯示設定說明，不提供任何資料或測試用繞過。
 - **設定：** `config/main.yaml` 的 `auth` 區段；secret 只從環境變數讀取，不進 git。
 - **Origin 檢查：** 非 GET 請求若帶 `Origin` 且與目前 host 不符，回 403，降低 CSRF 風險。

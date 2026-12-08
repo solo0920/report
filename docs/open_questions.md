@@ -44,7 +44,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q32 | FinMind 維護時段（週日 00:00–03:00）時區 | OPEN | 確認前抓取排程避開兩個時區 |
 | Q33 | Named Tunnel 所需網域（第二階段） | OPEN | 選做；Quick Tunnel 訪客用 allowed-mail |
 | Q34 | Demo 報告可公開欄位白名單 | DEFAULT | 只放 Tier 1／已授權來源的處理後資訊；原始序列與金額留在本機 |
-| Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；8 小時記憶體 session |
+| Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；7 天 session 持久化於 `.run/sessions.json`（只存 token 雜湊） |
 | Q36 | R3 1–2 月合併方法 | RESOLVED | Jan+Feb 營收合併為 2 月觀察，移除 1 月；11 期年度網格、lag=11、σ window=11、年化 11 期 |
 | Q37 | Holm／BH 檢定家族 | RESOLVED | factor（SURP、外資／投信、交乘）與 robustness（R1/R2/R4/R6）各自校正；p 值用常態近似 |
 | Q38 | 完整宇宙還原價極端跳空（2408 2014-09-09 +832%） | OPEN | 品質報告已標記；需查減資／股利事件，必要時擴大剔除規則 |
@@ -150,7 +150,7 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - 實作：`src/web/auth.py`，標準函式庫，不新增第三方認證套件。
 - 流程：Authorization Code + PKCE（S256）+ state；state 同時存在伺服器記憶體與 HttpOnly cookie。
 - Allowlist：`config/main.yaml` 的 `auth.admin_emails`，預設只有 `solo4study@gmail.com`。
-- Session：伺服器端隨機 token，cookie `HttpOnly`、`SameSite=Lax`；預設 8 小時，重啟即失效。
+- Session：伺服器端隨機 token，cookie `HttpOnly`、`SameSite=Lax`；預設 7 天，持久化於 `.run/sessions.json`（只存 token 雜湊、權限 600），重啟不需重新登入。
 - Fail closed：缺少 `GOOGLE_OAUTH_CLIENT_ID`／`GOOGLE_OAUTH_CLIENT_SECRET` 時只顯示設定頁，不提供繞過。
 - 門禁：未登入的 `/api/*` 回 401；頁面與 `/reports/*` 導向 `/login`。
 - 未登入者不得取得完整資料；Demo 8788 仍只讀 Tier 1 報告，兩者分開。
