@@ -524,7 +524,7 @@ def stock_page(code: str, version: str | None = None) -> HTMLResponse:
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261208b" />
 </head>
 <body data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
   <main class="stock-shell">
@@ -622,7 +622,7 @@ def stock_page(code: str, version: str | None = None) -> HTMLResponse:
     </footer>
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script src="/static/stock.js"></script>
+  <script src="/static/stock.js?v=20261208b"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

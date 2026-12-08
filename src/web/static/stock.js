@@ -100,17 +100,20 @@
       ["最新月營收", revenue ? `${iso(revenue.revenue_month)} · ${Math.round(Number(revenue.revenue) / 1000).toLocaleString()} 千元` : "—"],
       ["最新估值", valuation ? `PBR ${num(valuation.pbr, 2)} · PER ${num(valuation.per, 2)}` : "—"],
     ];
-    $("#stock-basic-cards").innerHTML = cards.map(([label, value]) => `<div class="stock-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+    const cardRoot = $("#stock-basic-cards");
+    if (cardRoot) cardRoot.innerHTML = cards.map(([label, value]) => `<div class="stock-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
 
     const revenueRows = (fundamentals.revenue || []).slice(-12).reverse();
-    $("#stock-revenue").innerHTML = table(revenueRows, [
+    const revenueRoot = $("#stock-revenue");
+    if (revenueRoot) revenueRoot.innerHTML = table(revenueRows, [
       { label: "月份", render: (row) => esc(iso(row.revenue_month)) },
       { label: "營收（千元）", num: true, render: (row) => row.revenue === null ? "—" : esc(Math.round(Number(row.revenue) / 1000).toLocaleString()) },
       { label: "YoY", num: true, render: (row) => pct(row.yoy, 1, true) },
       { label: "SURP", num: true, render: (row) => num(row.surp, 2, true) },
     ]);
     const valuationRows = (fundamentals.valuation || []).slice(-12).reverse();
-    $("#stock-valuation").innerHTML = table(valuationRows, [
+    const valuationRoot = $("#stock-valuation");
+    if (valuationRoot) valuationRoot.innerHTML = table(valuationRows, [
       { label: "日期", render: (row) => esc(iso(row.date)) },
       { label: "PBR", num: true, render: (row) => num(row.pbr, 2) },
       { label: "PER", num: true, render: (row) => num(row.per, 2) },
@@ -229,8 +232,10 @@
     })));
     state.charts.volume = volumeChart;
 
-    const oscillatorChart = LightweightCharts.createChart($("#stock-oscillator"), baseOptions(170));
-    if (state.osc === "kd") {
+    const oscillatorChart = $("#stock-oscillator")
+      ? LightweightCharts.createChart($("#stock-oscillator"), baseOptions(170))
+      : null;
+    if (oscillatorChart && state.osc === "kd") {
       for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
         const line = lineSeries(oscillatorChart, color, 1.2);
         line.setData(rows.map((row) => {
@@ -238,13 +243,13 @@
           return value === null || value === undefined ? null : { time: iso(row.date), value };
         }).filter(Boolean));
       }
-    } else if (state.osc === "rsi") {
+    } else if (oscillatorChart && state.osc === "rsi") {
       const line = lineSeries(oscillatorChart, "#c084fc", 1.2);
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.rsi;
         return value === null || value === undefined ? null : { time: iso(row.date), value };
       }).filter(Boolean));
-    } else if (state.osc === "macd") {
+    } else if (oscillatorChart && state.osc === "macd") {
       const histogram = oscillatorChart.addSeries(LightweightCharts.HistogramSeries, {
         priceLineVisible: false, lastValueVisible: false,
       });
@@ -277,7 +282,8 @@
     if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`], ["#60a5fa", `D${state.params?.kdD || ""}`]);
     if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`]);
     if (state.osc === "macd") legend.push(["#5eead4", "MACD"], ["#fbbf24", "Signal"], ["#64748b", "Histogram"]);
-    $("#stock-legend").innerHTML = legend.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join("");
+    const legendRoot = $("#stock-legend");
+    if (legendRoot) legendRoot.innerHTML = legend.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join("");
     if (state.pendingLocate) {
       const date = state.pendingLocate;
       state.pendingLocate = null;
@@ -286,7 +292,9 @@
   }
 
   function readParams() {
-    const sma = $("#param-sma").value.split(",").map((value) => Number(value.trim())).filter((value) => Number.isFinite(value));
+    const smaInput = $("#param-sma");
+    if (!smaInput) return { ...DEFAULT_PARAMS, sma: [...DEFAULT_PARAMS.sma] };
+    const sma = smaInput.value.split(",").map((value) => Number(value.trim())).filter((value) => Number.isFinite(value));
     if (!sma.length || sma.length > 5 || sma.some((value) => value < 2 || value > 500)) {
       throw new Error("SMA 需 1–5 個、每個 2–500");
     }
@@ -328,6 +336,8 @@
   }
 
   function resetParams() {
+    const smaInput = $("#param-sma");
+    if (!smaInput) return;
     $("#param-sma").value = DEFAULT_PARAMS.sma.join(",");
     $("#param-boll-window").value = DEFAULT_PARAMS.bollWindow;
     $("#param-boll-std").value = DEFAULT_PARAMS.bollStd;
@@ -344,6 +354,7 @@
   }
 
   function applyParams() {
+    if (!$("#param-sma")) return;
     try {
       state.params = readParams();
       $("#param-status").textContent = "套用中…";
@@ -450,8 +461,10 @@
         renderEvents();
       });
     });
-    $("#param-apply").addEventListener("click", applyParams);
-    $("#param-reset").addEventListener("click", resetParams);
+    const applyButton = $("#param-apply");
+    if (applyButton) applyButton.addEventListener("click", applyParams);
+    const resetButton = $("#param-reset");
+    if (resetButton) resetButton.addEventListener("click", resetParams);
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-event-date]");
       if (button) locateEvent(button.dataset.eventDate);
