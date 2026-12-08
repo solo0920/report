@@ -80,7 +80,14 @@ def run_full_ingest(cfg: Config, *, limit: int | None = None) -> dict[str, pd.Da
         if progress_path.is_file()
         else {}
     )
-    write_data_quality_report(full_cfg, tables, progress, version="full_v1_dev")
+    write_data_quality_report(
+        full_cfg,
+        tables,
+        progress,
+        version="full_v1_dev",
+        scope="full",
+        universe_total=len(universe),
+    )
     return tables
 
 

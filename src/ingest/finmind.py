@@ -541,8 +541,11 @@ def write_data_quality_report(
     tables: dict[str, pd.DataFrame],
     progress: dict[str, Any],
     version: str | None = None,
+    *,
+    scope: str = "pilot",
+    universe_total: int | None = None,
 ) -> None:
-    """產生 reports/<version>/data_quality.md。"""
+    """產生 reports/<version>/data_quality.md；scope 控制標題與宇宙說明。"""
     from src.clean.prices import flag_abnormal_returns
 
     prices = tables["daily_prices"]
@@ -571,16 +574,35 @@ def write_data_quality_report(
     )
     benchmark_rows = len(benchmark) if benchmark is not None else 0
 
+    if scope == "full":
+        title = "資料品質報告（完整宇宙開發中）"
+        universe_note = "候選清單 `config/full_universe_candidates.csv`"
+        universe_limit = (
+            "樣本為完整宇宙候選清單，尚未完成 point-in-time 過濾與全市場抓取。"
+        )
+        batch_label = "本次批次完成"
+    else:
+        title = "資料品質報告（Pilot）"
+        universe_note = "固定清單 `config/pilot_universe.csv`"
+        universe_limit = "樣本為固定 pilot 宇宙，並非完整上市櫃宇宙，存在樣本選擇限制。"
+        batch_label = "抓取完成"
+
     lines = [
-        "# 資料品質報告（Pilot）",
+        f"# {title}",
         "",
         f"產生時間：{datetime.now().astimezone().isoformat(timespec='seconds')}",
         "",
         "## 宇宙",
         "",
-        f"- 樣本股票數：{master['stock_id'].nunique()}（固定清單 `config/pilot_universe.csv`）",
+        f"- 樣本股票數：{master['stock_id'].nunique()}（{universe_note}）",
         f"- 其中歷史下市股：{int((master['delisting_date'].notna()).sum())}",
-        f"- 抓取完成：{progress.get('completed', 0)} / {progress.get('total', 0)}",
+    ]
+    if universe_total is not None:
+        lines.append(
+            f"- 累計快取：{master['stock_id'].nunique():,} / {universe_total:,}"
+        )
+    lines += [
+        f"- {batch_label}：{progress.get('completed', 0)} / {progress.get('total', 0)}",
         f"- 失敗：{len(progress.get('failed', {}))}",
         f"- 跳過：{len(progress.get('skipped', []))}",
         "",
@@ -623,7 +645,7 @@ def write_data_quality_report(
         "- 資料源沒有逐檔實際公告日，主版本採次月 11 日保守進場。",
         "- 下市日以最後一筆行情日 + 1 天近似；上市日以第一筆行情日近似。",
         "- 還原價以除權息參考價比例調整；未捕捉的減資或特殊企業行動可能留下跳空。",
-        "- 樣本為固定 pilot 宇宙，並非完整上市櫃宇宙，存在樣本選擇限制。",
+        f"- {universe_limit}",
         "",
     ]
     failed = progress.get("failed", {})
