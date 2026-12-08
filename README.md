@@ -159,6 +159,19 @@ uv run python -m src.ingest.full_universe --limit 0
 控制台「歷史資料」頁會先檢查 TWSE／TPEx OpenAPI，再按「更新資料」執行上述增量流程。
 目前每小時排程由 OpenCode automation 執行，日誌在 `.run/full_fetch.log`。
 
+## Barra-style 風險模型（prototype）
+
+Reduced model 已可執行；目前是研究原型，尚未通過風險驗收，不能作正式風險預測。
+
+```bash
+uv run python -m src.risk.run   --start 2013-01-01 --end 2024-12-31   --output reports/risk_v1
+```
+
+輸出 `reports/risk_v1/` 的 factor returns、factor covariance、summary 與 attribution。
+目前模型包含 market、Beta、Momentum、Residual Volatility、Liquidity、Value 與 7 個產業；
+Size 需 `data/clean/shareholding.parquet`，公司行動需 `data/clean/corporate_actions.parquet`。
+詳見 [docs/RISK_MODEL_IMPLEMENTATION.md](docs/RISK_MODEL_IMPLEMENTATION.md)。
+
 ## 研究結果（pilot）
 
 
