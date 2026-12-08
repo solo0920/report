@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -223,6 +224,16 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
         },
     )
     report = _render_report(summary, cfg, master, panel, fm_raw)
+    quality_path = reports_dir / "data_quality.md"
+    if not quality_path.is_file():
+        fallback = versions.version_dir(cfg, versions.output_version(cfg)) / "data_quality.md"
+        if fallback.is_file():
+            shutil.copyfile(fallback, quality_path)
+        else:
+            print(
+                "WARNING: 此版本沒有 data_quality.md；建議以相同 --version 重跑 ingest",
+                flush=True,
+            )
     (reports_dir / "research_report.md").write_text(report, encoding="utf-8")
     (reports_dir / "research_summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"

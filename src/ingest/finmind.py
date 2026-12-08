@@ -486,8 +486,13 @@ def write_clean_tables(cfg: Config, tables: dict[str, pd.DataFrame]) -> None:
         print(f"  wrote {path} ({len(frame):,} rows)", flush=True)
 
 
-def write_data_quality_report(cfg: Config, tables: dict[str, pd.DataFrame], progress: dict[str, Any]) -> None:
-    """產生 reports/data_quality.md。"""
+def write_data_quality_report(
+    cfg: Config,
+    tables: dict[str, pd.DataFrame],
+    progress: dict[str, Any],
+    version: str | None = None,
+) -> None:
+    """產生 reports/<version>/data_quality.md。"""
     from src.clean.prices import flag_abnormal_returns
 
     prices = tables["daily_prices"]
@@ -569,13 +574,13 @@ def write_data_quality_report(cfg: Config, tables: dict[str, pd.DataFrame], prog
         for stock_id, reason in list(failed.items())[:15]:
             lines.append(f"| {stock_id} | {reason} |")
         lines.append("")
-    path = versions.output_dir(cfg) / "data_quality.md"
+    path = versions.output_dir(cfg, version) / "data_quality.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines), encoding="utf-8")
     print(f"  wrote {path}", flush=True)
 
 
-def run_ingest(cfg: Config) -> dict[str, pd.DataFrame]:
+def run_ingest(cfg: Config, version: str | None = None) -> dict[str, pd.DataFrame]:
     """完整流程：抓取 → 清洗 → schema 檢查 → 寫出 → 資料品質報告。"""
     universe_path = cfg.resolve_path("data.universe_file")
     universe = load_universe(universe_path)
@@ -592,5 +597,5 @@ def run_ingest(cfg: Config) -> dict[str, pd.DataFrame]:
             "請稍後重跑（快取會續傳）",
             flush=True,
         )
-    write_data_quality_report(cfg, tables, progress)
+    write_data_quality_report(cfg, tables, progress, version=version)
     return tables
