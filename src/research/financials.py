@@ -124,6 +124,7 @@ def financial_analysis(
             "財報為期別資料；FinMind 未提供逐檔公告日，僅供描述，不用於回測（Q29）。",
             "單檔 Sharpe／Treynor 依專案規則不提供；此處只列波動、beta 與相關性。",
             "ROE／ROA／資產週轉以單季值年化；平均值使用期初與期末。",
+            "DuPont 的 EBIT 以營業利益近似；利息負擔＝稅前淨利 ÷ EBIT。",
         ],
     }
 
