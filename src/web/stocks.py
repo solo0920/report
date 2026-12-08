@@ -156,6 +156,151 @@ def search(q: str = "", limit: int = 10) -> dict[str, Any]:
     return {"items": items, "count": len(items)}
 
 
+@router.get("/api/market")
+def market() -> dict[str, Any]:
+    """側欄市場摘要：TAIEX 報酬指數最後兩日。"""
+    benchmark = _data()["benchmark"]
+    if benchmark.empty:
+        return {"items": []}
+    frame = benchmark.copy()
+    frame["date"] = pd.to_datetime(frame["date"])
+    frame = frame.sort_values("date").tail(2)
+    if frame.empty:
+        return {"items": []}
+    last = frame.iloc[-1]
+    prev = frame.iloc[-2] if len(frame) > 1 else None
+    change = float(last["close"]) - float(prev["close"]) if prev is not None else None
+    change_pct = (
+        change / float(prev["close"]) if prev is not None and float(prev["close"]) else None
+    )
+    return {
+        "items": [
+            {
+                "label": "TAIEX 報酬指數",
+                "last": float(last["close"]),
+                "change": change,
+                "change_pct": change_pct,
+                "date": _iso(last["date"]),
+            }
+        ]
+    }
+
+
+@router.get("/api/stocks/quotes")
+def quotes(codes: str) -> dict[str, Any]:
+    """批次自選股報價；最多 20 檔，只回傳最後兩日漲跌。"""
+    requested = [value.strip() for value in codes.split(",") if value.strip()]
+    unique = list(dict.fromkeys(requested))[:20]
+    data = _data()
+    universe = data["universe"]
+    names = dict(
+        zip(
+            universe["stock_id"].astype(str),
+            universe["name"].astype(str),
+            strict=True,
+        )
+    )
+    prices = data["prices"]
+    items: list[dict[str, Any]] = []
+    for code in unique:
+        if code not in names:
+            continue
+        subset = prices.loc[prices["stock_id"].astype(str) == code].sort_values("date").tail(2)
+        if subset.empty:
+            continue
+        last = subset.iloc[-1]
+        prev = subset.iloc[-2] if len(subset) > 1 else None
+        change = float(last["close_adj"]) - float(prev["close_adj"]) if prev is not None else None
+        change_pct = (
+            change / float(prev["close_adj"]) if prev is not None and float(prev["close_adj"]) else None
+        )
+        items.append(
+            {
+                "stock_id": code,
+                "name": names[code],
+                "last": float(last["close_adj"]),
+                "change": change,
+                "change_pct": change_pct,
+                "date": _iso(last["date"]),
+            }
+        )
+    return {"items": items, "count": len(items)}
+
+
+@router.get("/api/stocks/{code}/context")
+def context(code: str, version: str | None = None) -> dict[str, Any]:
+    """個股相對大盤、月／季／年線與 52 週高低點的描述性脈絡。"""
+    _resolve_version(version)
+    stock = _require_code(code)
+    data = _data()
+    prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock].copy()
+    if prices.empty:
+        raise HTTPException(status_code=404, detail="沒有行情資料")
+    prices["date"] = pd.to_datetime(prices["date"])
+    prices = prices.sort_values("date").set_index("date")
+    close = prices["close_adj"].astype(float)
+
+    ma_items = []
+    for window, label in ((20, "月線 20D"), (60, "季線 60D"), (240, "年線 240D")):
+        average = close.rolling(window, min_periods=window).mean().iloc[-1] if len(close) >= window else np.nan
+        distance = float(close.iloc[-1] / average - 1.0) if np.isfinite(average) and average else None
+        ma_items.append(
+            {
+                "window": window,
+                "label": label,
+                "value": float(average) if np.isfinite(average) else None,
+                "distance": distance,
+                "above": bool(distance is not None and distance >= 0),
+            }
+        )
+
+    trailing = close.tail(252)
+    high = float(trailing.max())
+    low = float(trailing.min())
+    high_date = _iso(trailing.idxmax())
+    low_date = _iso(trailing.idxmin())
+    latest = float(close.iloc[-1])
+
+    benchmark = data["benchmark"]
+    relative: list[dict[str, Any]] = []
+    if not benchmark.empty:
+        bench = benchmark.copy()
+        bench["date"] = pd.to_datetime(bench["date"])
+        bench = bench.sort_values("date").set_index("date")["close"].astype(float)
+        joined = pd.concat([close.rename("stock"), bench.rename("benchmark")], axis=1).dropna()
+        for days, label in ((21, "1M"), (63, "3M"), (126, "6M"), (252, "1Y")):
+            if len(joined) <= days:
+                continue
+            stock_return = float(joined["stock"].iloc[-1] / joined["stock"].iloc[-1 - days] - 1)
+            bench_return = float(
+                joined["benchmark"].iloc[-1] / joined["benchmark"].iloc[-1 - days] - 1
+            )
+            relative.append(
+                {
+                    "period": label,
+                    "stock_return": stock_return,
+                    "benchmark_return": bench_return,
+                    "excess": stock_return - bench_return,
+                }
+            )
+    return {
+        "stock_id": stock,
+        "as_of": _iso(close.index[-1]),
+        "close": latest,
+        "above_moving_averages": ma_items,
+        "range_52w": {
+            "high": high,
+            "high_date": high_date,
+            "low": low,
+            "low_date": low_date,
+            "position": (latest - low) / (high - low) if high > low else None,
+            "new_high": bool(latest >= high * 0.999),
+            "new_low": bool(latest <= low * 1.001),
+        },
+        "relative_to_taiex": relative,
+    }
+
+
 @router.get("/api/stocks/{code}/profile")
 def profile(code: str, version: str | None = None) -> dict[str, Any]:
     """個股基本資料與研究脈絡；不含單檔績效。"""
@@ -559,6 +704,42 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <link rel="stylesheet" href="/static/stock.css?v=20261208b" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
+  <button type="button" id="stock-sidebar-toggle" class="stock-sidebar-toggle"
+          aria-label="開啟自選股側欄" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="3"/>
+      <path d="M15 4v16"/><path d="M9 9h3"/><path d="M9 12h3"/>
+    </svg>
+  </button>
+  <aside id="stock-sidebar" class="stock-sidebar" aria-hidden="true">
+    <div class="stock-sidebar-head">
+      <div>
+        <span>ACCOUNT</span>
+        <strong id="sidebar-account">—</strong>
+      </div>
+      <button type="button" id="sidebar-add" class="sidebar-plus" aria-label="加入自選股">＋</button>
+    </div>
+    <form id="sidebar-add-form" class="sidebar-add-form" hidden>
+      <input id="sidebar-search" type="search" placeholder="搜尋代號或名稱" autocomplete="off" />
+      <div id="sidebar-search-results" class="sidebar-search-results"></div>
+    </form>
+    <section class="stock-sidebar-section">
+      <div class="stock-sidebar-title">自選股 <span id="watchlist-count">0</span></div>
+      <div id="watchlist" class="watchlist"></div>
+    </section>
+    <section class="stock-sidebar-section">
+      <div class="stock-sidebar-title">市場</div>
+      <div id="sidebar-market" class="sidebar-market"></div>
+    </section>
+    <section class="stock-sidebar-section stock-sidebar-links">
+      <div class="stock-sidebar-title">快速前往</div>
+      <button type="button" data-stock-tab="technical">技術分析</button>
+      <button type="button" data-stock-tab="basic">基本資料</button>
+      <button type="button" data-stock-tab="financial">財務分析</button>
+      <button type="button" data-stock-tab="recent">近期事件</button>
+      <button type="button" data-stock-tab="research">研究脈絡</button>
+    </section>
+  </aside>
   <main class="stock-shell">
     <header class="stock-head">
       <a href="/#/universe" class="back-link">← 宇宙</a>
@@ -663,6 +844,14 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
     <section id="stock-research" class="stock-panel">
       <div id="stock-research-body" class="stock-research"></div>
       <p class="faint">本頁為單一個股的描述性資訊，不構成策略績效或投資建議。</p>
+    </section>
+    <section id="stock-market-context" class="stock-context">
+      <h2>與大盤比較</h2>
+      <div id="context-relative" class="context-relative"></div>
+      <h2>月／季／年線位置</h2>
+      <div id="context-ma" class="context-ma"></div>
+      <h2>52 週新高／新低</h2>
+      <div id="context-range" class="context-range"></div>
     </section>
     <footer class="stock-foot">
       <span>資料來源：FinMind（原始來源含臺灣證券交易所等）</span>

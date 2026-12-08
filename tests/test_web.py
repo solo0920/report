@@ -267,6 +267,22 @@ def test_stock_financial_analysis(client: TestClient) -> None:
     assert "treynor" not in keys
 
 
+def test_stock_quotes_and_context(client: TestClient) -> None:
+    quotes = client.get("/api/stocks/quotes", params={"codes": "2330,2317"})
+    assert quotes.status_code == 200
+    assert quotes.json()["count"] == 2
+    assert quotes.json()["items"][0]["last"] > 0
+
+    context = client.get(
+        "/api/stocks/2330/context", params={"version": "pilot_v1_method"}
+    )
+    assert context.status_code == 200
+    payload = context.json()
+    assert len(payload["above_moving_averages"]) == 3
+    assert payload["range_52w"]["high"] >= payload["range_52w"]["low"]
+    assert payload["relative_to_taiex"]
+
+
 def test_stock_events_and_fundamentals(client: TestClient) -> None:
     events = client.get(
         "/api/stocks/2330/events", params={"version": "pilot_v1_method"}
@@ -291,6 +307,8 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
     assert 'data-stock-tab="technical" class="active"' in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text
+    for label in ("自選股", "ACCOUNT", "與大盤比較", "月／季／年線位置", "52 週新高／新低"):
+        assert label in page.text
     embedded = client.get(
         "/stocks/2330", params={"version": "pilot_v1_method", "embed": 1}
     )

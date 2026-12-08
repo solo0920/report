@@ -157,6 +157,8 @@
 - Lightweight Charts 5.0.0（vendored、Apache 2.0）：K 線、成交量、SMA／布林、KD／RSI／MACD
 - 指標參數面板：SMA、布林、KD、RSI、MACD 即時調整；API 有範圍驗證
 - 事件可切回技術頁並在圖上定位日期
+- 右側可收合 sidebar：帳號、自選股（localStorage、最多 10 檔、＋搜尋加入）、TAIEX 市場摘要
+- 頁面下方：與 TAIEX 的 1M／3M／6M／1Y 比較、月／季／年線位置、52 週高低區間
 - 宇宙頁個股連結
 - 無單檔績效與禁用詞測試
 

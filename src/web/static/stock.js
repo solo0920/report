@@ -30,6 +30,9 @@
     macdSignal: 9,
   };
 
+  const DEFAULT_WATCHLIST = ["2330", "2317", "2454", "2412", "2308"];
+  const WATCHLIST_KEY = "surp_watchlist";
+
   const $ = (selector) => document.querySelector(selector);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -513,6 +516,221 @@
     applyLocate(date);
   }
 
+  function readWatchlist() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(WATCHLIST_KEY) || "[]");
+      const codes = Array.isArray(stored) ? stored.filter((value) => typeof value === "string") : [];
+      return codes.length ? codes.slice(0, 10) : [...DEFAULT_WATCHLIST];
+    } catch (_) {
+      return [...DEFAULT_WATCHLIST];
+    }
+  }
+
+  function saveWatchlist(codes) {
+    try {
+      localStorage.setItem(WATCHLIST_KEY, JSON.stringify(codes.slice(0, 10)));
+    } catch (_) {
+      /* localStorage 不可用時仍可操作本次頁面 */
+    }
+  }
+
+  function renderWatchlist(codes, quotes) {
+    const root = $("#watchlist");
+    if (!root) return;
+    const count = $("#watchlist-count");
+    if (count) count.textContent = String(codes.length);
+    if (!codes.length) {
+      root.innerHTML = '<div class="empty">尚未加入自選股</div>';
+      return;
+    }
+    const byCode = new Map((quotes || []).map((item) => [item.stock_id, item]));
+    root.innerHTML = codes.map((itemCode) => {
+      const quote = byCode.get(itemCode) || {};
+      const positive = Number(quote.change_pct) >= 0;
+      return `<div class="watch-row">
+        <a href="/stocks/${encodeURIComponent(itemCode)}" class="watch-symbol">
+          <strong>${esc(itemCode)}</strong><span>${esc(quote.name || "")}</span>
+        </a>
+        <div class="watch-quote">
+          <strong>${num(quote.last, 2)}</strong>
+          <span class="${positive ? "pos" : "neg"}">${pct(quote.change_pct, 2, true)}</span>
+        </div>
+        <button type="button" class="watch-remove" data-watch-remove="${esc(itemCode)}" aria-label="移除 ${esc(itemCode)}">×</button>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadWatchlist() {
+    const codes = readWatchlist();
+    renderWatchlist(codes, []);
+    try {
+      const payload = await api(`/api/stocks/quotes?codes=${encodeURIComponent(codes.join(","))}`);
+      renderWatchlist(codes, payload.items || []);
+    } catch (error) {
+      const root = $("#watchlist");
+      if (root) root.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
+  }
+
+  async function loadSidebarMarket() {
+    const root = $("#sidebar-market");
+    if (!root) return;
+    try {
+      const payload = await api("/api/market");
+      root.innerHTML = (payload.items || []).map((item) => {
+        const positive = Number(item.change_pct) >= 0;
+        return `<div class="watch-row market-row">
+          <div class="watch-symbol"><strong>${esc(item.label)}</strong><span>${esc(item.date)}</span></div>
+          <div class="watch-quote"><strong>${num(item.last, 2)}</strong>
+          <span class="${positive ? "pos" : "neg"}">${pct(item.change_pct, 2, true)}</span></div>
+        </div>`;
+      }).join("") || '<div class="empty">尚無市場資料</div>';
+    } catch (error) {
+      root.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
+  }
+
+  async function loadSidebarAccount() {
+    try {
+      const payload = await api("/api/auth/me");
+      const email = $("#sidebar-account");
+      if (email) email.textContent = payload.email || "管理者";
+    } catch (_) {
+      const email = $("#sidebar-account");
+      if (email) email.textContent = "管理者";
+    }
+  }
+
+  function addWatchlist(code) {
+    const codes = readWatchlist();
+    if (!codes.includes(code) && codes.length < 10) {
+      codes.push(code);
+      saveWatchlist(codes);
+    }
+    const form = $("#sidebar-add-form");
+    if (form) form.hidden = true;
+    const search = $("#sidebar-search");
+    if (search) search.value = "";
+    const results = $("#sidebar-search-results");
+    if (results) results.innerHTML = "";
+    loadWatchlist();
+  }
+
+  async function searchSidebar(query) {
+    const results = $("#sidebar-search-results");
+    if (!results) return;
+    if (!query.trim()) {
+      results.innerHTML = "";
+      return;
+    }
+    try {
+      const payload = await api(`/api/stocks/search?q=${encodeURIComponent(query)}&limit=8`);
+      results.innerHTML = (payload.items || []).map((item) => `
+        <button type="button" data-watch-add="${esc(item.stock_id)}">
+          <strong>${esc(item.stock_id)} ${esc(item.name || "")}</strong>
+          <span>${esc(item.industry || "")}</span>
+        </button>`).join("") || '<div class="empty">沒有符合的股票</div>';
+    } catch (error) {
+      results.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
+  }
+
+  function initSidebar() {
+    if (document.body.classList.contains("embed")) return;
+    const toggle = $("#stock-sidebar-toggle");
+    const sidebar = $("#stock-sidebar");
+    if (!toggle || !sidebar) return;
+    toggle.addEventListener("click", () => {
+      const open = !document.body.classList.contains("stock-sidebar-open");
+      document.body.classList.toggle("stock-sidebar-open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      sidebar.setAttribute("aria-hidden", String(!open));
+      if (open) resizeCharts();
+    });
+    const add = $("#sidebar-add");
+    const form = $("#sidebar-add-form");
+    if (add && form) {
+      add.addEventListener("click", () => {
+        form.hidden = !form.hidden;
+        if (!form.hidden) $("#sidebar-search")?.focus();
+      });
+    }
+    $("#sidebar-add-form")?.addEventListener("submit", (event) => event.preventDefault());
+    $("#sidebar-search")?.addEventListener("input", (event) => searchSidebar(event.target.value));
+    $("#watchlist")?.addEventListener("click", (event) => {
+      const addButton = event.target.closest("[data-watch-add]");
+      if (addButton) {
+        addWatchlist(addButton.dataset.watchAdd);
+        return;
+      }
+      const remove = event.target.closest("[data-watch-remove]");
+      if (remove) {
+        const codes = readWatchlist().filter((item) => item !== remove.dataset.watchRemove);
+        saveWatchlist(codes);
+        loadWatchlist();
+      }
+    });
+    $("#sidebar-search-results")?.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-watch-add]");
+      if (button) addWatchlist(button.dataset.watchAdd);
+    });
+    loadSidebarAccount();
+    loadWatchlist();
+    loadSidebarMarket();
+  }
+
+  function renderContext(payload) {
+    if (!payload) return;
+    const relativeRoot = $("#context-relative");
+    if (relativeRoot) {
+      relativeRoot.innerHTML = (payload.relative_to_taiex || []).map((item) => {
+        const excess = Number(item.excess);
+        return `<div class="context-card">
+          <span>${esc(item.period)}</span>
+          <strong class="${excess >= 0 ? "pos" : "neg"}">${pct(item.excess, 1, true)}</strong>
+          <small>個股 ${pct(item.stock_return, 1, true)} · 大盤 ${pct(item.benchmark_return, 1, true)}</small>
+        </div>`;
+      }).join("") || '<div class="empty">資料不足</div>';
+    }
+
+    const maRoot = $("#context-ma");
+    if (maRoot) {
+      maRoot.innerHTML = (payload.above_moving_averages || []).map((item) => `
+        <div class="context-card ${item.above ? "pos" : "neg"}">
+          <span>${esc(item.label)}</span>
+          <strong>${item.above ? "在線上" : "線下"}</strong>
+          <small>${pct(item.distance, 1, true)}</small>
+        </div>`).join("") || '<div class="empty">資料不足</div>';
+    }
+
+    const rangeRoot = $("#context-range");
+    if (rangeRoot && payload.range_52w) {
+      const range = payload.range_52w;
+      const position = Number.isFinite(Number(range.position)) ? Math.max(0, Math.min(1, Number(range.position))) : 0.5;
+      rangeRoot.innerHTML = `
+        <div class="range-head">
+          <span>低 ${num(range.low, 2)} <small>${esc(range.low_date)}</small></span>
+          <strong>現在 ${num(payload.close, 2)}</strong>
+          <span>高 ${num(range.high, 2)} <small>${esc(range.high_date)}</small></span>
+        </div>
+        <div class="range-track"><span style="left:${(position * 100).toFixed(2)}%"></span></div>
+        <div class="range-foot">
+          <span>52 週區間位置 ${pct(position, 0)}</span>
+          ${range.new_high ? '<span class="pill ok">接近／創新高</span>' : ""}
+          ${range.new_low ? '<span class="pill loser">接近／創新低</span>' : ""}
+        </div>`;
+    }
+  }
+
+  async function loadContext() {
+    try {
+      const payload = await api(`/api/stocks/${code}/context?version=${encodeURIComponent(version)}`);
+      renderContext(payload);
+    } catch (error) {
+      $("#context-relative").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
+  }
+
   function bind() {
     document.querySelectorAll("[data-stock-tab]").forEach((button) => {
       button.addEventListener("click", () => switchTab(button.dataset.stockTab));
@@ -563,6 +781,8 @@
 
   async function boot() {
     bind();
+    initSidebar();
+    loadContext();
     state.technicalLoaded = true;
     loadTechnical();
     try {
