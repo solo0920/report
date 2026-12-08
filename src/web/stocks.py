@@ -415,13 +415,29 @@ def stock_page(code: str, version: str | None = None) -> HTMLResponse:
       <div class="stock-version">結果版本 <strong>{_escape(resolved)}</strong></div>
     </header>
     <nav class="stock-tabs" aria-label="個股分頁">
-      <button type="button" data-stock-tab="technical" class="active">技術</button>
-      <button type="button" data-stock-tab="fundamental">基本面</button>
+      <button type="button" data-stock-tab="basic" class="active">基本分析</button>
+      <button type="button" data-stock-tab="technical">技術分析</button>
+      <button type="button" data-stock-tab="recent">近期事件</button>
       <button type="button" data-stock-tab="research">研究脈絡</button>
     </nav>
-    <section id="stock-technical" class="stock-panel active">
+    <section id="stock-basic" class="stock-panel active">
+      <div id="stock-basic-cards" class="stock-cards"></div>
+      <div class="stock-two-col">
+        <div>
+          <h2>月營收與 SURP（近 12 月）</h2>
+          <div id="stock-revenue" class="stock-table"></div>
+        </div>
+        <div>
+          <h2>估值（近 12 筆）</h2>
+          <div id="stock-valuation" class="stock-table"></div>
+        </div>
+      </div>
+      <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供。</p>
+    </section>
+    <section id="stock-technical" class="stock-panel">
       <div id="stock-chart" class="stock-chart"></div>
       <div id="stock-volume" class="stock-volume"></div>
+      <div id="stock-oscillator" class="stock-oscillator"></div>
       <div class="stock-controls">
         <span>週期</span>
         <button type="button" data-stock-freq="D" class="active">日</button>
@@ -429,14 +445,27 @@ def stock_page(code: str, version: str | None = None) -> HTMLResponse:
         <button type="button" data-stock-freq="M">月</button>
         <span id="stock-chart-note" class="faint"></span>
       </div>
-      <div id="stock-events" class="stock-events"></div>
+      <div class="stock-controls">
+        <span>指標</span>
+        <button type="button" data-stock-overlay="sma" class="active">均線</button>
+        <button type="button" data-stock-overlay="bollinger">布林</button>
+        <button type="button" data-stock-osc="kd" class="active">KD</button>
+        <button type="button" data-stock-osc="rsi">RSI</button>
+        <button type="button" data-stock-osc="macd">MACD</button>
+      </div>
+      <div id="stock-legend" class="stock-legend"></div>
     </section>
-    <section id="stock-fundamental" class="stock-panel">
-      <h2>月營收與 SURP</h2>
-      <div id="stock-revenue" class="stock-table"></div>
-      <h2>估值</h2>
-      <div id="stock-valuation" class="stock-table"></div>
-      <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供。</p>
+    <section id="stock-recent" class="stock-panel">
+      <div class="stock-controls">
+        <span>類型</span>
+        <button type="button" data-event-type="all" class="active">全部</button>
+        <button type="button" data-event-type="revenue">營收</button>
+        <button type="button" data-event-type="limit_up">漲停</button>
+        <button type="button" data-event-type="limit_down">跌停</button>
+        <button type="button" data-event-type="volume_spike">爆量</button>
+        <button type="button" data-event-type="delisting">下市</button>
+      </div>
+      <div id="stock-events" class="stock-events"></div>
     </section>
     <section id="stock-research" class="stock-panel">
       <div id="stock-research-body" class="stock-research"></div>

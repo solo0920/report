@@ -23,6 +23,18 @@ h2 { font-size: 15px; margin: 24px 0 10px; color: #cbd5e1; }
 .stock-panel.active { display: block; }
 .stock-chart { width: 100%; height: 420px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; }
 .stock-volume { width: 100%; height: 130px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; margin-top: 10px; }
+.stock-oscillator { width: 100%; height: 170px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; margin-top: 10px; }
+.stock-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 18px; }
+.stock-card { background: #0b1119; border: 1px solid #1f2a37; border-radius: 12px; padding: 13px; }
+.stock-card span { display: block; color: #64748b; font-size: 10px; letter-spacing: .04em; }
+.stock-card strong { display: block; margin-top: 5px; color: #e6edf3; font-size: 16px; }
+.stock-two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
+.stock-table { overflow-x: auto; }
+.event-label { color: #cbd5e1; }
+.event-locate { background: transparent; color: #5eead4; border: 1px solid rgba(94,234,212,.3); border-radius: 7px; padding: 3px 7px; font: inherit; font-size: 10px; cursor: pointer; }
+.stock-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 2px 0; color: #8b98a9; font-size: 10px; }
+.stock-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.stock-legend i { display: inline-block; width: 10px; height: 2px; border-radius: 2px; }
 .stock-controls { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: #64748b; font-size: 11px; }
 .stock-controls button {
   background: #0b1119; color: #8b98a9; border: 1px solid #1f2a37;

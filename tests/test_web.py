@@ -203,12 +203,14 @@ def test_stock_ohlcv_and_indicators(client: TestClient) -> None:
     assert {"date", "open", "high", "low", "close", "volume"} <= set(rows[0])
 
     indicators = client.get(
-        "/api/stocks/2330/indicators", params={"names": "sma", "limit": 50}
+        "/api/stocks/2330/indicators",
+        params={"names": "sma,bollinger,kd,rsi,macd", "limit": 50},
     )
     assert indicators.status_code == 200
     indicator_rows = indicators.json()["rows"]
-    assert "sma_20" in indicator_rows[-1]
-    assert "rsi" not in indicator_rows[-1]
+    assert {"sma_20", "boll_upper", "k", "d", "rsi", "macd", "histogram"} <= set(
+        indicator_rows[-1]
+    )
 
 
 def test_stock_events_and_fundamentals(client: TestClient) -> None:
@@ -229,6 +231,10 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
 ) -> None:
     page = client.get("/stocks/2330", params={"version": "pilot_v1_method"})
     assert page.status_code == 200
+    for label in ("基本分析", "技術分析", "近期事件", "研究脈絡"):
+        assert label in page.text
+    assert "lightweight-charts.standalone.production.js" in page.text
+    assert "/static/stock.js" in page.text
     payload = yaml.safe_load(
         (PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8")
     )

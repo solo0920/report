@@ -148,13 +148,14 @@
 已完成（本機 Tier 0）：
 - `rapidfuzz` 搜尋：`GET /api/stocks/search`
 - 個股 profile、OHLCV（還原價）、技術指標、事件、基本面 API
-- `/stocks/{code}` 頁面：Lightweight Charts 5.0.0（vendored、Apache 2.0）、均線、成交量、事件與研究脈絡
+- `/stocks/{code}` 頁面：基本分析、技術分析、近期事件、研究脈絡四頁
+- Lightweight Charts 5.0.0（vendored、Apache 2.0）：K 線、成交量、SMA／布林、KD／RSI／MACD
+- 事件可切回技術頁並在圖上定位日期
 - 宇宙頁個股連結
 - 無單檔績效與禁用詞測試
 
 尚未完成：
 - 原始價／還原價切換（目前只提供還原價）
-- KD／RSI／MACD 前端圖表（後端已計算）
 - 全市場探索抓取、`data/explore/` 隔離按鈕與背景任務
 - Playwright 與 1024/1440 視覺驗收
 - 97 檔全量載入的瀏覽器測試

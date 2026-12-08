@@ -30,7 +30,7 @@
 | 宇宙瀏覽頁（版本化、Q5 貢獻、CSV 匯出） | ✅ |
 | Pilot v0 凍結 | ✅ `reports/pilot_v0/` + `MANIFEST.md` + tag `pilot-v0` |
 | 方法修正版 pilot_v1_method | ✅ `reports/pilot_v1_method/` + `MANIFEST.md` + tag `pilot-v1-method` |
-| 本機個股頁（Tier 0） | [~] 搜尋、profile、OHLCV、指標、事件、基本面 API 與基本圖表；背景抓取待做 |
+| 本機個股頁（Tier 0） | ✅ 基本分析、技術分析（Lightweight Charts）、近期事件、研究脈絡；探索背景抓取待做 |
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
 | 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（122/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
@@ -79,6 +79,15 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 - **任務與文件**：解析 TASKS.md、瀏覽 SPEC／AGENTS／開放問題。
 
 網站只綁定 `127.0.0.1`；所有可執行指令都在程式內以白名單定義，不接受任意 shell。
+
+個股頁（需管理者登入）：
+
+```text
+http://127.0.0.1:8787/stocks/2330
+```
+
+包含基本分析、技術分析（Lightweight Charts K 線／成交量／SMA／布林／KD／RSI／MACD）、
+近期事件與研究脈絡；不含單檔績效或買賣建議。
 
 ### 控制台預覽
 

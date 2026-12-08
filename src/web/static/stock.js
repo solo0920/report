@@ -3,7 +3,18 @@
 
   const code = document.body.dataset.stock;
   const version = document.body.dataset.version;
-  const state = { freq: "D", chart: null, volume: null, rows: [] };
+  const state = {
+    freq: "D",
+    overlays: new Set(["sma"]),
+    osc: "kd",
+    eventType: "all",
+    profile: null,
+    fundamentals: null,
+    events: [],
+    charts: { price: null, volume: null, oscillator: null },
+    technicalLoaded: false,
+    pendingLocate: null,
+  };
 
   const $ = (selector) => document.querySelector(selector);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -28,9 +39,26 @@
     return payload;
   }
 
-  function table(rows, columns) {
-    if (!rows.length) return '<div class="empty">尚無資料</div>';
-    return `<table class="stock-table-el"><thead><tr>${columns.map((column) => `<th>${esc(column.label)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((column) => `<td class="${column.num ? "num" : ""}">${column.render(row)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  function table(rows, columns, empty = "尚無資料") {
+    if (!rows.length) return `<div class="empty">${esc(empty)}</div>`;
+    return `<table class="stock-table-el"><thead><tr>${columns.map((column) => `<th class="${column.num ? "num" : ""}">${esc(column.label)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((column) => `<td class="${column.num ? "num" : ""}">${column.render(row)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll("[data-stock-tab]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.stockTab === name);
+    });
+    document.querySelectorAll(".stock-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === `stock-${name}`);
+    });
+    if (name === "technical") {
+      if (!state.technicalLoaded) {
+        state.technicalLoaded = true;
+        loadTechnical();
+      } else {
+        window.requestAnimationFrame(() => resizeCharts());
+      }
+    }
   }
 
   function renderMeta(profile) {
@@ -44,7 +72,41 @@
     ].filter(Boolean).map(esc).join(" · ");
   }
 
+  function renderBasic(profile, fundamentals) {
+    if (!profile || !fundamentals) return;
+    const research = profile.research || {};
+    const revenue = (fundamentals.revenue || []).slice(-1)[0];
+    const valuation = (fundamentals.valuation || []).slice(-1)[0];
+    const cards = [
+      ["產業", profile.industry || "—"],
+      ["狀態", profile.group === "delisted" ? "下市" : "現行"],
+      ["上市日", profile.listing_date || "—"],
+      ["資料覆蓋", `${profile.coverage.price_days || 0} 個交易日`],
+      ["Q5 入選月數", research.q5_months ?? 0],
+      ["平均 SURP", num(research.avg_surp, 2, true)],
+      ["最新月營收", revenue ? `${iso(revenue.revenue_month)} · ${Math.round(Number(revenue.revenue) / 1000).toLocaleString()} 千元` : "—"],
+      ["最新估值", valuation ? `PBR ${num(valuation.pbr, 2)} · PER ${num(valuation.per, 2)}` : "—"],
+    ];
+    $("#stock-basic-cards").innerHTML = cards.map(([label, value]) => `<div class="stock-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+
+    const revenueRows = (fundamentals.revenue || []).slice(-12).reverse();
+    $("#stock-revenue").innerHTML = table(revenueRows, [
+      { label: "月份", render: (row) => esc(iso(row.revenue_month)) },
+      { label: "營收（千元）", num: true, render: (row) => row.revenue === null ? "—" : esc(Math.round(Number(row.revenue) / 1000).toLocaleString()) },
+      { label: "YoY", num: true, render: (row) => pct(row.yoy, 1, true) },
+      { label: "SURP", num: true, render: (row) => num(row.surp, 2, true) },
+    ]);
+    const valuationRows = (fundamentals.valuation || []).slice(-12).reverse();
+    $("#stock-valuation").innerHTML = table(valuationRows, [
+      { label: "日期", render: (row) => esc(iso(row.date)) },
+      { label: "PBR", num: true, render: (row) => num(row.pbr, 2) },
+      { label: "PER", num: true, render: (row) => num(row.per, 2) },
+      { label: "殖利率", num: true, render: (row) => pct(row.dividend_yield, 2) },
+    ]);
+  }
+
   function renderResearch(profile) {
+    if (!profile) return;
     const research = profile.research || {};
     $("#stock-research-body").innerHTML = `
       <div class="research-grid">
@@ -58,60 +120,89 @@
       <p><a href="/#/universe">回到宇宙瀏覽</a></p>`;
   }
 
-  function renderEvents(items) {
-    const recent = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 80);
-    $("#stock-events").innerHTML = `<h2>近期事件</h2>${table(recent, [
+  function renderEvents() {
+    const items = state.events.filter((item) => state.eventType === "all" || item.type === state.eventType);
+    const rows = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 120);
+    $("#stock-events").innerHTML = table(rows, [
       { label: "日期", render: (row) => esc(row.date) },
-      { label: "類型", render: (row) => esc(row.label) },
+      { label: "類型", render: (row) => `<span class="event-label">${esc(row.label)}</span>` },
       { label: "SURP", num: true, render: (row) => num(row.surp, 2, true) },
       { label: "Q5", render: (row) => row.q5 ? "是" : "—" },
-    ])}`;
+      { label: "", render: (row) => `<button type="button" class="event-locate" data-event-date="${esc(row.date)}">圖上定位</button>` },
+    ], "此類型沒有事件");
   }
 
   function destroyCharts() {
-    if (state.chart) { state.chart.remove(); state.chart = null; }
-    if (state.volume) { state.volume.remove(); state.volume = null; }
+    for (const key of Object.keys(state.charts)) {
+      if (state.charts[key]) {
+        state.charts[key].remove();
+        state.charts[key] = null;
+      }
+    }
   }
 
-  function draw(rows, indicators) {
-    destroyCharts();
-    const priceEl = $("#stock-chart");
-    const volumeEl = $("#stock-volume");
-    const chart = LightweightCharts.createChart(priceEl, {
-      layout: { background: { color: "#0b1119" }, textColor: "#e6edf3", attributionLogo: true },
+  function resizeCharts() {
+    for (const [key, chart] of Object.entries(state.charts)) {
+      if (!chart) continue;
+      const element = key === "price" ? $("#stock-chart") : key === "volume" ? $("#stock-volume") : $("#stock-oscillator");
+      if (element && element.clientWidth > 0) chart.applyOptions({ width: element.clientWidth });
+    }
+  }
+
+  function baseOptions(height, textColor = "#8b98a9") {
+    return {
+      layout: { background: { color: "#0b1119" }, textColor, attributionLogo: true },
       grid: { vertLines: { color: "#1f2a37" }, horzLines: { color: "#1f2a37" } },
       rightPriceScale: { borderColor: "#1f2a37" },
       timeScale: { borderColor: "#1f2a37", timeVisible: false },
-      height: 420,
+      height,
       autoSize: true,
+    };
+  }
+
+  function lineSeries(chart, color, width = 1) {
+    return chart.addSeries(LightweightCharts.LineSeries, {
+      color, lineWidth: width, priceLineVisible: false, lastValueVisible: false,
     });
-    const candle = chart.addSeries(LightweightCharts.CandlestickSeries, {
+  }
+
+  function drawTechnicals(rows, indicators) {
+    destroyCharts();
+    const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
+
+    const priceChart = LightweightCharts.createChart($("#stock-chart"), baseOptions(420, "#e6edf3"));
+    const candle = priceChart.addSeries(LightweightCharts.CandlestickSeries, {
       upColor: "#5eead4", downColor: "#fb7185", borderVisible: false,
       wickUpColor: "#5eead4", wickDownColor: "#fb7185",
     });
     candle.setData(rows.map((row) => ({
       time: iso(row.date), open: row.open, high: row.high, low: row.low, close: row.close,
     })));
-    const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
-    for (const [key, color] of [["sma_20", "#fbbf24"], ["sma_60", "#60a5fa"]]) {
-      const line = chart.addSeries(LightweightCharts.LineSeries, {
-        color, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
-      });
-      line.setData(rows.map((row) => {
-        const value = indicatorByDate.get(iso(row.date))?.[key];
-        return value === null || value === undefined ? null : { time: iso(row.date), value };
-      }).filter(Boolean));
-    }
-    state.chart = chart;
 
-    const volumeChart = LightweightCharts.createChart(volumeEl, {
-      layout: { background: { color: "#0b1119" }, textColor: "#8b98a9", attributionLogo: true },
-      grid: { vertLines: { color: "#1f2a37" }, horzLines: { color: "#1f2a37" } },
-      rightPriceScale: { borderColor: "#1f2a37" },
-      timeScale: { borderColor: "#1f2a37", timeVisible: false },
-      height: 130,
-      autoSize: true,
-    });
+    const overlaySeries = [];
+    if (state.overlays.has("sma")) {
+      for (const [key, color] of [["sma_20", "#fbbf24"], ["sma_60", "#60a5fa"], ["sma_120", "#c084fc"]]) {
+        const line = lineSeries(priceChart, color, 1);
+        line.setData(rows.map((row) => {
+          const value = indicatorByDate.get(iso(row.date))?.[key];
+          return value === null || value === undefined ? null : { time: iso(row.date), value };
+        }).filter(Boolean));
+        overlaySeries.push(line);
+      }
+    }
+    if (state.overlays.has("bollinger")) {
+      for (const [key, color] of [["boll_upper", "#94a3b8"], ["boll_middle", "#64748b"], ["boll_lower", "#94a3b8"]]) {
+        const line = lineSeries(priceChart, color, 1);
+        line.setData(rows.map((row) => {
+          const value = indicatorByDate.get(iso(row.date))?.[key];
+          return value === null || value === undefined ? null : { time: iso(row.date), value };
+        }).filter(Boolean));
+        overlaySeries.push(line);
+      }
+    }
+    state.charts.price = priceChart;
+
+    const volumeChart = LightweightCharts.createChart($("#stock-volume"), baseOptions(130));
     const volume = volumeChart.addSeries(LightweightCharts.HistogramSeries, {
       priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false,
     });
@@ -119,84 +210,177 @@
       time: iso(row.date), value: row.volume,
       color: row.close >= row.open ? "#134e4a" : "#7f1d1d",
     })));
-    state.volume = volumeChart;
+    state.charts.volume = volumeChart;
+
+    const oscillatorChart = LightweightCharts.createChart($("#stock-oscillator"), baseOptions(170));
+    if (state.osc === "kd") {
+      for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
+        const line = lineSeries(oscillatorChart, color, 1.2);
+        line.setData(rows.map((row) => {
+          const value = indicatorByDate.get(iso(row.date))?.[key];
+          return value === null || value === undefined ? null : { time: iso(row.date), value };
+        }).filter(Boolean));
+      }
+    } else if (state.osc === "rsi") {
+      const line = lineSeries(oscillatorChart, "#c084fc", 1.2);
+      line.setData(rows.map((row) => {
+        const value = indicatorByDate.get(iso(row.date))?.rsi;
+        return value === null || value === undefined ? null : { time: iso(row.date), value };
+      }).filter(Boolean));
+    } else if (state.osc === "macd") {
+      const histogram = oscillatorChart.addSeries(LightweightCharts.HistogramSeries, {
+        priceLineVisible: false, lastValueVisible: false,
+      });
+      histogram.setData(rows.map((row) => {
+        const value = indicatorByDate.get(iso(row.date))?.histogram;
+        return value === null || value === undefined ? null : {
+          time: iso(row.date), value,
+          color: value >= 0 ? "#134e4a" : "#7f1d1d",
+        };
+      }).filter(Boolean));
+      for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
+        const line = lineSeries(oscillatorChart, color, 1.1);
+        line.setData(rows.map((row) => {
+          const value = indicatorByDate.get(iso(row.date))?.[key];
+          return value === null || value === undefined ? null : { time: iso(row.date), value };
+        }).filter(Boolean));
+      }
+    }
+    state.charts.oscillator = oscillatorChart;
+    $("#stock-chart-note").textContent = `${rows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
+    const legend = [];
+    if (state.overlays.has("sma")) {
+      legend.push(["#fbbf24", "SMA20"], ["#60a5fa", "SMA60"], ["#c084fc", "SMA120"]);
+    }
+    if (state.overlays.has("bollinger")) {
+      legend.push(["#94a3b8", "布林上／下"], ["#64748b", "布林中"]);
+    }
+    if (state.osc === "kd") legend.push(["#fbbf24", "K"], ["#60a5fa", "D"]);
+    if (state.osc === "rsi") legend.push(["#c084fc", "RSI14"]);
+    if (state.osc === "macd") legend.push(["#5eead4", "MACD"], ["#fbbf24", "Signal"], ["#64748b", "Histogram"]);
+    $("#stock-legend").innerHTML = legend.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join("");
+    if (state.pendingLocate) {
+      const date = state.pendingLocate;
+      state.pendingLocate = null;
+      applyLocate(date);
+    }
   }
 
-  async function loadChart() {
-    const note = $("#stock-chart-note");
-    note.textContent = "載入中…";
+  async function loadTechnical() {
+    const names = new Set(["kd", "rsi", "macd"]);
+    for (const overlay of state.overlays) names.add(overlay);
+    names.add(state.osc);
+    $("#stock-chart-note").textContent = "載入中…";
     try {
       const [price, indicators] = await Promise.all([
         api(`/api/stocks/${code}/ohlcv?freq=${state.freq}&limit=2000`),
-        api(`/api/stocks/${code}/indicators?names=sma&limit=2000`),
+        api(`/api/stocks/${code}/indicators?names=${encodeURIComponent([...names].join(","))}&limit=2000`),
       ]);
-      state.rows = price.rows;
-      draw(price.rows, indicators.rows);
-      note.textContent = `${price.rows.length} 筆 · 還原價 · 週期 ${state.freq}`;
+      drawTechnicals(price.rows, indicators.rows);
     } catch (error) {
-      note.textContent = `載入失敗：${error.message}`;
+      $("#stock-chart-note").textContent = `載入失敗：${error.message}`;
     }
   }
 
   async function loadFundamentals() {
-    try {
-      const payload = await api(`/api/stocks/${code}/fundamentals?version=${encodeURIComponent(version)}`);
-      const revenue = payload.revenue.slice(-24).reverse();
-      const valuation = payload.valuation.slice(-24).reverse();
-      $("#stock-revenue").innerHTML = table(revenue, [
-        { label: "月份", render: (row) => esc(row.revenue_month) },
-        { label: "營收（千元）", num: true, render: (row) => row.revenue === null ? "—" : esc(Math.round(row.revenue / 1000).toLocaleString()) },
-        { label: "YoY", num: true, render: (row) => pct(row.yoy, 1, true) },
-        { label: "SURP", num: true, render: (row) => num(row.surp, 2, true) },
-      ]);
-      $("#stock-valuation").innerHTML = table(valuation, [
-        { label: "日期", render: (row) => esc(row.date) },
-        { label: "PBR", num: true, render: (row) => num(row.pbr, 2) },
-        { label: "PER", num: true, render: (row) => num(row.per, 2) },
-        { label: "殖利率", num: true, render: (row) => pct(row.dividend_yield, 2) },
-      ]);
-    } catch (error) {
-      $("#stock-revenue").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
-    }
+    const payload = await api(`/api/stocks/${code}/fundamentals?version=${encodeURIComponent(version)}`);
+    state.fundamentals = payload;
+    return payload;
   }
 
   async function loadEvents() {
-    try {
-      const payload = await api(`/api/stocks/${code}/events?version=${encodeURIComponent(version)}`);
-      renderEvents(payload.items || []);
-    } catch (error) {
-      $("#stock-events").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    const payload = await api(`/api/stocks/${code}/events?version=${encodeURIComponent(version)}`);
+    state.events = payload.items || [];
+    renderEvents();
+  }
+
+  function applyLocate(date) {
+    if (!state.charts.price) return;
+    const target = new Date(`${date}T00:00:00`);
+    const from = new Date(target);
+    from.setDate(from.getDate() - 45);
+    const to = new Date(target);
+    to.setDate(to.getDate() + 45);
+    state.charts.price.timeScale().setVisibleRange({
+      from: from.toISOString().slice(0, 10),
+      to: to.toISOString().slice(0, 10),
+    });
+  }
+
+  function locateEvent(date) {
+    switchTab("technical");
+    if (!state.charts.price) {
+      state.pendingLocate = date;
+      return;
     }
+    applyLocate(date);
   }
 
   function bind() {
     document.querySelectorAll("[data-stock-tab]").forEach((button) => {
-      button.addEventListener("click", () => {
-        document.querySelectorAll("[data-stock-tab]").forEach((item) => item.classList.toggle("active", item === button));
-        document.querySelectorAll(".stock-panel").forEach((panel) => panel.classList.remove("active"));
-        $(`#stock-${button.dataset.stockTab}`).classList.add("active");
-      });
+      button.addEventListener("click", () => switchTab(button.dataset.stockTab));
     });
     document.querySelectorAll("[data-stock-freq]").forEach((button) => {
       button.addEventListener("click", () => {
         state.freq = button.dataset.stockFreq;
         document.querySelectorAll("[data-stock-freq]").forEach((item) => item.classList.toggle("active", item === button));
-        loadChart();
+        state.technicalLoaded = true;
+        loadTechnical();
       });
     });
-    window.addEventListener("resize", () => { /* autoSize handles resize */ });
+    document.querySelectorAll("[data-stock-overlay]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const key = button.dataset.stockOverlay;
+        if (state.overlays.has(key)) state.overlays.delete(key);
+        else state.overlays.add(key);
+        button.classList.toggle("active", state.overlays.has(key));
+        state.technicalLoaded = true;
+        loadTechnical();
+      });
+    });
+    document.querySelectorAll("[data-stock-osc]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.osc = button.dataset.stockOsc;
+        document.querySelectorAll("[data-stock-osc]").forEach((item) => item.classList.toggle("active", item === button));
+        state.technicalLoaded = true;
+        loadTechnical();
+      });
+    });
+    document.querySelectorAll("[data-event-type]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.eventType = button.dataset.eventType;
+        document.querySelectorAll("[data-event-type]").forEach((item) => item.classList.toggle("active", item === button));
+        renderEvents();
+      });
+    });
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-event-date]");
+      if (button) locateEvent(button.dataset.eventDate);
+    });
+    window.addEventListener("resize", () => resizeCharts());
   }
 
   async function boot() {
     bind();
     try {
       const profile = await api(`/api/stocks/${code}/profile?version=${encodeURIComponent(version)}`);
+      state.profile = profile;
       renderMeta(profile);
       renderResearch(profile);
     } catch (error) {
       $("#stock-meta").textContent = `載入失敗：${error.message}`;
     }
-    await Promise.all([loadChart(), loadFundamentals(), loadEvents()]);
+    try {
+      const fundamentals = await loadFundamentals();
+      renderBasic(state.profile, fundamentals);
+    } catch (error) {
+      $("#stock-basic-cards").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
+    try {
+      await loadEvents();
+    } catch (error) {
+      $("#stock-events").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
   }
 
   boot();
