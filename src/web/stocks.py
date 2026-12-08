@@ -701,7 +701,8 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261208b" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261208c" />
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
   <button type="button" id="stock-sidebar-toggle" class="stock-sidebar-toggle"
@@ -827,6 +828,8 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       </div>
       <h2>會計比率（近 12 季）</h2>
       <div id="stock-ratios" class="stock-table"></div>
+      <h2>指標公式與意義</h2>
+      <div id="stock-ratio-notes" class="ratio-notes"></div>
       <p id="stock-fin-note" class="faint">財報為期別資料，公告日未確認；僅供描述，不用於回測。</p>
     </section>
     <section id="stock-recent" class="stock-panel">
@@ -861,7 +864,8 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
     </footer>
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
-  <script src="/static/stock.js?v=20261208b"></script>
+  <script src="/static/vendor/katex/katex.min.js"></script>
+  <script src="/static/stock.js?v=20261208c"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

@@ -144,6 +144,45 @@
       <p><a href="/#/universe">回到宇宙瀏覽</a></p>`;
   }
 
+  const TEX = {
+    pe: String.raw`\frac{P}{EPS}`,
+    pbr: String.raw`\frac{P}{BVPS}`,
+    dividend: String.raw`\frac{DPS}{P}`,
+    roe: String.raw`\frac{NI}{\text{Avg Equity}}`,
+    netMargin: String.raw`\frac{NI}{Revenue}`,
+    debtRatio: String.raw`\frac{Liabilities}{Assets}`,
+    revenueYoy: String.raw`\frac{Rev_t-Rev_{t-1}}{Rev_{t-1}}`,
+    grossMargin: String.raw`\frac{GP}{Revenue}`,
+    operatingMargin: String.raw`\frac{OI}{Revenue}`,
+    roa: String.raw`\frac{NI}{\text{Avg Assets}}`,
+    currentRatio: String.raw`\frac{CA}{CL}`,
+    quickRatio: String.raw`\frac{CA-Inventory}{CL}`,
+    inventoryTurnover: String.raw`\frac{COGS}{\text{Avg Inventory}}`,
+    receivableTurnover: String.raw`\frac{Revenue}{\text{Avg AR}}`,
+    epsYoy: String.raw`\frac{EPS_t-EPS_{t-1}}{EPS_{t-1}}`,
+    taxBurden: String.raw`\frac{NI}{Pretax}`,
+    interestBurden: String.raw`\frac{Pretax}{EBIT}`,
+    ebitMargin: String.raw`\frac{EBIT}{Revenue}`,
+    assetTurnover: String.raw`\frac{Revenue}{\text{Avg Assets}}`,
+    equityMultiplier: String.raw`\frac{\text{Avg Assets}}{\text{Avg Equity}}`,
+    dupont: String.raw`ROE=\frac{NI}{Pretax}\times\frac{Pretax}{EBIT}\times\frac{EBIT}{Revenue}\times\frac{Revenue}{\text{Avg Assets}}\times\frac{\text{Avg Assets}}{\text{Avg Equity}}`,
+  };
+
+  function renderMath(root = document) {
+    if (!window.katex) return;
+    root.querySelectorAll("[data-katex]").forEach((element) => {
+      const tex = element.getAttribute("data-katex") || "";
+      try {
+        element.innerHTML = window.katex.renderToString(tex, {
+          throwOnError: false,
+          displayMode: element.dataset.display === "true",
+        });
+      } catch (_) {
+        element.textContent = tex;
+      }
+    });
+  }
+
   function renderFinancial(payload) {
     if (!payload) return;
     const latest = payload.latest || {};
@@ -151,69 +190,119 @@
     const risk = payload.risk || {};
     const dupont = payload.dupont || {};
     const cards = [
-      ["本益比 PE", num(valuation.pe, 2)],
-      ["股價淨值比 PBR", num(valuation.pbr, 2)],
-      ["殖利率", pct(valuation.dividend_yield, 2)],
-      ["ROE（年化）", pct(latest.roe, 1)],
-      ["淨利率", pct(latest.net_margin, 1)],
-      ["負債比", pct(latest.debt_ratio, 1)],
-      ["營收 YoY", pct(latest.revenue_yoy, 1, true)],
-      ["EPS", num(latest.eps, 2)],
+      ["本益比 PE", num(valuation.pe, 2), TEX.pe],
+      ["股價淨值比 PBR", num(valuation.pbr, 2), TEX.pbr],
+      ["殖利率", pct(valuation.dividend_yield, 2), TEX.dividend],
+      ["ROE（年化）", pct(latest.roe, 1), TEX.roe],
+      ["淨利率", pct(latest.net_margin, 1), TEX.netMargin],
+      ["負債比", pct(latest.debt_ratio, 1), TEX.debtRatio],
+      ["營收 YoY", pct(latest.revenue_yoy, 1, true), TEX.revenueYoy],
+      ["EPS", num(latest.eps, 2), null],
     ];
     const summary = $("#stock-fin-summary");
-    if (summary) summary.innerHTML = cards.map(([label, value]) => `<div class="stock-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+    if (summary) {
+      summary.innerHTML = cards.map(([label, value, tex]) => `<div class="stock-card"><span>${esc(label)}</span><strong>${esc(value)}</strong>${tex ? `<small class="card-formula" data-katex="${esc(tex)}"></small>` : ""}</div>`).join("");
+      renderMath(summary);
+    }
 
     const dupontRoot = $("#stock-dupont");
-    if (dupontRoot) dupontRoot.innerHTML = table([
-      { label: "淨利率", value: pct(dupont.net_margin, 1) },
-      { label: "資產週轉率", value: num(dupont.asset_turnover, 2) },
-      { label: "權益乘數", value: num(dupont.equity_multiplier, 2) },
-      { label: "ROE（DuPont）", value: pct(dupont.roe, 1) },
-    ], [
-      { label: "項目", render: (row) => esc(row.label) },
-      { label: "數值", num: true, render: (row) => esc(row.value) },
-    ]);
+    if (dupontRoot) {
+      const nodes = [
+        ["稅負負擔", pct(dupont.tax_burden, 1), TEX.taxBurden, "稅後淨利 ÷ 稅前淨利；越接近 100%，稅負侵蝕越小。"],
+        ["利息負擔", num(dupont.interest_burden, 2), TEX.interestBurden, "稅前淨利 ÷ EBIT；衡量利息費用對獲利的侵蝕。"],
+        ["EBIT 利潤率", pct(dupont.ebit_margin, 1), TEX.ebitMargin, "EBIT ÷ 營業收入；本業獲利能力。"],
+        ["總資產週轉率", num(dupont.asset_turnover, 2), TEX.assetTurnover, "營業收入 ÷ 平均總資產；資產使用效率。"],
+        ["權益乘數", num(dupont.equity_multiplier, 2), TEX.equityMultiplier, "平均總資產 ÷ 平均股東權益；財務槓桿。"],
+      ];
+      dupontRoot.innerHTML = `
+        <div class="dupont-flow">
+          ${nodes.map((node, index) => `<div class="dupont-node">
+            <span>${esc(node[0])}</span>
+            <div class="dupont-formula" data-katex="${esc(node[2])}"></div>
+            <strong>${esc(node[1])}</strong>
+            <p>${esc(node[3])}</p>
+          </div>${index < nodes.length - 1 ? '<div class="dupont-times">×</div>' : ""}`).join("")}
+        </div>
+        <div class="dupont-result">
+          <span data-katex="${esc(TEX.dupont)}"></span>
+          <strong>${pct(dupont.roe, 1)}</strong>
+        </div>`;
+      renderMath(dupontRoot);
+    }
 
     const valuationRoot = $("#stock-fin-valuation");
-    if (valuationRoot) valuationRoot.innerHTML = table([
-      { label: "PE", value: num(valuation.pe, 2) },
-      { label: "PBR", value: num(valuation.pbr, 2) },
-      { label: "殖利率", value: pct(valuation.dividend_yield, 2) },
-      { label: "盈餘殖利率", value: pct(valuation.earnings_yield, 2) },
-      { label: "股價淨值比倒數", value: num(valuation.book_to_market, 3) },
-    ], [
-      { label: "估值", render: (row) => esc(row.label) },
-      { label: "數值", num: true, render: (row) => esc(row.value) },
-    ], "尚無估值資料");
+    if (valuationRoot) {
+      valuationRoot.innerHTML = table([
+        { label: "PE", value: num(valuation.pe, 2) },
+        { label: "PBR", value: num(valuation.pbr, 2) },
+        { label: "殖利率", value: pct(valuation.dividend_yield, 2) },
+        { label: "盈餘殖利率", value: pct(valuation.earnings_yield, 2) },
+        { label: "股價淨值比倒數", value: num(valuation.book_to_market, 3) },
+      ], [
+        { label: "估值", render: (row) => esc(row.label) },
+        { label: "數值", num: true, render: (row) => esc(row.value) },
+      ], "尚無估值資料");
+    }
 
     const riskRoot = $("#stock-risk");
     const beta = risk.beta_vs_taiex;
-    if (riskRoot) riskRoot.innerHTML = table([
-      { label: "年化波動", value: pct(risk.annualized_volatility, 1) },
-      { label: "Beta vs TAIEX", value: num(beta, 2) },
-      { label: "相關性 vs TAIEX", value: num(risk.correlation_vs_taiex, 2) },
-      { label: "窗口", value: `${risk.window_days || 0} 交易日` },
-    ], [
-      { label: "風險特徵（近一年）", render: (row) => esc(row.label) },
-      { label: "數值", num: true, render: (row) => esc(row.value) },
-    ], "資料不足");
+    if (riskRoot) {
+      riskRoot.innerHTML = table([
+        { label: "年化波動", value: pct(risk.annualized_volatility, 1) },
+        { label: "Beta vs TAIEX", value: num(beta, 2) },
+        { label: "相關性 vs TAIEX", value: num(risk.correlation_vs_taiex, 2) },
+        { label: "窗口", value: `${risk.window_days || 0} 交易日` },
+      ], [
+        { label: "風險特徵（近一年）", render: (row) => esc(row.label) },
+        { label: "數值", num: true, render: (row) => esc(row.value) },
+      ], "資料不足");
+    }
 
     const ratioRoot = $("#stock-ratios");
-    if (ratioRoot) ratioRoot.innerHTML = table((payload.periods || []).slice(0, 12), [
-      { label: "期別", render: (row) => esc(iso(row.date)) },
-      { label: "毛利率", num: true, render: (row) => pct(row.gross_margin, 1) },
-      { label: "營益率", num: true, render: (row) => pct(row.operating_margin, 1) },
-      { label: "淨利率", num: true, render: (row) => pct(row.net_margin, 1) },
-      { label: "ROE", num: true, render: (row) => pct(row.roe, 1) },
-      { label: "ROA", num: true, render: (row) => pct(row.roa, 1) },
-      { label: "負債比", num: true, render: (row) => pct(row.debt_ratio, 1) },
-      { label: "流動比", num: true, render: (row) => num(row.current_ratio, 2) },
-      { label: "速動比", num: true, render: (row) => num(row.quick_ratio, 2) },
-      { label: "存貨週轉", num: true, render: (row) => num(row.inventory_turnover, 2) },
-      { label: "應收週轉", num: true, render: (row) => num(row.receivable_turnover, 2) },
-      { label: "營收 YoY", num: true, render: (row) => pct(row.revenue_yoy, 1, true) },
-      { label: "EPS YoY", num: true, render: (row) => pct(row.eps_yoy, 1, true) },
-    ]);
+    if (ratioRoot) {
+      ratioRoot.innerHTML = table((payload.periods || []).slice(0, 12), [
+        { label: "期別", render: (row) => esc(iso(row.date)) },
+        { label: "毛利率", num: true, render: (row) => pct(row.gross_margin, 1) },
+        { label: "營益率", num: true, render: (row) => pct(row.operating_margin, 1) },
+        { label: "淨利率", num: true, render: (row) => pct(row.net_margin, 1) },
+        { label: "ROE", num: true, render: (row) => pct(row.roe, 1) },
+        { label: "ROA", num: true, render: (row) => pct(row.roa, 1) },
+        { label: "負債比", num: true, render: (row) => pct(row.debt_ratio, 1) },
+        { label: "流動比", num: true, render: (row) => num(row.current_ratio, 2) },
+        { label: "速動比", num: true, render: (row) => num(row.quick_ratio, 2) },
+        { label: "存貨週轉", num: true, render: (row) => num(row.inventory_turnover, 2) },
+        { label: "應收週轉", num: true, render: (row) => num(row.receivable_turnover, 2) },
+        { label: "營收 YoY", num: true, render: (row) => pct(row.revenue_yoy, 1, true) },
+        { label: "EPS YoY", num: true, render: (row) => pct(row.eps_yoy, 1, true) },
+      ]);
+    }
+
+    const notes = [
+      ["本益比 PE", TEX.pe, "P = 股價、EPS = 每股盈餘；衡量股價相對盈餘的倍數。"],
+      ["股價淨值比 PBR", TEX.pbr, "P = 股價、BVPS = 每股淨值；衡量股價相對帳面價值的倍數。"],
+      ["殖利率", TEX.dividend, "DPS = 每股股利、P = 股價；現金股利報酬率。"],
+      ["毛利率", TEX.grossMargin, "GP = 毛利、Revenue = 營業收入；產品定價與成本控制的結果。"],
+      ["營益率", TEX.operatingMargin, "OI = 營業利益、Revenue = 營業收入；本業經營效率。"],
+      ["淨利率", TEX.netMargin, "NI = 稅後淨利、Revenue = 營業收入；最終獲利能力。"],
+      ["ROE", TEX.roe, "NI = 稅後淨利、Avg Equity = 平均股東權益；股東資金報酬。"],
+      ["ROA", TEX.roa, "NI = 稅後淨利、Avg Assets = 平均總資產；資產報酬。"],
+      ["負債比", TEX.debtRatio, "Liabilities = 總負債、Assets = 總資產；財務槓桿與風險。"],
+      ["流動比", TEX.currentRatio, "CA = 流動資產、CL = 流動負債；短期償債能力。"],
+      ["速動比", TEX.quickRatio, "（CA − Inventory）÷ CL；更嚴格的短期償債能力。"],
+      ["存貨週轉", TEX.inventoryTurnover, "COGS = 銷貨成本；平均存貨去化速度。"],
+      ["應收週轉", TEX.receivableTurnover, "Revenue ÷ 平均應收帳款（Avg AR）；收款效率。"],
+      ["營收 YoY", TEX.revenueYoy, "Rev = 營業收入；本期相對去年同期的成長率。"],
+      ["EPS YoY", TEX.epsYoy, "EPS = 每股盈餘；本期相對去年同期的成長率。"],
+    ];
+    const notesRoot = $("#stock-ratio-notes");
+    if (notesRoot) {
+      notesRoot.innerHTML = notes.map(([name, tex, desc]) => `<div class="ratio-note">
+        <strong>${esc(name)}</strong>
+        <div class="ratio-formula" data-katex="${esc(tex)}"></div>
+        <p>${esc(desc)}</p>
+      </div>`).join("");
+      renderMath(notesRoot);
+    }
     const note = $("#stock-fin-note");
     if (note) note.textContent = (payload.notes || []).join(" ");
   }
@@ -681,26 +770,37 @@
 
   function renderContext(payload) {
     if (!payload) return;
+    const relative = payload.relative_to_taiex || [];
+    const relativeMax = Math.max(...relative.map((item) => Math.abs(Number(item.excess) || 0)), 0.01);
     const relativeRoot = $("#context-relative");
     if (relativeRoot) {
-      relativeRoot.innerHTML = (payload.relative_to_taiex || []).map((item) => {
+      relativeRoot.innerHTML = relative.map((item) => {
         const excess = Number(item.excess);
-        return `<div class="context-card">
-          <span>${esc(item.period)}</span>
-          <strong class="${excess >= 0 ? "pos" : "neg"}">${pct(item.excess, 1, true)}</strong>
-          <small>個股 ${pct(item.stock_return, 1, true)} · 大盤 ${pct(item.benchmark_return, 1, true)}</small>
+        const width = Math.min(100, (Math.abs(excess) / relativeMax) * 100);
+        const side = excess >= 0 ? "pos" : "neg";
+        return `<div class="bar-row">
+          <div class="bar-label">${esc(item.period)}</div>
+          <div class="bar-track"><span class="bar-fill ${side}" style="left:0;width:${width.toFixed(2)}%"></span></div>
+          <div class="bar-value ${side}">${pct(item.excess, 1, true)}</div>
+          <div class="bar-note">個股 ${pct(item.stock_return, 1, true)} · 大盤 ${pct(item.benchmark_return, 1, true)}</div>
         </div>`;
       }).join("") || '<div class="empty">資料不足</div>';
     }
 
+    const maItems = payload.above_moving_averages || [];
+    const maMax = Math.max(...maItems.map((item) => Math.abs(Number(item.distance) || 0)), 0.01);
     const maRoot = $("#context-ma");
     if (maRoot) {
-      maRoot.innerHTML = (payload.above_moving_averages || []).map((item) => `
-        <div class="context-card ${item.above ? "pos" : "neg"}">
-          <span>${esc(item.label)}</span>
-          <strong>${item.above ? "在線上" : "線下"}</strong>
-          <small>${pct(item.distance, 1, true)}</small>
-        </div>`).join("") || '<div class="empty">資料不足</div>';
+      maRoot.innerHTML = maItems.map((item) => {
+        const distance = Number(item.distance);
+        const width = Math.min(100, (Math.abs(distance) / maMax) * 100);
+        const side = item.above ? "pos" : "neg";
+        return `<div class="bar-row">
+          <div class="bar-label">${esc(item.label)}</div>
+          <div class="bar-track"><span class="bar-fill ${side}" style="left:0;width:${width.toFixed(2)}%"></span></div>
+          <div class="bar-value ${side}">${item.above ? "在線上" : "線下"} ${pct(item.distance, 1, true)}</div>
+        </div>`;
+      }).join("") || '<div class="empty">資料不足</div>';
     }
 
     const rangeRoot = $("#context-range");

@@ -248,7 +248,17 @@ def test_stock_financial_analysis(client: TestClient) -> None:
     payload = response.json()
     assert payload["periods"]
     assert payload["latest"]["net_margin"] is not None
-    assert payload["dupont"]["net_margin"] is not None
+    assert payload["dupont"]["tax_burden"] is not None
+    assert payload["dupont"]["interest_burden"] is not None
+    assert payload["dupont"]["ebit_margin"] is not None
+    product = (
+        payload["dupont"]["tax_burden"]
+        * payload["dupont"]["interest_burden"]
+        * payload["dupont"]["ebit_margin"]
+        * payload["dupont"]["asset_turnover"]
+        * payload["dupont"]["equity_multiplier"]
+    )
+    assert product == pytest.approx(payload["dupont"]["roe"], rel=1e-9)
     assert "annualized_volatility" in payload["risk"]
     assert payload["valuation"]["dividend_yield"] < 0.2
     keys: set[str] = set()
@@ -307,6 +317,10 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
     assert 'data-stock-tab="technical" class="active"' in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text
+    assert "katex.min.js" in page.text
+    script = client.get("/static/stock.js").text
+    for label in ("稅負負擔", "利息負擔", "EBIT 利潤率", "權益乘數"):
+        assert label in script
     for label in ("自選股", "ACCOUNT", "與大盤比較", "月／季／年線位置", "52 週新高／新低"):
         assert label in page.text
     embedded = client.get(

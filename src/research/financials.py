@@ -45,6 +45,8 @@ def financial_analysis(
         "income:IncomeAfterTaxes",
         "income:TotalConsolidatedProfitForThePeriod",
     )
+    pretax_income = col("income:PreTaxIncome")
+    ebit = operating_income
     eps = col("income:EPS")
     cogs = col("income:CostOfGoodsSold")
     assets = col("balance:TotalAssets")
@@ -59,10 +61,14 @@ def financial_analysis(
     avg_assets = average(assets)
     avg_equity = average(equity)
     net_margin = net_income / revenue
+    tax_burden = net_income / pretax_income
+    interest_burden = pretax_income / ebit
+    ebit_margin = ebit / revenue
     asset_turnover = revenue * 4.0 / avg_assets
     equity_multiplier = avg_assets / avg_equity
     roe = net_income * 4.0 / avg_equity
     roa = net_income * 4.0 / avg_assets
+    dupont_roe = tax_burden * interest_burden * ebit_margin * asset_turnover * equity_multiplier
 
     periods = pd.DataFrame(
         {
@@ -77,9 +83,12 @@ def financial_analysis(
             "net_margin": net_margin,
             "roe": roe,
             "roa": roa,
+            "tax_burden": tax_burden,
+            "interest_burden": interest_burden,
+            "ebit_margin": ebit_margin,
             "asset_turnover": asset_turnover,
             "equity_multiplier": equity_multiplier,
-            "dupont_roe": net_margin * asset_turnover * equity_multiplier,
+            "dupont_roe": dupont_roe,
             "debt_ratio": liabilities / assets,
             "current_ratio": current_assets / current_liabilities,
             "quick_ratio": (current_assets - inventories) / current_liabilities,
@@ -102,7 +111,9 @@ def financial_analysis(
         "latest": latest,
         "dupont": {
             "date": latest.get("date"),
-            "net_margin": latest.get("net_margin"),
+            "tax_burden": latest.get("tax_burden"),
+            "interest_burden": latest.get("interest_burden"),
+            "ebit_margin": latest.get("ebit_margin"),
             "asset_turnover": latest.get("asset_turnover"),
             "equity_multiplier": latest.get("equity_multiplier"),
             "roe": latest.get("dupont_roe"),

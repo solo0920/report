@@ -36,6 +36,7 @@
   - 打包後確認授權註解未被移除。
 - 不使用 Advanced Charts（授權條件不符，且需申請核准）。
 - 函式庫沒有內建指標，**所有指標由後端計算**並餵入。
+- **數學公式：** 使用 vendored KaTeX（MIT）渲染；不得用圖片或手寫 HTML 假造公式。
 
 ## 3. 頁面版面
 
@@ -152,13 +153,15 @@
 - `rapidfuzz` 搜尋：`GET /api/stocks/search`
 - 個股 profile、OHLCV（還原價）、技術指標、事件、基本面 API
 - `/stocks/{code}` 頁面：技術分析（預設）、基本資料、財務分析、近期事件、研究脈絡五頁
-- 財務分析：PE／PBR、毛利率／營益率／淨利率、ROE／ROA、負債比／流動比／速動比、存貨／應收週轉、DuPont、營收／EPS YoY、波動／beta／相關性
+- 財務分析：PE／PBR、毛利率／營益率／淨利率、ROE／ROA、負債比／流動比／速動比、存貨／應收週轉、DuPont 五階段、營收／EPS YoY、波動／beta／相關性
+- DuPont 五階段：稅負負擔 × 利息負擔 × EBIT 利潤率 × 總資產週轉率 × 權益乘數；每段附 KaTeX 公式與意義
+- 每個財務比率附公式與用途說明；KaTeX 為 vendored 套件
 - 個股頁明確不提供單檔 Sharpe／Treynor（規則 10）
 - Lightweight Charts 5.0.0（vendored、Apache 2.0）：K 線、成交量、SMA／布林、KD／RSI／MACD
 - 指標參數面板：SMA、布林、KD、RSI、MACD 即時調整；API 有範圍驗證
 - 事件可切回技術頁並在圖上定位日期
 - 右側可收合 sidebar：帳號、自選股（localStorage、最多 10 檔、＋搜尋加入）、TAIEX 市場摘要
-- 頁面下方：與 TAIEX 的 1M／3M／6M／1Y 比較、月／季／年線位置、52 週高低區間
+- 頁面下方：與 TAIEX 的 1M／3M／6M／1Y 相對超額橫條、月／季／年線位置橫條、52 週高低區間
 - 宇宙頁個股連結
 - 無單檔績效與禁用詞測試
 
