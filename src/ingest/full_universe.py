@@ -17,6 +17,7 @@ import pandas as pd
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.ingest.finmind import (
+    FinMindClient,
     build_benchmark_table,
     build_clean_tables,
     download_benchmark,
@@ -91,12 +92,47 @@ def run_full_ingest(cfg: Config, *, limit: int | None = None) -> dict[str, pd.Da
     return tables
 
 
+def run_full_fetch(cfg: Config, *, limit: int) -> None:
+    """只抓取並更新快取，不重建 clean tables；供每小時分批排程使用。"""
+    full_cfg = full_config(cfg)
+    universe = load_full_candidates(cfg)
+    progress_path = full_cfg.resolve_path("data.raw_dir") / "full_progress.json"
+    print(
+        f"full universe fetch-only：{len(universe):,} 檔；本次新增上限 {limit}",
+        flush=True,
+    )
+    download_universe(
+        full_cfg,
+        universe,
+        progress_path=progress_path,
+        limit=limit,
+        new_only=True,
+    )
+    client = FinMindClient(full_cfg)
+    complete = sum(
+        client.has_complete_cache(str(stock_id))
+        for stock_id in universe["stock_id"]
+    )
+    print(
+        f"fetch-only 完成；累計完整快取 {complete:,} / {len(universe):,}",
+        flush=True,
+    )
+
+
 def main() -> None:
     """CLI 入口。"""
     parser = argparse.ArgumentParser(description="完整宇宙分批抓取")
     parser.add_argument("--limit", type=int, default=20, help="本次新增股票數；0 只重建快取")
+    parser.add_argument(
+        "--fetch-only",
+        action="store_true",
+        help="只抓取並更新快取，不重建 clean tables",
+    )
     args = parser.parse_args()
     cfg = load_config()
+    if args.fetch_only:
+        run_full_fetch(cfg, limit=max(0, args.limit))
+        return
     tables = run_full_ingest(cfg, limit=max(0, args.limit))
     print(
         f"完成：{tables['security_master']['stock_id'].nunique():,} 檔、"

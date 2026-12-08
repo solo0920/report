@@ -192,11 +192,13 @@ def download_universe(
     *,
     progress_path: Path | None = None,
     limit: int | None = None,
+    new_only: bool = False,
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """抓取宇宙內每檔股票的所有資料集，並記錄進度。
 
     先抓歷史下市股，再抓現行股；若免費額度中斷，至少優先補齊最難取得的
     下市樣本（降低生存者偏誤）。`limit` 限制本次新增抓取的股票數（已快取者不計）。
+    `new_only=True` 時只處理尚未完整快取的股票，不載入既有快取，供分批抓取使用。
     """
     ordered = universe.copy()
     ordered["_priority"] = (ordered["group"] == "delisted").astype(int)
@@ -215,8 +217,14 @@ def download_universe(
     rest = rest.sort_values(["_priority", "stock_id"], ascending=[False, True]).drop(
         columns="_priority"
     )
-    ordered = pd.concat([cached, rest], ignore_index=True)
-    target_total = len(cached) + (min(len(rest), limit) if limit is not None else len(rest))
+    if new_only:
+        ordered = rest
+        target_total = min(len(rest), limit) if limit is not None else len(rest)
+    else:
+        ordered = pd.concat([cached, rest], ignore_index=True)
+        target_total = len(cached) + (
+            min(len(rest), limit) if limit is not None else len(rest)
+        )
     progress = FetchProgress(total=int(target_total))
     progress_file = (
         progress_path

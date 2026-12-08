@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from src.config import Config
-from src.ingest.finmind import write_data_quality_report
+from src.ingest.finmind import DATASETS, download_universe, write_data_quality_report
 from src.ingest.full_universe import full_config, load_full_candidates
 
 
@@ -65,3 +65,42 @@ def test_full_data_quality_report_uses_full_universe_labels(
     assert "full_universe_candidates.csv" in text
     assert "2,218" in text
     assert "pilot_universe.csv" not in text
+
+
+def test_fetch_only_skips_cached_stocks(
+    monkeypatch, tmp_path, config_factory
+) -> None:
+    cfg = config_factory({"data.raw_dir": str(tmp_path / "raw")})
+    universe = pd.DataFrame(
+        {
+            "stock_id": ["1111", "2222"],
+            "name": ["A", "B"],
+            "industry": ["x", "y"],
+            "market": ["twse", "twse"],
+            "group": ["current", "current"],
+        }
+    )
+    calls: list[tuple[str, str]] = []
+
+    class FakeClient:
+        def __init__(self, _cfg) -> None:
+            pass
+
+        def has_complete_cache(self, stock_id: str) -> bool:
+            return stock_id == "1111"
+
+        def fetch(self, dataset: str, stock_id: str) -> list[dict]:
+            calls.append((dataset, stock_id))
+            return [{"ok": 1}]
+
+    monkeypatch.setattr("src.ingest.finmind.FinMindClient", FakeClient)
+    collected = download_universe(
+        cfg,
+        universe,
+        progress_path=tmp_path / "progress.json",
+        new_only=True,
+    )
+
+    assert set(collected) == {"2222"}
+    assert {stock_id for _, stock_id in calls} == {"2222"}
+    assert len(calls) == len(DATASETS)

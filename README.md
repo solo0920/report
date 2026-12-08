@@ -36,7 +36,7 @@
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
 | 交易策略庫（6 策略、regime A–E） | ✅ 組合層級 |
 | 回測引擎 Python P0 | ✅ 6 策略 18.2s → 3.97s，parity 一致 |
-| 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（122/2,218 快取）；全市場結果待抓完 |
+| 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（183/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 
 **Pilot 範圍與判讀限制：** 固定 97 檔 TWSE 樣本（84 檔現行 + 13 檔歷史下市），
@@ -122,6 +122,24 @@ uv run python -m src.web.demo_app
 - `config/demo_forbidden_fields.yaml`：Tier 1 禁用欄位。
 - Demo 不含原始價格、成交量、營收金額、法人張數或個股×月份面板。
 - 目前只在 loopback；tunnel／限時 lease 尚未開啟。
+
+## 完整宇宙分批抓取
+
+免費層約 300 次請求／小時；每檔需 5 個資料集，因此一次抓 55 檔左右就會遇到
+HTTP 402。抓取器支援續傳，建議用 `--fetch-only` 分批，最後再重建一次：
+
+```bash
+# 只抓一批，不重建 clean tables
+uv run python -m src.ingest.full_universe --fetch-only --limit 55
+
+# 每小時自動抓一批（含 lock，避免重疊）
+./scripts/fetch_full_hourly.sh
+
+# 全部抓完後，重建 clean tables 與資料品質報告
+uv run python -m src.ingest.full_universe --limit 0
+```
+
+目前每小時排程由 OpenCode automation 執行，日誌在 `.run/full_fetch.log`。
 
 ## 研究結果（pilot）
 
