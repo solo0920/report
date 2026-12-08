@@ -207,6 +207,7 @@ def indicator_catalog() -> dict[str, Any]:
                 ),
                 "source": ema_cfg.get("source", "hl2"),
                 "ma_type": ema_cfg.get("ma_type", "ema"),
+                "offset": ema_cfg.get("offset", 0),
             },
             "description": "以多組短／長 EMA 構成多層雲帶（預設 3 組，最多 5 組）；短在長之上為多頭雲，反之為空頭雲。",
             "usage": "價格主圖；可搭配均線或布林切換。",
@@ -706,6 +707,7 @@ def indicators(
     ema_pairs: str | None = None,
     ema_source: str | None = None,
     ema_type: str | None = None,
+    ema_offset: int | None = None,
     kd_window: int | None = None,
     kd_k: int | None = None,
     kd_d: int | None = None,
@@ -730,6 +732,7 @@ def indicators(
             ema_pairs=ema_pairs,
             ema_source=ema_source,
             ema_type=ema_type,
+            ema_offset=ema_offset,
             kd_window=kd_window,
             kd_k=kd_k,
             kd_d=kd_d,
@@ -761,6 +764,7 @@ def _indicator_overrides(
     ema_pairs: str | None,
     ema_source: str | None,
     ema_type: str | None,
+    ema_offset: int | None,
     kd_window: int | None,
     kd_k: int | None,
     kd_d: int | None,
@@ -819,6 +823,9 @@ def _indicator_overrides(
         if ema_type not in {"ema", "sma"}:
             raise HTTPException(status_code=400, detail="ema_type 必須是 ema 或 sma")
         overrides["indicators.ema_clouds.ma_type"] = ema_type
+    if ema_offset is not None:
+        _check_range("ema_offset", ema_offset, 0, 50)
+        overrides["indicators.ema_clouds.offset"] = int(ema_offset)
     if kd_window is not None:
         _check_range("kd_window", kd_window, 2, 120)
         overrides["indicators.kd.window"] = int(kd_window)
@@ -873,6 +880,7 @@ def _indicator_params(cfg: Any) -> dict[str, Any]:
             ],
             "source": str(cfg.get("indicators.ema_clouds.source", "hl2")),
             "ma_type": str(cfg.get("indicators.ema_clouds.ma_type", "ema")),
+            "offset": int(cfg.get("indicators.ema_clouds.offset", 0)),
         },
         "kd": {
             "window": int(cfg.get("indicators.kd.window", 9)),
@@ -1067,7 +1075,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261208d" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261208e" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1168,43 +1176,136 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <span id="stock-signal-summary" class="faint"></span>
       </div>
       <div id="stock-legend" class="stock-legend"></div>
-      <p class="faint" style="margin:8px 2px 0;font-size:9px">技術分析優先使用本地最新快取（clean_full）；
-      該檔尚無完整資料時回退 pilot。研究報告與 Q5 仍使用凍結版本。</p>
-      <details class="stock-params">
-        <summary>指標參數</summary>
-        <div class="param-grid">
-          <label>SMA 週期 <input id="param-sma" type="text" value="5,20,60,120,240" /></label>
-          <label>布林週期 <input id="param-boll-window" type="number" min="2" max="250" value="20" /></label>
-          <label>布林倍數 <input id="param-boll-std" type="number" min="0.5" max="5" step="0.1" value="2" /></label>
-          <label>EMA 雲週期 <input id="param-ema-pairs" type="text" value="8:9,5:12,34:50" /></label>
-          <label>EMA 雲來源
-            <select id="param-ema-source">
-              <option value="hl2" selected>HL2</option>
-              <option value="close">Close</option>
-            </select>
-          </label>
-          <label>EMA 雲類型
-            <select id="param-ema-type">
-              <option value="ema" selected>EMA</option>
-              <option value="sma">SMA</option>
-            </select>
-          </label>
-          <label>KD 週期 <input id="param-kd-window" type="number" min="2" max="120" value="9" /></label>
-          <label>KD K 平滑 <input id="param-kd-k" type="number" min="1" max="20" value="3" /></label>
-          <label>KD D 平滑 <input id="param-kd-d" type="number" min="1" max="20" value="3" /></label>
-          <label>RSI 週期 <input id="param-rsi" type="number" min="2" max="120" value="14" /></label>
-          <label>MACD 快 <input id="param-macd-fast" type="number" min="2" max="100" value="12" /></label>
-          <label>MACD 慢 <input id="param-macd-slow" type="number" min="3" max="250" value="26" /></label>
-          <label>MACD 訊號 <input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
-          <label>波段左側 <input id="param-pivot-left" type="number" min="1" max="50" value="5" /></label>
-          <label>波段右側 <input id="param-pivot-right" type="number" min="1" max="50" value="5" /></label>
-        </div>
-        <div class="param-actions">
-          <button type="button" id="param-apply" class="primary">套用</button>
-          <button type="button" id="param-reset">回復預設</button>
-          <span id="param-status" class="faint"></span>
-        </div>
-      </details>
+      <p class="faint" style="margin:8px 2px 0;font-size:9px">
+      技術分析優先使用本地最新快取（clean_full）；該檔尚無完整資料時回退 pilot。
+      研究報告與 Q5 仍使用凍結版本。</p>
+      <button type="button" id="indicator-settings-open" class="indicator-settings-button">⚙ 指標設定</button>
+      <div id="indicator-settings" class="indicator-modal" aria-hidden="true">
+        <div class="indicator-modal-backdrop" data-close-settings></div>
+        <aside class="indicator-modal-panel" role="dialog" aria-modal="true" aria-labelledby="indicator-settings-title">
+          <header class="indicator-modal-head">
+            <div>
+              <span>INDICATOR SETTINGS</span>
+              <h3 id="indicator-settings-title">指標設定</h3>
+            </div>
+            <button type="button" class="indicator-modal-close" id="indicator-settings-close"
+              aria-label="關閉">×</button>
+          </header>
+          <div class="indicator-modal-body">
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title">
+                <strong>均線 SMA</strong><span>以還原收盤價計算</span>
+              </div>
+              <label>SMA 週期（逗號分隔）<input id="param-sma" type="text" value="5,20,60,120,240" /></label>
+            </section>
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title"><strong>布林通道</strong><span>Bollinger Bands</span></div>
+              <div class="indicator-grid-2">
+                <label>週期<input id="param-boll-window" type="number" min="2" max="250" value="20" /></label>
+                <label>標準差倍數
+                  <input id="param-boll-std" type="number" min="0.5" max="5" step="0.1" value="2" />
+                </label>
+              </div>
+            </section>
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title">
+                <strong>Ripster EMA Clouds</strong>
+                <span>短／長 EMA 雲帶；空白代表不顯示該組</span>
+              </div>
+              <div class="ema-pair-list">
+                <div class="ema-pair-row">
+                  <span>Cloud 1</span>
+                  <input id="param-ema-short-1" type="number" min="2" max="500" value="8" />
+                  <i>／</i>
+                  <input id="param-ema-long-1" type="number" min="2" max="500" value="9" />
+                </div>
+                <div class="ema-pair-row">
+                  <span>Cloud 2</span>
+                  <input id="param-ema-short-2" type="number" min="2" max="500" value="5" />
+                  <i>／</i>
+                  <input id="param-ema-long-2" type="number" min="2" max="500" value="12" />
+                </div>
+                <div class="ema-pair-row">
+                  <span>Cloud 3</span>
+                  <input id="param-ema-short-3" type="number" min="2" max="500" value="34" />
+                  <i>／</i>
+                  <input id="param-ema-long-3" type="number" min="2" max="500" value="50" />
+                </div>
+                <div class="ema-pair-row">
+                  <span>Cloud 4</span>
+                  <input id="param-ema-short-4" type="number" min="2" max="500" placeholder="72" />
+                  <i>／</i>
+                  <input id="param-ema-long-4" type="number" min="2" max="500" placeholder="89" />
+                </div>
+                <div class="ema-pair-row">
+                  <span>Cloud 5</span>
+                  <input id="param-ema-short-5" type="number" min="2" max="500" placeholder="180" />
+                  <i>／</i>
+                  <input id="param-ema-long-5" type="number" min="2" max="500" placeholder="200" />
+                </div>
+              </div>
+              <div class="indicator-grid-2" style="margin-top:10px">
+                <label>來源
+                  <select id="param-ema-source">
+                    <option value="hl2" selected>(H+L)/2</option>
+                    <option value="close">Close</option>
+                  </select>
+                </label>
+                <label>類型
+                  <select id="param-ema-type">
+                    <option value="ema" selected>EMA</option>
+                    <option value="sma">SMA</option>
+                  </select>
+                </label>
+                <label>Offset
+                  <input id="param-ema-offset" type="number" min="0" max="50" value="0" />
+                </label>
+              </div>
+              <label class="indicator-check">
+                <input id="param-ema-lines" type="checkbox" />
+                顯示 EMA 線（Pine 的 Show EMA Line）
+              </label>
+            </section>
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title"><strong>KD 隨機指標</strong><span>9, 3, 3</span></div>
+              <div class="indicator-grid-3">
+                <label>週期<input id="param-kd-window" type="number" min="2" max="120" value="9" /></label>
+                <label>K 平滑<input id="param-kd-k" type="number" min="1" max="20" value="3" /></label>
+                <label>D 平滑<input id="param-kd-d" type="number" min="1" max="20" value="3" /></label>
+              </div>
+            </section>
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title"><strong>RSI</strong><span>Wilder 平滑</span></div>
+              <label>週期<input id="param-rsi" type="number" min="2" max="120" value="14" /></label>
+            </section>
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title"><strong>MACD</strong><span>12, 26, 9</span></div>
+              <div class="indicator-grid-3">
+                <label>快線<input id="param-macd-fast" type="number" min="2" max="100" value="12" /></label>
+                <label>慢線<input id="param-macd-slow" type="number" min="3" max="250" value="26" /></label>
+                <label>訊號<input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
+              </div>
+            </section>
+            <section class="indicator-settings-group">
+              <div class="indicator-settings-title">
+                <strong>波段高低點</strong><span>左右各 N 根 K 線</span>
+              </div>
+              <div class="indicator-grid-2">
+                <label>左側<input id="param-pivot-left" type="number" min="1" max="50" value="5" /></label>
+                <label>右側<input id="param-pivot-right" type="number" min="1" max="50" value="5" /></label>
+              </div>
+            </section>
+          </div>
+          <footer class="indicator-modal-foot">
+            <span id="param-status" class="faint"></span>
+            <div>
+              <button type="button" id="param-reset">回復預設</button>
+              <button type="button" id="param-cancel">取消</button>
+              <button type="button" id="param-apply" class="primary">套用</button>
+            </div>
+          </footer>
+        </aside>
+      </div>
     </section>
     <section id="stock-financial" class="stock-panel">
       <div id="stock-fin-summary" class="stock-cards"></div>
@@ -1264,7 +1365,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261208d"></script>
+  <script src="/static/stock.js?v=20261208e"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

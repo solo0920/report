@@ -121,6 +121,7 @@ indicators:
     # Ripster EMA Clouds（Pine 範本在 config/pine_templates/）
     source: hl2
     ma_type: ema
+    offset: 0
     pairs:
       - [8, 9]
       - [5, 12]

@@ -88,6 +88,7 @@ def ema_clouds(
     pairs: list[list[int]] | list[tuple[int, int]],
     source: str = "hl2",
     ma_type: str = "ema",
+    offset: int = 0,
 ) -> pd.DataFrame:
     """Ripster EMA Clouds 的 Python 等價計算。
 
@@ -103,6 +104,8 @@ def ema_clouds(
         raise ValueError("ema_clouds source 必須是 hl2 或 close")
     if ma_type not in {"ema", "sma"}:
         raise ValueError("ema_clouds ma_type 必須是 ema 或 sma")
+    if not 0 <= offset <= 50:
+        raise ValueError("ema_clouds offset 需介於 0–50")
     if not 1 <= len(pairs) <= 5:
         raise ValueError("ema_clouds 需要 1–5 組週期")
     output = pd.DataFrame(index=values.index)
@@ -112,8 +115,16 @@ def ema_clouds(
         short, long = int(pair[0]), int(pair[1])
         if short < 2 or long > 500 or short >= long:
             raise ValueError("EMA cloud 週期需 2–500，且 short < long")
-        short_ma = ema(values, short) if ma_type == "ema" else sma(values, short)
-        long_ma = ema(values, long) if ma_type == "ema" else sma(values, long)
+        if ma_type == "ema":
+            # Pine 的 ema() 從第一根開始，不用 min_periods 裁掉前段。
+            short_ma = values.ewm(span=short, adjust=False, min_periods=1).mean()
+            long_ma = values.ewm(span=long, adjust=False, min_periods=1).mean()
+        else:
+            short_ma = sma(values, short)
+            long_ma = sma(values, long)
+        if offset:
+            short_ma = short_ma.shift(offset)
+            long_ma = long_ma.shift(offset)
         output[f"ema_cloud_{index}_short"] = short_ma
         output[f"ema_cloud_{index}_long"] = long_ma
     return output
@@ -165,6 +176,7 @@ def indicator_frame(
             ),
             source=str(ema_cloud_cfg.get("source", "hl2")),
             ma_type=str(ema_cloud_cfg.get("ma_type", "ema")),
+            offset=int(ema_cloud_cfg.get("offset", 0)),
         )
         out = pd.concat([out, clouds], axis=1)
     if names is None or "kd" in names:

@@ -251,6 +251,11 @@ def test_stock_ohlcv_and_indicators(client: TestClient) -> None:
         params={"names": "ema_clouds", "ema_pairs": "20:10"},
     )
     assert invalid_cloud.status_code == 400
+    invalid_offset = client.get(
+        "/api/stocks/2330/indicators",
+        params={"names": "ema_clouds", "ema_offset": 51},
+    )
+    assert invalid_offset.status_code == 400
 
 
 def test_stock_indicators_accept_parameter_overrides(client: TestClient) -> None:
@@ -464,7 +469,7 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
 ) -> None:
     page = client.get("/stocks/2330", params={"version": "pilot_v1_method"})
     assert page.status_code == 200
-    for label in ("技術分析", "基本資料", "財務分析", "近期事件", "研究脈絡", "指標參數", "波段高低"):
+    for label in ("技術分析", "基本資料", "財務分析", "近期事件", "研究脈絡", "指標設定", "波段高低"):
         assert label in page.text
     assert page.text.index("技術分析") < page.text.index("基本資料") < page.text.index("財務分析")
     assert 'data-stock-tab="technical" class="active"' in page.text

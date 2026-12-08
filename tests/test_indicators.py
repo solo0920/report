@@ -100,6 +100,6 @@ def test_ema_clouds_columns_and_shape() -> None:
         "ema_cloud_2_long",
     ]
     assert clouds["ema_cloud_1_short"].iloc[-1] > clouds["ema_cloud_1_long"].iloc[-1]
-    assert clouds["ema_cloud_1_short"].isna().iloc[:4].all()
+    assert clouds["ema_cloud_1_short"].notna().all()
     with pytest.raises(ValueError):
         ema_clouds(values, values, values, pairs=[[20, 10]])

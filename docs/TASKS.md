@@ -118,6 +118,7 @@
 - [x] 技術指標目錄頁（側欄「交易策略」上方）與成交量均線
 - [x] Ripster EMA Clouds 多層 EMA 指標（Python 計算、Pine／PowerLanguage 範本、圖表 SVG 雲帶）
 - [x] 個股技術分析優先使用 clean_full 最新快取（缺資料回退 pilot）
+- [x] TradingView 風格指標設定抽屜（EMA Clouds 5 組、來源、類型、offset、線顯示）
 - [x] 個股檔案頁（營收、SURP、事件、籌碼、價格；本機管理者限定）—基本／技術／事件／研究脈絡
 - [ ] 背景抓取任務：進度、取消、排隊、限流處理
 - [ ] 資料寫入 `data/explore/`

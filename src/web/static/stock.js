@@ -31,6 +31,7 @@
     emaPairs: [[8, 9], [5, 12], [34, 50]],
     emaSource: "hl2",
     emaType: "ema",
+    emaOffset: 0,
     kdWindow: 9,
     kdK: 3,
     kdD: 3,
@@ -617,19 +618,80 @@
     if (state.strategyKey) loadStrategySignals();
   }
 
-  function parseEmaPairs(value) {
-    const pairs = String(value || "").split(",").map((item) => {
-      const parts = item.trim().replace(/x/gi, ":").split(":");
-      if (parts.length !== 2) return null;
-      const short = Number(parts[0]);
-      const long = Number(parts[1]);
-      return Number.isInteger(short) && Number.isInteger(long) ? [short, long] : null;
-    }).filter(Boolean);
-    if (!pairs.length || pairs.length > 5) throw new Error("EMA 雲需 1–5 組週期");
-    if (pairs.some(([short, long]) => short < 2 || long > 500 || short >= long)) {
-      throw new Error("EMA 雲週期需 2–500，且 short < long");
+  function readEmaPairs() {
+    const pairs = [];
+    for (let index = 1; index <= 5; index += 1) {
+      const shortText = $(`#param-ema-short-${index}`)?.value.trim() || "";
+      const longText = $(`#param-ema-long-${index}`)?.value.trim() || "";
+      if (!shortText && !longText) continue;
+      const short = Number(shortText);
+      const long = Number(longText);
+      if (!Number.isInteger(short) || !Number.isInteger(long)) {
+        throw new Error(`EMA 雲第 ${index} 組需填入整數`);
+      }
+      if (short < 2 || long > 500 || short >= long) {
+        throw new Error(`EMA 雲第 ${index} 組需 2–500，且 short < long`);
+      }
+      pairs.push([short, long]);
     }
+    if (!pairs.length) throw new Error("EMA 雲至少需要 1 組週期");
     return pairs;
+  }
+
+  function setParamValue(id, value) {
+    const input = $(`#${id}`);
+    if (!input) return;
+    input.value = value === null || value === undefined ? "" : String(value);
+  }
+
+  function syncIndicatorForm() {
+    const params = state.params;
+    if (!params) return;
+    setParamValue("param-sma", params.sma.join(","));
+    setParamValue("param-boll-window", params.bollWindow);
+    setParamValue("param-boll-std", params.bollStd);
+    setParamValue("param-kd-window", params.kdWindow);
+    setParamValue("param-kd-k", params.kdK);
+    setParamValue("param-kd-d", params.kdD);
+    setParamValue("param-rsi", params.rsiWindow);
+    setParamValue("param-macd-fast", params.macdFast);
+    setParamValue("param-macd-slow", params.macdSlow);
+    setParamValue("param-macd-signal", params.macdSignal);
+    setParamValue("param-pivot-left", params.pivotLeft);
+    setParamValue("param-pivot-right", params.pivotRight);
+    const pairs = params.emaPairs || DEFAULT_PARAMS.emaPairs;
+    for (let index = 1; index <= 5; index += 1) {
+      const pair = pairs[index - 1];
+      setParamValue(`param-ema-short-${index}`, pair ? pair[0] : "");
+      setParamValue(`param-ema-long-${index}`, pair ? pair[1] : "");
+    }
+    const source = $("#param-ema-source");
+    if (source) source.value = params.emaSource || "hl2";
+    const type = $("#param-ema-type");
+    if (type) type.value = params.emaType || "ema";
+    setParamValue("param-ema-offset", params.emaOffset ?? 0);
+    const lines = $("#param-ema-lines");
+    if (lines) lines.checked = Boolean(state.emaLines);
+    document.querySelectorAll("[data-stock-ema-lines]").forEach((button) => {
+      button.classList.toggle("active", state.emaLines);
+    });
+  }
+
+  function openIndicatorSettings() {
+    syncIndicatorForm();
+    const modal = $("#indicator-settings");
+    if (!modal) return;
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
+    $("#param-status").textContent = "";
+    $("#param-sma")?.focus();
+  }
+
+  function closeIndicatorSettings() {
+    const modal = $("#indicator-settings");
+    if (!modal) return;
+    modal.classList.remove("open");
+    modal.setAttribute("aria-hidden", "true");
   }
 
   function readParams() {
@@ -643,9 +705,11 @@
       sma: [...new Set(sma)].sort((a, b) => a - b),
       bollWindow: Number($("#param-boll-window").value),
       bollStd: Number($("#param-boll-std").value),
-      emaPairs: parseEmaPairs($("#param-ema-pairs")?.value),
+      emaPairs: readEmaPairs(),
+      emaLines: Boolean($("#param-ema-lines")?.checked),
       emaSource: $("#param-ema-source")?.value || "hl2",
       emaType: $("#param-ema-type")?.value || "ema",
+      emaOffset: Number($("#param-ema-offset")?.value || 0),
       kdWindow: Number($("#param-kd-window").value),
       kdK: Number($("#param-kd-k").value),
       kdD: Number($("#param-kd-d").value),
@@ -662,6 +726,7 @@
     if (params.kdK < 1 || params.kdK > 20 || params.kdD < 1 || params.kdD > 20) throw new Error("KD 平滑需 1–20");
     if (params.rsiWindow < 2 || params.rsiWindow > 120) throw new Error("RSI 週期需 2–120");
     if (params.macdFast < 2 || params.macdFast > 100 || params.macdSlow < 3 || params.macdSlow > 250 || params.macdSignal < 2 || params.macdSignal > 100) throw new Error("MACD 參數超出範圍");
+    if (!Number.isInteger(params.emaOffset) || params.emaOffset < 0 || params.emaOffset > 50) throw new Error("EMA 雲 offset 需 0–50");
     if (params.macdFast >= params.macdSlow) throw new Error("MACD 快線必須小於慢線");
     if (params.pivotLeft < 1 || params.pivotLeft > 50 || params.pivotRight < 1 || params.pivotRight > 50) throw new Error("波段左右需 1–50");
     return params;
@@ -675,6 +740,7 @@
       ema_pairs: params.emaPairs.map((pair) => pair.join(":")).join(","),
       ema_source: params.emaSource,
       ema_type: params.emaType,
+      ema_offset: String(params.emaOffset),
       kd_window: String(params.kdWindow),
       kd_k: String(params.kdK),
       kd_d: String(params.kdD),
@@ -686,35 +752,44 @@
   }
 
   function resetParams() {
-    const smaInput = $("#param-sma");
-    if (!smaInput) return;
-    $("#param-sma").value = DEFAULT_PARAMS.sma.join(",");
-    $("#param-boll-window").value = DEFAULT_PARAMS.bollWindow;
-    $("#param-boll-std").value = DEFAULT_PARAMS.bollStd;
-    if ($("#param-ema-pairs")) $("#param-ema-pairs").value = DEFAULT_PARAMS.emaPairs.map((pair) => pair.join(":")).join(",");
-    if ($("#param-ema-source")) $("#param-ema-source").value = DEFAULT_PARAMS.emaSource;
-    if ($("#param-ema-type")) $("#param-ema-type").value = DEFAULT_PARAMS.emaType;
-    $("#param-kd-window").value = DEFAULT_PARAMS.kdWindow;
-    $("#param-kd-k").value = DEFAULT_PARAMS.kdK;
-    $("#param-kd-d").value = DEFAULT_PARAMS.kdD;
-    $("#param-rsi").value = DEFAULT_PARAMS.rsiWindow;
-    $("#param-macd-fast").value = DEFAULT_PARAMS.macdFast;
-    $("#param-macd-slow").value = DEFAULT_PARAMS.macdSlow;
-    $("#param-macd-signal").value = DEFAULT_PARAMS.macdSignal;
-    if ($("#param-pivot-left")) $("#param-pivot-left").value = DEFAULT_PARAMS.pivotLeft;
-    if ($("#param-pivot-right")) $("#param-pivot-right").value = DEFAULT_PARAMS.pivotRight;
-    $("#param-status").textContent = "已回復預設";
-    state.technicalLoaded = true;
-    loadTechnical();
+    if (!$("#param-sma")) return;
+    setParamValue("param-sma", DEFAULT_PARAMS.sma.join(","));
+    setParamValue("param-boll-window", DEFAULT_PARAMS.bollWindow);
+    setParamValue("param-boll-std", DEFAULT_PARAMS.bollStd);
+    setParamValue("param-kd-window", DEFAULT_PARAMS.kdWindow);
+    setParamValue("param-kd-k", DEFAULT_PARAMS.kdK);
+    setParamValue("param-kd-d", DEFAULT_PARAMS.kdD);
+    setParamValue("param-rsi", DEFAULT_PARAMS.rsiWindow);
+    setParamValue("param-macd-fast", DEFAULT_PARAMS.macdFast);
+    setParamValue("param-macd-slow", DEFAULT_PARAMS.macdSlow);
+    setParamValue("param-macd-signal", DEFAULT_PARAMS.macdSignal);
+    setParamValue("param-pivot-left", DEFAULT_PARAMS.pivotLeft);
+    setParamValue("param-pivot-right", DEFAULT_PARAMS.pivotRight);
+    for (let index = 1; index <= 5; index += 1) {
+      const pair = DEFAULT_PARAMS.emaPairs[index - 1];
+      setParamValue(`param-ema-short-${index}`, pair ? pair[0] : "");
+      setParamValue(`param-ema-long-${index}`, pair ? pair[1] : "");
+    }
+    setParamValue("param-ema-source", DEFAULT_PARAMS.emaSource);
+    setParamValue("param-ema-type", DEFAULT_PARAMS.emaType);
+    setParamValue("param-ema-offset", DEFAULT_PARAMS.emaOffset);
+    const lines = $("#param-ema-lines");
+    if (lines) lines.checked = false;
+    $("#param-status").textContent = "已載入預設；按「套用」生效";
   }
 
-  function applyParams() {
+  async function applyParams() {
     if (!$("#param-sma")) return;
     try {
       state.params = readParams();
+      state.emaLines = Boolean($("#param-ema-lines")?.checked);
+      document.querySelectorAll("[data-stock-ema-lines]").forEach((button) => {
+        button.classList.toggle("active", state.emaLines);
+      });
       $("#param-status").textContent = "套用中…";
+      closeIndicatorSettings();
       state.technicalLoaded = true;
-      loadTechnical();
+      await loadTechnical();
     } catch (error) {
       $("#param-status").textContent = `參數錯誤：${error.message}`;
     }
@@ -1120,6 +1195,21 @@
     if (applyButton) applyButton.addEventListener("click", applyParams);
     const resetButton = $("#param-reset");
     if (resetButton) resetButton.addEventListener("click", resetParams);
+    const settingsOpen = $("#indicator-settings-open");
+    if (settingsOpen) settingsOpen.addEventListener("click", openIndicatorSettings);
+    const settingsClose = $("#indicator-settings-close");
+    if (settingsClose) settingsClose.addEventListener("click", closeIndicatorSettings);
+    const settingsCancel = $("#param-cancel");
+    if (settingsCancel) settingsCancel.addEventListener("click", closeIndicatorSettings);
+    const settingsModal = $("#indicator-settings");
+    if (settingsModal) {
+      settingsModal.addEventListener("click", (event) => {
+        if (event.target.closest("[data-close-settings]")) closeIndicatorSettings();
+      });
+    }
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") closeIndicatorSettings();
+    });
     const strategySelect = $("#stock-strategy");
     if (strategySelect) {
       strategySelect.addEventListener("change", () => {
