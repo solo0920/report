@@ -61,7 +61,7 @@
 ## 階段 3（P1）：完整宇宙正式版 v1
 - [~] 完成 D2、D4、D5（D4 已完成；D2 候選清單已建立；D5 待分批抓取）
 - [x] 建立全市場候選清單：`config/full_universe_candidates.csv`（2,218 檔）
-- [ ] 建立 point-in-time 宇宙：每個再平衡日使用當時已上市櫃且未下市的名單（TWSE + TPEx）
+- [~] 建立 point-in-time 宇宙：`src/universe/point_in_time.py` 已有 as-of 過濾；listing date 補齊與全市場抓取待做
 - [ ] 分批、可續傳的抓取工作（多日），含進度與失敗重試
 - [ ] 下市股處理：最後行情日 + 1 近似下市日，下市前報酬不得丟棄
 - [ ] 資料品質報告：覆蓋率、缺失、極端值、還原價連續性

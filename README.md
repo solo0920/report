@@ -32,7 +32,7 @@
 | 方法修正版 pilot_v1_method | ✅ `reports/pilot_v1_method/` + `MANIFEST.md` + tag `pilot-v1-method` |
 | 本機個股頁（Tier 0） | [~] 搜尋、profile、OHLCV、指標、事件、基本面 API 與基本圖表；背景抓取待做 |
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
-| 完整上市櫃＋歷史下市宇宙 | [~] 候選清單 2,218 檔；point-in-time 過濾與歷史抓取待做 |
+| 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time as-of 過濾；全市場歷史抓取待做 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 
 **Pilot 範圍與判讀限制：** 固定 97 檔 TWSE 樣本（84 檔現行 + 13 檔歷史下市），
