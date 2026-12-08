@@ -15,6 +15,7 @@ dependencies = [
     "uvicorn>=0.30",
     "markdown>=3.11.4",
     "rapidfuzz>=3.14.7",
+    "scikit-learn>=1.9.1",
 ]
 
 [dependency-groups]

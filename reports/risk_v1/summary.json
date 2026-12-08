@@ -1,0 +1,44 @@
+{
+  "generated_at": "2026-12-09T00:43:59.673872",
+  "clean_dir": "/Users/leesolomon/projects/report/data/clean_full",
+  "start": "2013-01-01",
+  "end": "2024-12-31",
+  "factor_names": [
+    "market",
+    "beta",
+    "momentum",
+    "resid_vol",
+    "liquidity",
+    "value",
+    "ind_傳產",
+    "ind_消費運輸",
+    "ind_營建",
+    "ind_生技",
+    "ind_能源",
+    "ind_金融",
+    "ind_電子"
+  ],
+  "dropped_style_factors": [
+    "size"
+  ],
+  "months": 132,
+  "mean_r2": 0.20408516126180593,
+  "mean_obs": 128.87121212121212,
+  "specific_vol_median": 0.004891725792065864,
+  "validation": {
+    "months": 83,
+    "factor": {
+      "bias": 1.1984422849944958,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "ledoit_wolf": {
+      "bias": 1.9353292907133361,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    }
+  },
+  "shares_available": false
+}

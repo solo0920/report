@@ -13,6 +13,7 @@
 - `docs/STRATEGY_LIBRARY.md`：交易策略庫、regime 分級與管理
 - `docs/BACKTEST_ENGINE_EVALUATION.md`：回測引擎架構、Python/Rust 評估與遷移
 - `docs/BARRA_RISK_MODEL_EVALUATION.md`：Barra-style 多因子風險模型可行性與資料缺口
+- `docs/RISK_MODEL_IMPLEMENTATION.md`：reduced Barra-style 模型架構、驗收與目前結果
 - `docs/PRICE_ADJUSTMENT_REVIEW.md`：還原價、減資／分割與異常報酬查核
 - `docs/OFFICIAL_DATA_SPIKE.md`：官方資料授權與歷史涵蓋查核
 

@@ -75,7 +75,10 @@
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout
-- [ ] Ledoit-Wolf 風險基準（Barra-style 前置比較）
+- [x] Reduced Barra-style 模型骨架（曝露、橫斷面回歸、factor covariance、specific risk、歸因、Ledoit-Wolf）
+- [~] 風險模型 prototype 驗證（目前 bias 1.198，尚未通過）
+- [ ] Size 因子接入（等 shareholding 快取）
+- [ ] 公司行動修正後重跑 pilot 與風險模型
 - [ ] Barra-style 績效歸因（第一階段；等全市場＋PIT）
 - [ ] Barra-style 風險控管／最佳化（後續階段）
 - [x] TWSE／TAIFEX OpenAPI 歷史深度評估（`docs/OPENAPI_EVALUATION.md`）；D7 決議不切換主來源
