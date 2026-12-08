@@ -47,7 +47,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；7 天 session 持久化於 `.run/sessions.json`（只存 token 雜湊） |
 | Q36 | R3 1–2 月合併方法 | RESOLVED | Jan+Feb 營收合併為 2 月觀察，移除 1 月；11 期年度網格、lag=11、σ window=11、年化 11 期 |
 | Q37 | Holm／BH 檢定家族 | RESOLVED | factor（SURP、外資／投信、交乘）與 robustness（R1/R2/R4/R6）各自校正；p 值用常態近似 |
-| Q38 | 完整宇宙還原價極端跳空（2408 2014-09-09 +832%） | OPEN | 品質報告已標記；需查減資／股利事件，必要時擴大剔除規則 |
+| Q38 | 完整宇宙還原價與減資／分割 | OPEN | 2408 已確認未處理減資；目前 62 檔／144 筆候選；修正前不得用 close_adj 做風險模型 |
 | Q39 | 歷史市值／自由流通股數來源 | DEFAULT | 總市值可用 FinMind `NumberOfSharesIssued` × 未還原收盤自算；free float 仍缺；抽測 17/18 有資料 |
 
 ## TASKS D1–D6 ↔ Open Questions 對照
@@ -172,6 +172,14 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - p 值以常態近似（雙尾）；Holm 與 BH 分別在家族內校正，並同時輸出兩者。
 - 這是保守但可重現的設計；更嚴格的推論仍需 bootstrap／White reality check。
 
+### Q38 還原價與減資／分割（2026-12-09）
+- 2408 在 2014-09-09 的 `close_adj` 報酬 +832.10%，已確認是發行股數由 239.6 億降至 23.98 億造成的機械性跳空，不是真實報酬。
+- `_adjust_prices()` 只處理 `TaiwanStockDividendResult`，沒有處理減資、分割或股數變動。
+- 目前 `data/clean_full` 183 檔中有 144 筆 >11% 異常報酬、分布 62 檔；只有 3 筆在除權息事件附近，其餘多為疑似未調整的企業行動或資料異常。
+- 修正前，`close_adj` 不可直接用於 Beta、動能、波動、風險歸因或 Barra-style／Ledoit-Wolf。
+- 1566 的 `TaiwanStockShareholding` 抽測為 0 筆，但行情、營收、股利、PER、法人存在；原因待查，不可推估補值。
+- 詳細清單與根因：`docs/PRICE_ADJUSTMENT_REVIEW.md`。
+
 ### Q39 歷史市值／自由流通股數（2026-12-09 修訂）
 - **總市值可自算**：FinMind `TaiwanStockShareholding` 提供逐日 `NumberOfSharesIssued`；以「未還原收盤價 × 發行股數」計算。
 - 抽測 18 檔（上市／上櫃／下市／減資）中 17 檔有資料；上市櫃從掛牌日起、下市股到最後交易日。1566 抽測空白，正式版仍需全市場覆蓋率檢查。
@@ -200,7 +208,7 @@ SPEC v3 的 R7 為「流動性門檻加倍」，不是舊版的「不重疊報�
 - 上市日以第一筆行情日近似；下市日以最後一筆行情日 + 1 天近似。
 - 還原價使用 FinMind 股利結果的 before/after price 比例；未捕捉的減資或特殊企業行動可能留下跳空；持有窗含 >11% 還原價跳空的事件會剔除。
 - 漲停以開盤價相對前收的 9.5% 門檻近似，不是交易所正式旗標。
-- 完整宇宙第一批品質報告：183 檔中 137 筆還原後 |日報酬| > 11%，最大為 2408 於 2014-09-09 的 +832%，疑為減資／還原價缺口（Q38）。
+- 完整宇宙目前 183 檔中有 144 筆還原後 |日報酬| > 11%、分布 62 檔；2408 的 +832% 已確認為未處理減資，其餘待逐檔確認（Q38）。
 - 個股覆盤只根據量化資料，沒有新聞、法說會或財報附註，因此不宣稱基本面因果。
 - R3（1–2 月合併）已實作；R5 因無公告日標 N/A；R7 已重定義為流動性門檻加倍。
 - 多重檢定（Holm／BH）已實作於 `pilot_v1_method`。

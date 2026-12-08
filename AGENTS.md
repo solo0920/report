@@ -13,6 +13,7 @@
 - `docs/STRATEGY_LIBRARY.md`：交易策略庫、regime 分級與管理
 - `docs/BACKTEST_ENGINE_EVALUATION.md`：回測引擎架構、Python/Rust 評估與遷移
 - `docs/BARRA_RISK_MODEL_EVALUATION.md`：Barra-style 多因子風險模型可行性與資料缺口
+- `docs/PRICE_ADJUSTMENT_REVIEW.md`：還原價、減資／分割與異常報酬查核
 - `docs/OFFICIAL_DATA_SPIKE.md`：官方資料授權與歷史涵蓋查核
 
 > OpenCode 會從專案根目錄自動載入 `AGENTS.md`；以下所有路徑都以專案根目錄為基準。

@@ -69,7 +69,11 @@
 - [x] 官方資料授權與歷史涵蓋 spike（`docs/OFFICIAL_DATA_SPIKE.md`）
 - [x] Barra 多因子風險模型可行性評估（`docs/BARRA_RISK_MODEL_EVALUATION.md`）；D8 暫緩
 - [x] 抽測 FinMind 發行股數（18 檔中 17 檔有資料；總市值可自算）
+- [x] 2408 減資跳空診斷（confirmed；`docs/PRICE_ADJUSTMENT_REVIEW.md`）
+- [ ] 還原價減資／分割修正（62 檔／144 筆候選；先逐檔確認再修）
+- [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
+- [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout
 - [ ] Ledoit-Wolf 風險基準（Barra-style 前置比較）
 - [ ] Barra-style 績效歸因（第一階段；等全市場＋PIT）
 - [ ] Barra-style 風險控管／最佳化（後續階段）
