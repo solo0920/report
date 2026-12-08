@@ -175,6 +175,9 @@ def test_index_serves_shell(client: TestClient) -> None:
     assert "個股分析" in response.text
     assert "#/stock" in response.text
     assert 'id="page-stock"' in response.text
+    assert "交易策略" in response.text
+    assert "#/strategies" in response.text
+    assert 'id="page-strategies"' in response.text
 
 
 def test_authenticated_reports_static(client: TestClient) -> None:
@@ -291,6 +294,55 @@ def test_stock_quotes_and_context(client: TestClient) -> None:
     assert len(payload["above_moving_averages"]) == 3
     assert payload["range_52w"]["high"] >= payload["range_52w"]["low"]
     assert payload["relative_to_taiex"]
+
+
+def test_strategy_library_and_signals(client: TestClient) -> None:
+    strategies = client.get("/api/strategies").json()["items"]
+    assert len(strategies) >= 6
+    assert {"sma_cross", "macd_cross", "rsi_reversion"} <= {item["key"] for item in strategies}
+
+    signals = client.get(
+        "/api/stocks/2330/signals", params={"strategy": "sma_cross"}
+    )
+    assert signals.status_code == 200
+    payload = signals.json()
+    assert payload["entries"]
+    assert payload["stats"]["n_entries"] >= 1
+    assert "annualized_return" not in payload
+
+    regimes = client.get("/api/strategies/sma_cross/regimes")
+    assert regimes.status_code == 200
+    body = regimes.json()
+    assert body["overall"]["n_days"] > 0
+    assert {row["grade"] for row in body["regimes"]} <= {"A", "B", "C", "D", "E", "N/A"}
+    assert any(row["bucket"] == "N/A" for row in body["regimes"])
+    assert next(row for row in body["regimes"] if row["bucket"] == "N/A")["grade"] == "N/A"
+
+
+def test_strategy_management_update_and_reset(client: TestClient) -> None:
+    updated = client.post(
+        "/api/strategies/sma_cross",
+        json={
+            "params": {"fast": 10, "slow": 30},
+            "status": "draft",
+            "enabled": False,
+            "tags": ["均線", "測試"],
+            "notes": "test override",
+        },
+    )
+    assert updated.status_code == 200
+    payload = updated.json()
+    assert payload["params"] == {"fast": 10, "slow": 30}
+    assert payload["status"] == "draft"
+    assert payload["enabled"] is False
+    assert client.get(
+        "/api/stocks/2330/signals", params={"strategy": "sma_cross"}
+    ).status_code == 409
+
+    reset = client.post("/api/strategies/sma_cross/reset")
+    assert reset.status_code == 200
+    assert reset.json()["enabled"] is True
+    assert reset.json()["params"] == {"fast": 20, "slow": 60}
 
 
 def test_stock_events_and_fundamentals(client: TestClient) -> None:

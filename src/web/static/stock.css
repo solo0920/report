@@ -52,6 +52,7 @@ h2 { font-size: 15px; margin: 24px 0 10px; color: #cbd5e1; }
   border-radius: 8px; padding: 5px 10px; cursor: pointer; font: inherit;
 }
 .stock-controls button.active { color: #5eead4; border-color: rgba(94,234,212,.4); }
+.stock-strategy-select { background: #070b10; color: #e6edf3; border: 1px solid #1f2a37; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 11px; max-width: 240px; }
 .stock-events { margin-top: 24px; }
 .stock-table-el { width: 100%; border-collapse: collapse; font-size: 12px; }
 .stock-table-el th, .stock-table-el td { padding: 8px 7px; border-bottom: 1px solid #1f2a37; text-align: left; }

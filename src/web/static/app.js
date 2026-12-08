@@ -17,6 +17,10 @@
       title: "個股分析",
       eyebrow: "STOCK ANALYSIS · LOCAL TIER 0",
     },
+    strategies: {
+      title: "交易策略",
+      eyebrow: "STRATEGY LIBRARY · REGIME GRADES",
+    },
     universe: {
       title: "宇宙",
       eyebrow: "UNIVERSE / PILOT V0",
@@ -65,6 +69,8 @@
     auth: "管理者認證",
   };
 
+  const STRATEGY_STATUS_LABELS = { active: "正式", draft: "草稿", archived: "封存" };
+
   const state = {
     page: "overview",
     overview: null,
@@ -74,6 +80,12 @@
     stockProfile: null,
     stockQuote: null,
     stockSearch: null,
+    strategies: null,
+    strategyKey: null,
+    strategyRegime: null,
+    strategyQuery: "",
+    strategyStatus: "all",
+    strategyCategory: "all",
     universe: null,
     universeVersion: null,
     universeQuery: "",
@@ -260,6 +272,8 @@
         renderResearch();
       } else if (page === "stock") {
         await renderStock();
+      } else if (page === "strategies") {
+        await renderStrategies();
       } else if (page === "universe") {
         if (!state.universe || force) {
           const query = state.universeVersion ? `?version=${encodeURIComponent(state.universeVersion)}` : "";
@@ -676,6 +690,203 @@
       frame.src = `/stocks/${encodeURIComponent(profile.stock_id)}?embed=1`;
     } catch (error) {
       summary.innerHTML = `<div class="empty">載入失敗：${esc(error.message)}</div>`;
+    }
+  }
+
+  async function renderStrategies() {
+    const root = pageRoot("strategies");
+    root.innerHTML = `
+      <section class="strategy-shell">
+        <div class="strategy-intro">
+          <div>
+            <h2>交易策略管理</h2>
+            <p>策略目錄 → 參數／狀態管理 → 市場型態績效 → 個股訊號。
+               參考 QuantConnect／TradingView／MetaTrader 常見的管理流程；
+               目前為內建策略，不執行使用者上傳的程式碼。</p>
+          </div>
+          <a class="btn ghost small" href="#/stock">到個股分析看訊號 →</a>
+        </div>
+        <div class="strategy-toolbar">
+          <input id="strategy-search" type="search" placeholder="搜尋策略、標籤…" />
+          <select id="strategy-status">
+            <option value="all">全部狀態</option>
+            <option value="enabled">已啟用</option>
+            <option value="disabled">已停用</option>
+            <option value="active">正式</option>
+            <option value="draft">草稿</option>
+            <option value="archived">封存</option>
+          </select>
+          <select id="strategy-category"><option value="all">全部分類</option></select>
+          <span id="strategy-count" class="faint"></span>
+        </div>
+        <div id="strategy-list" class="strategy-list"><div class="empty">載入策略中…</div></div>
+        <div id="strategy-detail"></div>
+      </section>`;
+
+    try {
+      state.strategies = await api("/api/strategies");
+      const items = state.strategies.items || [];
+      if (!items.length) throw new Error("沒有可用策略");
+      const categories = [...new Set(items.map((item) => item.category).filter(Boolean))];
+      $("#strategy-category").innerHTML = '<option value="all">全部分類</option>' +
+        categories.map((category) => `<option value="${esc(category)}">${esc(category)}</option>`).join("");
+      if (!state.strategyKey || !items.some((item) => item.key === state.strategyKey)) {
+        state.strategyKey = items[0].key;
+      }
+      renderStrategyList();
+      $("#strategy-search").addEventListener("input", (event) => {
+        state.strategyQuery = event.target.value;
+        renderStrategyList();
+      });
+      $("#strategy-status").addEventListener("change", (event) => {
+        state.strategyStatus = event.target.value;
+        renderStrategyList();
+      });
+      $("#strategy-category").addEventListener("change", (event) => {
+        state.strategyCategory = event.target.value;
+        renderStrategyList();
+      });
+      $("#strategy-list").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-strategy]");
+        if (!button) return;
+        state.strategyKey = button.dataset.strategy;
+        renderStrategyList();
+        loadStrategyDetail(state.strategyKey);
+      });
+      await loadStrategyDetail(state.strategyKey);
+    } catch (error) {
+      $("#strategy-detail").innerHTML = `<div class="panel error-panel"><p>${esc(error.message)}</p></div>`;
+    }
+  }
+
+  function renderStrategyList() {
+    const items = (state.strategies?.items || []).filter((item) => {
+      const query = state.strategyQuery.trim().toLowerCase();
+      if (query && !`${item.key} ${item.label} ${item.description} ${item.category} ${(item.tags || []).join(" ")}`.toLowerCase().includes(query)) return false;
+      if (state.strategyStatus === "enabled" && !item.enabled) return false;
+      if (state.strategyStatus === "disabled" && item.enabled) return false;
+      if (["active", "draft", "archived"].includes(state.strategyStatus) && item.status !== state.strategyStatus) return false;
+      if (state.strategyCategory !== "all" && item.category !== state.strategyCategory) return false;
+      return true;
+    });
+    const root = $("#strategy-list");
+    if (!root) return;
+    $("#strategy-count").textContent = `${items.length} / ${(state.strategies?.items || []).length} 個策略`;
+    root.innerHTML = items.map((item) => `
+      <button type="button" class="strategy-card ${item.key === state.strategyKey ? "active" : ""}" data-strategy="${esc(item.key)}">
+        <div class="strategy-card-head">
+          <strong>${esc(item.label)}</strong>
+          <span class="status-dot ${item.enabled ? "on" : "off"}"></span>
+        </div>
+        <span>${esc(item.description)}</span>
+        <small>${esc(item.category)} · ${esc(STRATEGY_STATUS_LABELS[item.status] || item.status)} · ${(item.tags || []).map(esc).join(" / ")}</small>
+        <small>${Object.entries(item.params || {}).map(([key, value]) => `${esc(key)}=${esc(value)}`).join(" · ")}</small>
+      </button>`).join("") || '<div class="empty">沒有符合條件的策略</div>';
+  }
+
+  async function loadStrategyDetail(key) {
+    const root = $("#strategy-detail");
+    root.innerHTML = '<div class="empty">載入策略設定與 regime 績效中…</div>';
+    try {
+      const [detail, regimes] = await Promise.all([
+        api(`/api/strategies/${encodeURIComponent(key)}`),
+        api(`/api/strategies/${encodeURIComponent(key)}/regimes`),
+      ]);
+      state.strategyRegime = regimes;
+      const overall = regimes.overall || {};
+      const rows = regimes.regimes || [];
+      const paramsHtml = Object.entries(detail.params || {}).map(([name, value]) => `
+        <label>${esc(name)} <input type="number" step="any" min="1" max="500" data-strategy-param="${esc(name)}" value="${esc(value)}" /></label>`).join("");
+      root.innerHTML = `
+        <div class="panel strategy-manage">
+          <div class="panel-head"><div><h3>${esc(detail.label)} · 管理</h3><p>${esc(detail.description)}</p></div>
+            <a class="btn ghost small" href="/stocks/2330?strategy=${encodeURIComponent(key)}" target="_blank" rel="noreferrer">個股圖表看訊號 ↗</a></div>
+          <div class="strategy-form">
+            <label>狀態 <select id="strategy-edit-status">
+              ${["active", "draft", "archived"].map((value) => `<option value="${value}" ${detail.status === value ? "selected" : ""}>${STRATEGY_STATUS_LABELS[value]}</option>`).join("")}
+            </select></label>
+            <label class="strategy-check"><input id="strategy-edit-enabled" type="checkbox" ${detail.enabled ? "checked" : ""} /> 啟用</label>
+            <label>分類 <input id="strategy-edit-category" value="${esc(detail.category)}" /></label>
+            <label>標籤（逗號分隔） <input id="strategy-edit-tags" value="${esc((detail.tags || []).join(", "))}" /></label>
+            <label>更新時間 <strong>${esc(detail.updated_at || "預設值")}</strong></label>
+            ${paramsHtml}
+            <label class="strategy-notes">備註 <textarea id="strategy-edit-notes" rows="2">${esc(detail.notes)}</textarea></label>
+          </div>
+          <div class="param-actions">
+            <button type="button" id="strategy-save" class="primary">儲存設定</button>
+            <button type="button" id="strategy-reset">回復預設</button>
+            <span id="strategy-save-status" class="faint"></span>
+          </div>
+        </div>
+        <div class="metric-grid strategy-metrics">
+          ${metricCard("策略年化", pct(overall.annualized_return, 1, true), "等權 long/flat，含成本", (overall.annualized_return || 0) >= 0 ? "pos" : "neg")}
+          ${metricCard("Sharpe", num(overall.sharpe, 2, true), `${Math.round(overall.n_days || 0)} 個交易日`, (overall.sharpe || 0) >= 0 ? "pos" : "neg")}
+          ${metricCard("最大回撤", pct(overall.max_drawdown, 1), "組合層級", "neg")}
+          ${metricCard("勝率", pct(overall.hit_rate, 1), "日報酬 > 0", (overall.hit_rate || 0) >= 0.5 ? "pos" : "neg")}
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h3>市場型態表現</h3><p>A–E 依 Sharpe 分級；利率資料未接入，標 N/A。</p></div></div>
+          <div class="table-wrap">
+            <table class="universe-table strategy-table">
+              <thead><tr><th>維度</th><th>情境</th><th class="num">天數</th><th class="num">年化</th><th class="num">Sharpe</th><th class="num">最大回撤</th><th>等級</th></tr></thead>
+              <tbody>${rows.map((row) => `<tr>
+                <td>${esc(row.dimension)}</td>
+                <td>${esc(row.bucket)}</td>
+                <td class="num">${row.n_days}</td>
+                <td class="num ${Number(row.annualized_return) >= 0 ? "pos-text" : "neg-text"}">${pct(row.annualized_return, 1, true)}</td>
+                <td class="num">${num(row.sharpe, 2, true)}</td>
+                <td class="num">${pct(row.max_drawdown, 1)}</td>
+                <td><span class="grade grade-${esc(String(row.grade).toLowerCase())}">${esc(row.grade)}</span></td>
+              </tr>`).join("")}</tbody>
+            </table>
+          </div>
+          <p class="faint" style="margin:10px 2px 0">${esc(regimes.interest_rate_note || "")}</p>
+        </div>`;
+      $("#strategy-save").addEventListener("click", () => saveStrategy(detail.key));
+      $("#strategy-reset").addEventListener("click", () => resetStrategy(detail.key));
+    } catch (error) {
+      root.innerHTML = `<div class="panel error-panel"><p>${esc(error.message)}</p></div>`;
+    }
+  }
+
+  async function saveStrategy(key) {
+    const status = $("#strategy-save-status");
+    if (status) status.textContent = "儲存中…";
+    const params = {};
+    document.querySelectorAll("[data-strategy-param]").forEach((input) => {
+      params[input.dataset.strategyParam] = Number(input.value);
+    });
+    try {
+      await api(`/api/strategies/${encodeURIComponent(key)}`, {
+        method: "POST",
+        body: JSON.stringify({
+          params,
+          status: $("#strategy-edit-status").value,
+          enabled: $("#strategy-edit-enabled").checked,
+          tags: $("#strategy-edit-tags").value.split(",").map((value) => value.trim()).filter(Boolean),
+          notes: $("#strategy-edit-notes").value,
+        }),
+      });
+      state.strategies = await api("/api/strategies");
+      renderStrategyList();
+      showToast("策略設定已儲存");
+      await loadStrategyDetail(key);
+    } catch (error) {
+      if (status) status.textContent = `儲存失敗：${error.message}`;
+    }
+  }
+
+  async function resetStrategy(key) {
+    const status = $("#strategy-save-status");
+    if (status) status.textContent = "回復預設中…";
+    try {
+      await api(`/api/strategies/${encodeURIComponent(key)}/reset`, { method: "POST" });
+      state.strategies = await api("/api/strategies");
+      renderStrategyList();
+      showToast("已回復預設策略");
+      await loadStrategyDetail(key);
+    } catch (error) {
+      if (status) status.textContent = `回復失敗：${error.message}`;
     }
   }
 

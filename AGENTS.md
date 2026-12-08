@@ -10,6 +10,7 @@
 - `docs/WEB_SPEC.md`：控制台功能規格
 - `docs/DATA_SOURCES.md`、`docs/open_questions.md`：資料來源與已知限制
 - `docs/DATA_TERMS.md`、`docs/DEMO_MODE_SPEC.md`、`docs/STOCK_PROFILE_SPEC.md`
+- `docs/STRATEGY_LIBRARY.md`：交易策略庫、regime 分級與管理
 - `docs/OFFICIAL_DATA_SPIKE.md`：官方資料授權與歷史涵蓋查核
 
 > OpenCode 會從專案根目錄自動載入 `AGENTS.md`；以下所有路徑都以專案根目錄為基準。

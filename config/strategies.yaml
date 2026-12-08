@@ -1,0 +1,63 @@
+strategies:
+  sma_cross:
+    label: "SMA 交叉"
+    description: "快速均線高於慢速均線時持有，跌破時出場。"
+    category: "趨勢"
+    tags: ["均線", "趨勢跟隨"]
+    status: "active"
+    enabled: true
+    params: {fast: 20, slow: 60}
+  macd_cross:
+    label: "MACD 交叉"
+    description: "MACD 線高於訊號線時持有，跌破時出場。"
+    category: "趨勢"
+    tags: ["MACD", "趨勢跟隨"]
+    status: "active"
+    enabled: true
+    params: {fast: 12, slow: 26, signal: 9}
+  rsi_reversion:
+    label: "RSI 均值回歸"
+    description: "RSI 低於買入門檻時進場，回到出場門檻時出場。"
+    category: "均值回歸"
+    tags: ["RSI", "逆勢"]
+    status: "active"
+    enabled: true
+    params: {window: 14, entry: 30, exit: 50}
+  bollinger_reversion:
+    label: "布林均值回歸"
+    description: "收盤跌破布林下軌時進場，回到中軌時出場。"
+    category: "均值回歸"
+    tags: ["布林", "逆勢"]
+    status: "active"
+    enabled: true
+    params: {window: 20, std: 2}
+  kd_cross:
+    label: "KD 交叉"
+    description: "K 高於 D 時持有，K 跌破 D 時出場。"
+    category: "動能"
+    tags: ["KD", "震盪"]
+    status: "active"
+    enabled: true
+    params: {window: 9, k_smooth: 3, d_smooth: 3}
+  breakout:
+    label: "區間突破"
+    description: "收盤突破前 N 日高點時進場，跌破前 N 日低點時出場。"
+    category: "突破"
+    tags: ["突破", "動能"]
+    status: "active"
+    enabled: true
+    params: {window: 20}
+
+regimes:
+  trend_ma_days: 200
+  trend_slope_days: 20
+  volatility_window: 20
+  volatility_low: 0.15
+  volatility_high: 0.25
+  interest_rate_file: null
+
+grades:
+  A: 1.5
+  B: 0.75
+  C: 0.0
+  D: -0.75

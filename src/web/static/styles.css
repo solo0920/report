@@ -678,3 +678,50 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .stock-tv-frame-wrap { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: #070b10; }
 .stock-tv-frame { display: block; width: 100%; height: 980px; border: 0; }
 .stock-tv-note { margin: 0 2px; font-size: 10px; }
+
+/* 交易策略庫 */
+.strategy-shell { display: flex; flex-direction: column; gap: 16px; }
+.strategy-intro { display: flex; justify-content: space-between; gap: 18px; align-items: flex-start; }
+.strategy-intro h2 { margin: 0 0 6px; font-size: 24px; }
+.strategy-intro p { margin: 0; max-width: 760px; color: var(--muted); font-size: 12px; }
+.strategy-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.strategy-card { text-align: left; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 5px; }
+.strategy-card:hover { border-color: var(--border-strong); }
+.strategy-card.active { border-color: rgba(94,234,212,.45); background: linear-gradient(135deg, rgba(94,234,212,.10), rgba(255,255,255,.02)); }
+.strategy-card strong { font-size: 13px; }
+.strategy-card span { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.strategy-card small { color: var(--faint); font-size: 9px; }
+.strategy-metrics { margin-top: 2px; }
+.strategy-table { min-width: 0; width: 100%; table-layout: fixed; }
+.strategy-table th, .strategy-table td { white-space: normal; }
+.strategy-table td, .strategy-table th { font-size: 11px; }
+.strategy-table th:nth-child(1), .strategy-table td:nth-child(1) { width: 10%; }
+.strategy-table th:nth-child(2), .strategy-table td:nth-child(2) { width: 20%; }
+.strategy-table th:nth-child(3), .strategy-table td:nth-child(3) { width: 9%; }
+.strategy-table th:nth-child(4), .strategy-table td:nth-child(4) { width: 15%; }
+.strategy-table th:nth-child(5), .strategy-table td:nth-child(5) { width: 12%; }
+.strategy-table th:nth-child(6), .strategy-table td:nth-child(6) { width: 15%; }
+.strategy-table th:nth-child(7), .strategy-table td:nth-child(7) { width: 9%; }
+.grade { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; font-size: 11px; font-weight: 700; border: 1px solid transparent; }
+.grade-a { color: #05201c; background: #5eead4; }
+.grade-b { color: #05201c; background: #99f6e4; }
+.grade-c { color: #e6edf3; background: rgba(148,163,184,.18); border-color: rgba(148,163,184,.35); }
+.grade-d { color: #fecdd3; background: rgba(251,113,133,.14); border-color: rgba(251,113,133,.3); }
+.grade-e { color: #fecdd3; background: rgba(251,113,133,.28); border-color: rgba(251,113,133,.45); }
+.grade-na { color: var(--faint); background: transparent; border-color: var(--border); }
+
+/* 策略管理 */
+.strategy-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.strategy-toolbar input, .strategy-toolbar select { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 11px; }
+.strategy-toolbar input { flex: 1 1 260px; }
+.strategy-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; }
+.status-dot.on { background: var(--teal); box-shadow: 0 0 8px rgba(94,234,212,.6); }
+.status-dot.off { background: #64748b; }
+.strategy-manage { margin-top: 2px; }
+.strategy-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 14px 0; }
+.strategy-form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 10px; }
+.strategy-form input, .strategy-form select, .strategy-form textarea { background: #070b10; color: var(--text); border: 1px solid var(--border); border-radius: 7px; padding: 7px 8px; font: inherit; font-size: 11px; }
+.strategy-check { flex-direction: row !important; align-items: center; }
+.strategy-notes { grid-column: 1 / -1; }
+.strategy-form strong { color: var(--muted); font-size: 10px; font-weight: 400; padding: 7px 0; }

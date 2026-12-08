@@ -16,6 +16,9 @@
     financialLoaded: false,
     pendingLocate: null,
     params: null,
+    strategyKey: "",
+    candleSeries: null,
+    markerPrimitive: null,
   };
   const DEFAULT_PARAMS = {
     sma: [5, 20, 60, 120, 240],
@@ -375,6 +378,8 @@
     candle.setData(rows.map((row) => ({
       time: iso(row.date), open: row.open, high: row.high, low: row.low, close: row.close,
     })));
+    state.candleSeries = candle;
+    state.markerPrimitive = null;
 
     const overlaySeries = [];
     const smaKeys = Object.keys(indicators[0] || {})
@@ -470,6 +475,7 @@
       state.pendingLocate = null;
       applyLocate(date);
     }
+    if (state.strategyKey) loadStrategySignals();
   }
 
   function readParams() {
@@ -831,6 +837,60 @@
     }
   }
 
+  async function loadStrategyOptions() {
+    try {
+      const payload = await api("/api/strategies");
+      const select = $("#stock-strategy");
+      if (!select) return;
+      select.innerHTML = '<option value="">不顯示策略訊號</option>' + (payload.items || [])
+        .filter((item) => item.enabled)
+        .map((item) => `<option value="${esc(item.key)}">${esc(item.label)}</option>`)
+        .join("");
+      const requested = new URLSearchParams(location.search).get("strategy");
+      if (requested) {
+        const option = Array.from(select.options).find((item) => item.value === requested);
+        if (option) {
+          select.value = requested;
+          state.strategyKey = requested;
+        }
+      }
+    } catch (_) {
+      /* 策略庫未載入時不影響個股頁 */
+    }
+  }
+
+  async function loadStrategySignals() {
+    const summary = $("#stock-signal-summary");
+    if (!state.candleSeries) return;
+    if (!state.strategyKey) {
+      if (state.markerPrimitive) state.markerPrimitive.setMarkers([]);
+      if (summary) summary.textContent = "未選擇策略";
+      return;
+    }
+    try {
+      const payload = await api(`/api/stocks/${code}/signals?strategy=${encodeURIComponent(state.strategyKey)}`);
+      const markers = [
+        ...(payload.entries || []).map((date) => ({
+          time: date, position: "belowBar", color: "#5eead4", shape: "arrowUp", text: "E",
+        })),
+        ...(payload.exits || []).map((date) => ({
+          time: date, position: "aboveBar", color: "#fb7185", shape: "arrowDown", text: "X",
+        })),
+      ].sort((left, right) => String(left.time).localeCompare(String(right.time)));
+      if (!state.markerPrimitive) {
+        state.markerPrimitive = LightweightCharts.createSeriesMarkers(state.candleSeries, markers);
+      } else {
+        state.markerPrimitive.setMarkers(markers);
+      }
+      const stats = payload.stats || {};
+      if (summary) {
+        summary.textContent = `訊號 ${stats.n_entries ?? 0} 次 · 平均持有 ${num(stats.avg_holding_days, 0)} 日 · ${stats.latest_position ? "目前持有" : "目前空手"}`;
+      }
+    } catch (error) {
+      if (summary) summary.textContent = `策略訊號載入失敗：${error.message}`;
+    }
+  }
+
   function bind() {
     document.querySelectorAll("[data-stock-tab]").forEach((button) => {
       button.addEventListener("click", () => switchTab(button.dataset.stockTab));
@@ -872,6 +932,13 @@
     if (applyButton) applyButton.addEventListener("click", applyParams);
     const resetButton = $("#param-reset");
     if (resetButton) resetButton.addEventListener("click", resetParams);
+    const strategySelect = $("#stock-strategy");
+    if (strategySelect) {
+      strategySelect.addEventListener("change", () => {
+        state.strategyKey = strategySelect.value;
+        if (state.technicalLoaded) loadStrategySignals();
+      });
+    }
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-event-date]");
       if (button) locateEvent(button.dataset.eventDate);
@@ -882,6 +949,7 @@
   async function boot() {
     bind();
     initSidebar();
+    await loadStrategyOptions();
     loadContext();
     state.technicalLoaded = true;
     loadTechnical();

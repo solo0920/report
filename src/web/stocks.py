@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 from rapidfuzz import fuzz, process
 
 from src.config import load_config
@@ -27,6 +28,14 @@ from src.schemas import (
     INSTITUTIONAL_FLOWS,
     MONTHLY_REVENUE,
     validate_table,
+)
+from src.strategies.library import (
+    generate_signals,
+    reset_strategy_override,
+    save_strategy_override,
+    strategy_detail,
+    strategy_regime_table,
+    strategy_specs,
 )
 
 router = APIRouter()
@@ -80,6 +89,117 @@ def _q5_months(version: str) -> set[tuple[str, pd.Timestamp]]:
     return {
         (str(row.stock_id), pd.Timestamp(row.revenue_month).normalize())
         for row in frame.itertuples(index=False)
+    }
+
+
+_STRATEGY_REGIME_CACHE: dict[str, dict[str, Any]] = {}
+
+
+class StrategyUpdate(BaseModel):
+    params: dict[str, float] | None = None
+    status: str | None = None
+    enabled: bool | None = None
+    tags: list[str] | None = None
+    notes: str | None = None
+
+
+@router.get("/api/strategies")
+def strategies() -> dict[str, Any]:
+    """策略庫清單與管理狀態。"""
+    return {"items": [strategy_detail(spec.key) for spec in strategy_specs()]}
+
+
+@router.get("/api/strategies/{key}")
+def strategy_item(key: str) -> dict[str, Any]:
+    if key not in {spec.key for spec in strategy_specs()}:
+        raise HTTPException(status_code=404, detail="未知策略")
+    return strategy_detail(key)
+
+
+@router.post("/api/strategies/{key}")
+def strategy_update(key: str, payload: StrategyUpdate) -> dict[str, Any]:
+    """更新策略參數、狀態、標籤與備註；寫入本機 override。"""
+    try:
+        save_strategy_override(
+            key,
+            params=payload.params,
+            status=payload.status,
+            enabled=payload.enabled,
+            tags=payload.tags,
+            notes=payload.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _STRATEGY_REGIME_CACHE.pop(key, None)
+    return strategy_detail(key)
+
+
+@router.post("/api/strategies/{key}/reset")
+def strategy_reset(key: str) -> dict[str, Any]:
+    """移除本機 override，回到預設。"""
+    if key not in {spec.key for spec in strategy_specs()}:
+        raise HTTPException(status_code=404, detail="未知策略")
+    reset_strategy_override(key)
+    _STRATEGY_REGIME_CACHE.pop(key, None)
+    return strategy_detail(key)
+
+
+@router.get("/api/strategies/{key}/regimes")
+def strategy_regimes(key: str) -> dict[str, Any]:
+    """策略在 pilot 宇宙的 regime 績效與 A–E 分級。"""
+    if key not in {spec.key for spec in strategy_specs()}:
+        raise HTTPException(status_code=404, detail="未知策略")
+    if key not in _STRATEGY_REGIME_CACHE:
+        data = _data()
+        _STRATEGY_REGIME_CACHE[key] = strategy_regime_table(
+            data["cfg"],
+            key,
+            data["prices"],
+            data["universe"],
+            data["benchmark"],
+        )
+    return _STRATEGY_REGIME_CACHE[key]
+
+
+@router.get("/api/stocks/{code}/signals")
+def stock_signals(code: str, strategy: str = "sma_cross") -> dict[str, Any]:
+    """單檔策略訊號；只回傳進出場日期與統計，不回傳單檔績效。"""
+    stock = _require_code(code)
+    spec = next((item for item in strategy_specs() if item.key == strategy), None)
+    if spec is None:
+        raise HTTPException(status_code=404, detail="未知策略")
+    if not spec.enabled:
+        raise HTTPException(status_code=409, detail="此策略已停用")
+    data = _data()
+    prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock].copy()
+    if prices.empty:
+        raise HTTPException(status_code=404, detail="沒有行情資料")
+    signals = generate_signals(prices, strategy)
+    entries = signals.loc[signals["signal"] > 0, "date"]
+    exits = signals.loc[signals["signal"] < 0, "date"]
+    positions = signals["target"].to_numpy()
+    holding_days: list[int] = []
+    entry_index: int | None = None
+    for index, value in enumerate(positions):
+        if value == 1 and entry_index is None:
+            entry_index = index
+        elif value == 0 and entry_index is not None:
+            holding_days.append(index - entry_index)
+            entry_index = None
+    if entry_index is not None:
+        holding_days.append(len(positions) - entry_index)
+    return {
+        "stock_id": stock,
+        "strategy": strategy,
+        "entries": [pd.Timestamp(value).strftime("%Y-%m-%d") for value in entries],
+        "exits": [pd.Timestamp(value).strftime("%Y-%m-%d") for value in exits],
+        "stats": {
+            "n_entries": int(len(entries)),
+            "n_exits": int(len(exits)),
+            "avg_holding_days": float(np.mean(holding_days)) if holding_days else None,
+            "latest_position": int(positions[-1]) if len(positions) else 0,
+        },
+        "note": "只顯示策略訊號與描述性統計；個股頁不提供單檔績效（規則 10）。",
     }
 
 
@@ -790,6 +910,13 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <button type="button" data-stock-osc="kd" class="active">KD</button>
         <button type="button" data-stock-osc="rsi">RSI</button>
         <button type="button" data-stock-osc="macd">MACD</button>
+      </div>
+      <div class="stock-controls">
+        <span>策略</span>
+        <select id="stock-strategy" class="stock-strategy-select">
+          <option value="">不顯示策略訊號</option>
+        </select>
+        <span id="stock-signal-summary" class="faint"></span>
       </div>
       <div id="stock-legend" class="stock-legend"></div>
       <details class="stock-params">
