@@ -122,6 +122,16 @@ DAILY_VALUATION = TableSchema(
     primary_key=("stock_id", "date"),
 )
 
+BENCHMARK_INDEX = TableSchema(
+    name="benchmark_index",
+    columns=(
+        Column("index_id", "string"),
+        Column("date", "datetime"),
+        Column("close", "float"),
+    ),
+    primary_key=("index_id", "date"),
+)
+
 
 def validate_table(df: pd.DataFrame, schema: TableSchema) -> None:
     """檢查欄位齊全、型別正確、非空欄位無缺失、主鍵唯一。"""

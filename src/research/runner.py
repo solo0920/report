@@ -61,13 +61,20 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     master = pd.read_parquet(clean_dir / "security_master.parquet")
     revenue = pd.read_parquet(clean_dir / "monthly_revenue.parquet")
     flows = pd.read_parquet(clean_dir / "institutional_flows.parquet")
+    benchmark_path = clean_dir / "benchmark_index.parquet"
+    if not benchmark_path.is_file():
+        raise RuntimeError(
+            "缺少 data/clean/benchmark_index.parquet；請先執行 "
+            "`uv run python -m src.ingest.run` 取得 TAIEX 報酬指數"
+        )
+    benchmark = pd.read_parquet(benchmark_path)
     universe = pd.read_csv(
         cfg.resolve_path("data.universe_file"),
         dtype={"stock_id": "string", "selected_as_of": "string"},
     )
 
     print("[2/8] 計算 forward return 與月度分組組合", flush=True)
-    event_returns = attach_forward_returns(events, prices, cfg)
+    event_returns = attach_forward_returns(events, prices, cfg, benchmark=benchmark)
     event_returns.to_parquet(feature_dir / "event_returns.parquet", index=False)
     monthly, panel = monthly_portfolios(event_returns, cfg)
     if monthly.empty or "long_short_net" not in monthly:
@@ -90,6 +97,9 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
         "universe_net": performance_stats(monthly["universe_net"]),
         "q5_excess_net": performance_stats(monthly["q5_excess_net"]),
     }
+    if "benchmark_return" in monthly.columns:
+        performance["benchmark"] = performance_stats(monthly["benchmark_return"])
+        performance["q5_excess_taiex_net"] = performance_stats(monthly["q5_excess_taiex_net"])
     ic_series = cross_sectional_ic(
         panel,
         factor="surp",
@@ -165,7 +175,7 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     print("[5/8] 分環境、事件時間與穩健性", flush=True)
     env = environment_table(monthly, cfg)
     event_time = _event_time_paths(panel, prices)
-    robustness = robustness_table(cfg, prices=prices, base_monthly=monthly)
+    robustness = robustness_table(cfg, prices=prices, benchmark=benchmark, base_monthly=monthly)
     capacity = capacity_table(cfg, event_returns, base_monthly=monthly)
 
     print("[6/8] 個股覆盤", flush=True)
@@ -210,6 +220,7 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     )
     summary["result_version"] = reports_dir.name
     summary["spec_version"] = "v3"
+    summary["comparison"] = _comparison_payload(cfg, summary)
     _save_tables(
         table_dir,
         {
@@ -251,10 +262,24 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     return summary
 
 
+def _same_stats(stats: dict[str, float], base: dict[str, float]) -> bool:
+    """判斷穩健性版本是否與主版本完全相同（無資訊量）。"""
+    keys = ("annualized_return", "sharpe", "max_drawdown")
+    for key in keys:
+        left = stats.get(key)
+        right = base.get(key)
+        if left is None or right is None or not np.isfinite(left) or not np.isfinite(right):
+            return False
+        if not np.isclose(float(left), float(right), rtol=0.0, atol=1e-12):
+            return False
+    return True
+
+
 def robustness_table(
     cfg: Config,
     *,
     prices: pd.DataFrame,
+    benchmark: pd.DataFrame,
     base_monthly: pd.DataFrame,
 ) -> pd.DataFrame:
     """執行預先登記的 R1–R8；R3 未實作、R5/R7 與主版本相同。"""
@@ -275,9 +300,15 @@ def robustness_table(
         )
 
     base_stats = performance_stats(base_monthly["long_short_net_50"])
-    add("主版本", "保守公告日、20 日持有、1/99 縮尾", "ok", base_stats, "SPEC 主版本（pilot 採保守公告日；多空 50/50）")
-    add("R5", "統一次月 11 日進場", "same", base_stats, "與 pilot 主版本相同")
-    add("R7", "不重疊報酬橫斷面迴歸", "same", base_stats, "主版本近似；實際 cohort 可能有 0–2 日重疊（Q11）")
+    add(
+        "主版本",
+        "保守公告日、持有至下次再平衡日開盤、1/99 縮尾",
+        "ok",
+        base_stats,
+        "SPEC v3 主版本（pilot 採保守公告日；多空 50/50）",
+    )
+    add("R5", "使用實際公告日進場", "skipped", {}, "資料源無逐檔公告日；N/A（Q26）")
+    add("R7", "流動性門檻加倍", "skipped", {}, "尚未實作；不得以主版本充數")
     add("R3", "1–2 月合併計算 YoY", "skipped", {}, "pilot 未實作 11 期年度網格，報告列為限制")
 
     variants = [
@@ -292,12 +323,16 @@ def robustness_table(
             variant_cfg = cfg.with_overrides(overrides)
             events = build_features(variant_cfg)
             returns = attach_forward_returns(
-                events, prices, variant_cfg, holding_days=holding
+                events, prices, variant_cfg, holding_days=holding, benchmark=benchmark
             )
             monthly, _ = monthly_portfolios(returns, variant_cfg)
             if monthly.empty or "long_short_net_50" not in monthly:
                 raise RuntimeError("樣本不足")
-            add(version, label, "ok", performance_stats(monthly["long_short_net_50"]), "")
+            stats = performance_stats(monthly["long_short_net_50"])
+            if _same_stats(stats, base_stats):
+                add(version, label, "same", stats, "與主版本完全相同（無資訊量）")
+            else:
+                add(version, label, "ok", stats, "")
         except Exception as exc:  # noqa: BLE001 - 單一版本失敗不應中斷主報告
             add(version, label, "failed", {}, str(exc))
     return pd.DataFrame(rows)
@@ -445,6 +480,13 @@ def _case_studies(
 
 
 def _pilot_metadata(master: pd.DataFrame, cfg: Config) -> dict[str, Any]:
+    policy = str(cfg.get("backtest.holding_policy", "fixed"))
+    if policy == "next_rebalance":
+        holding_label = "持有至下次再平衡日開盤"
+        holding_days = None
+    else:
+        holding_days = int(cfg.require("backtest.holding_days"))
+        holding_label = f"固定持有 {holding_days} 個交易日"
     return {
         "universe": int(master["stock_id"].nunique()),
         "current": int(master["delisting_date"].isna().sum()),
@@ -454,7 +496,10 @@ def _pilot_metadata(master: pd.DataFrame, cfg: Config) -> dict[str, Any]:
         "data_source": "FinMind API v4（免費層）",
         "announcement_policy": "conservative",
         "entry_rule": "次月 11 日（或之後第一個交易日）開盤",
-        "holding_days": int(cfg.require("backtest.holding_days")),
+        "holding_policy": policy,
+        "holding_days": holding_days,
+        "holding_label": holding_label,
+        "benchmark": "TAIEX 報酬指數（FinMind TaiwanStockTotalReturnIndex，close-to-close）",
         "portfolio_value_twd": float(cfg.require("research.portfolio_value_twd")),
         "cost_model": "手續費 0.1425%×0.6（最低 20 元）＋證交稅 0.3%＋ADV 分級滑價",
     }
@@ -481,7 +526,15 @@ def _build_summary(
     monthly: pd.DataFrame,
 ) -> dict[str, Any]:
     out_sharpe = _lookup_stat(env, "樣本外 2020–2024", "long_short_net_50", "sharpe")
-    q5_regression = alpha_beta(monthly["q5_net"], monthly["universe_net"])
+    has_benchmark = (
+        "benchmark_return" in monthly.columns and monthly["benchmark_return"].notna().any()
+    )
+    if has_benchmark:
+        q5_regression = alpha_beta(monthly["q5_net"], monthly["benchmark_return"])
+        q5_universe_regression = alpha_beta(monthly["q5_net"], monthly["universe_net"])
+    else:
+        q5_regression = alpha_beta(monthly["q5_net"], monthly["universe_net"])
+        q5_universe_regression = q5_regression
     headline = {
         "long_short_net_ann": performance["long_short_net_50"]["annualized_return"],
         "long_short_net_total": performance["long_short_net_50"]["total_return"],
@@ -494,9 +547,16 @@ def _build_summary(
         - performance["long_short_net_50"]["annualized_return"],
         "q5_net_ann": performance["q5_net"]["annualized_return"],
         "q5_excess_ann": performance["q5_excess_net"]["annualized_return"],
+        "q5_excess_taiex_ann": performance.get("q5_excess_taiex_net", {}).get(
+            "annualized_return", np.nan
+        ),
+        "benchmark_ann": performance.get("benchmark", {}).get("annualized_return", np.nan),
         "q5_alpha_ann": q5_regression["alpha_annual"],
         "q5_alpha_t": q5_regression["alpha_t"],
         "q5_beta": q5_regression["beta"],
+        "q5_alpha_vs_universe_ann": q5_universe_regression["alpha_annual"],
+        "q5_alpha_vs_universe_t": q5_universe_regression["alpha_t"],
+        "q5_beta_vs_universe": q5_universe_regression["beta"],
         "universe_ann": performance["universe_net"]["annualized_return"],
         "out_sample_sharpe": out_sharpe,
         "ic_mean": ic_summary_main.get("ic_mean", np.nan),
@@ -534,16 +594,61 @@ def _build_summary(
             "資料源無逐檔實際公告日，主版本採保守次月 11 日進場。",
             "上市日／下市日以第一筆／最後一筆行情日近似。",
             "滑價以 60 日 ADV 分級替代歷史市值分級（免費資料無可靠歷史市值）。",
-            "20 日固定持有與月度再平衡可能造成相鄰 cohort 0–2 日重疊（Q11）。",
+            "主版本持有至下次再平衡日開盤，相鄰 cohort 不重疊；最後一個 cohort 因缺下一次再平衡日不評價。",
+            "基準為 TAIEX 報酬指數（FinMind TaiwanStockTotalReturnIndex）；"
+            "組合為 open-to-open，基準為 close-to-close，存在少許日內 alignment 差異。",
+            "樣本等權基準保留作對照，但 alpha／beta 主口徑改以 TAIEX 報酬指數計算。",
             "橫斷面縮尾使用當月全體樣本，月初公告者可能有輕微前視（Q21）。",
             "持有窗若含 >11% 的還原價單日跳空，該事件剔除，避免未處理企業行動扭曲報酬。",
             "多空結果假設可放空且可借券；台股放空限制多，純多 Q5 較接近可執行版本。",
-            "Pilot benchmark 為樣本等權，不是 TAIEX／0050；alpha/beta 僅供相對樣本參考（Q25）。",
             "R3（1–2 月合併）未實作；R5/R7 與主版本相同。",
             "個股覆盤僅根據量化資料，未引入新聞或法說會文字。",
         ],
     }
     return _json_clean(summary)
+
+
+def _comparison_payload(cfg: Config, summary: dict[str, Any]) -> dict[str, Any] | None:
+    """載入 pilot_v0，產生方法修正前後的關鍵指標對照。"""
+    current_version = str(summary.get("result_version", ""))
+    if not current_version or current_version == "pilot_v0":
+        return None
+    previous_path = versions.base_dir(cfg) / "pilot_v0" / "research_summary.json"
+    if not previous_path.is_file():
+        return None
+    try:
+        previous = json.loads(previous_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return None
+
+    keys = (
+        "n_months",
+        "long_short_net_ann",
+        "long_short_sharpe",
+        "q5_net_ann",
+        "q5_excess_ann",
+        "q5_excess_taiex_ann",
+        "q5_alpha_ann",
+        "q5_alpha_t",
+        "q5_alpha_vs_universe_ann",
+        "q5_alpha_vs_universe_t",
+        "benchmark_ann",
+    )
+
+    def snapshot(payload: dict[str, Any]) -> dict[str, Any]:
+        headline = payload.get("headline") or {}
+        pilot = payload.get("pilot") or {}
+        holding = pilot.get("holding_label")
+        if not holding and pilot.get("holding_days") is not None:
+            holding = f"固定持有 {pilot['holding_days']} 個交易日"
+        return {
+            "version": payload.get("result_version", "—"),
+            "holding": holding or "—",
+            "benchmark": pilot.get("benchmark", "樣本等權"),
+            **{key: headline.get(key) for key in keys},
+        }
+
+    return {"previous": snapshot(previous), "current": snapshot(summary)}
 
 
 def _render_report(
@@ -580,9 +685,12 @@ def _render_report(
         f"交易成本拖累約 {_pct(abs(h['cost_drag_ann']), signed=False)}／年。"
         f"100/100 口徑的淨年化為 {_pct(h['long_short_net_100_ann'])}。",
         f"- **多頭 Q5 淨報酬（年化）**：{_pct(h['q5_net_ann'])}；"
-        f"相對樣本等權基準的超額 {_pct(h['q5_excess_ann'])}。",
-        f"- **Q5 對樣本基準 alpha**：{_pct(h['q5_alpha_ann'])}"
-        f"（t = {_num(h['q5_alpha_t'])}，beta {_num(h['q5_beta'])}）。",
+        f"相對 TAIEX 報酬指數超額 {_pct(h['q5_excess_taiex_ann'])}，"
+        f"相對樣本等權超額 {_pct(h['q5_excess_ann'])}。",
+        f"- **Q5 對 TAIEX alpha**：{_pct(h['q5_alpha_ann'])}"
+        f"（t = {_num(h['q5_alpha_t'])}，beta {_num(h['q5_beta'])}）；"
+        f"對樣本等權 alpha {_pct(h['q5_alpha_vs_universe_ann'])}"
+        f"（t = {_num(h['q5_alpha_vs_universe_t'])}）。",
         f"- **IC**：均值 {_num(h['ic_mean'], 3)}、ICIR {_num(h['icir'])}；Rank IC 均值 {_num(h['rank_ic_mean'], 3)}。",
         f"- **樣本外（2020–2024）多空 Sharpe**：{_num(h['out_sample_sharpe'])}。",
         "",
@@ -593,17 +701,74 @@ def _render_report(
         else "在扣成本後，pilot 樣本未呈現穩定的正向多空價差；這本身是有價值的負面結果，需在完整宇宙重驗。"
     )
     lines += [f"**初步判讀：** {verdict}", "", "## 資料與方法", ""]
+    comparison = summary.get("comparison")
+    if comparison:
+        before = comparison["previous"]
+        after = comparison["current"]
+
+        def with_t(value: Any, t_value: Any) -> str:
+            if not _finite(value):
+                return "—"
+            return f"{_pct(value)}（t {_num(t_value)}）"
+
+        lines = lines[:-2] + [
+            "## 與 Pilot v0 比較",
+            "",
+            "同一 97 檔宇宙、相同訊號與成本模型；主要差異是持有期與 alpha 基準。",
+            "",
+            _markdown_table(
+                ["指標", "pilot_v0", str(after["version"])],
+                [
+                    ["持有方式", before["holding"], after["holding"]],
+                    ["基準", before["benchmark"], after["benchmark"]],
+                    ["月數", str(int(before["n_months"])), str(int(after["n_months"]))],
+                    ["多空淨年化", _pct(before["long_short_net_ann"]), _pct(after["long_short_net_ann"])],
+                    ["多空 Sharpe", _num(before["long_short_sharpe"]), _num(after["long_short_sharpe"])],
+                    ["Q5 淨年化", _pct(before["q5_net_ann"]), _pct(after["q5_net_ann"])],
+                    [
+                        "Q5 超額 vs 樣本等權",
+                        _pct(before["q5_excess_ann"]),
+                        _pct(after["q5_excess_ann"]),
+                    ],
+                    [
+                        "Q5 超額 vs TAIEX",
+                        _pct(before["q5_excess_taiex_ann"]),
+                        _pct(after["q5_excess_taiex_ann"]),
+                    ],
+                    [
+                        "Q5 alpha vs 樣本等權",
+                        with_t(before["q5_alpha_ann"], before["q5_alpha_t"]),
+                        with_t(after["q5_alpha_vs_universe_ann"], after["q5_alpha_vs_universe_t"]),
+                    ],
+                    [
+                        "Q5 alpha vs TAIEX",
+                        "—",
+                        with_t(after["q5_alpha_ann"], after["q5_alpha_t"]),
+                    ],
+                ],
+            ),
+            "",
+            "方法修正後，Q5 的報酬有相當比例由市場 beta 解釋；"
+            "與 pilot_v0 的差異主要來自基準由樣本等權改為 TAIEX，以及持有期改為非重疊。",
+            "",
+            "## 資料與方法",
+            "",
+        ]
     lines += [
-        "**可執行性：** 純多 Q5 扣成本後仍有相對樣本等權的正超額與 alpha；多空價差在 50/50、"
-        "兩腿完整成本下不穩定，且台股放空與借券限制多。因此報告把 Q5 純多視為較接近可執行的版本，"
-        "多空僅作因子資訊檢驗。",
+        f"**可執行性：** 純多 Q5 扣成本後年化 {_pct(h['q5_net_ann'])}；"
+        f"相對 TAIEX 報酬指數超額 {_pct(h['q5_excess_taiex_ann'])}、"
+        f"alpha {_pct(h['q5_alpha_ann'])}（t = {_num(h['q5_alpha_t'])}）；"
+        f"相對樣本等權超額 {_pct(h['q5_excess_ann'])}、"
+        f"alpha {_pct(h['q5_alpha_vs_universe_ann'])}（t = {_num(h['q5_alpha_vs_universe_t'])}）。"
+        "Q5 的報酬大部分可由市場 beta 解釋，對 TAIEX 沒有明顯 alpha；"
+        "多空價差在 50/50、兩腿完整成本下也不穩定，且台股放空與借券限制多。",
         "",
     ]
     lines += [
         f"- 宇宙：固定清單 `config/pilot_universe.csv`，{pilot['universe']} 檔；"
         f"含 {pilot['delisted']} 檔歷史下市股，降低部分生存者偏誤。",
         "- 樣本：2013-01 至 2024-12；樣本內 2013–2019、樣本外 2020–2024。",
-        f"- 進場：{pilot['entry_rule']}；持有 {pilot['holding_days']} 個交易日，出場收盤。",
+        f"- 進場：{pilot['entry_rule']}；{pilot['holding_label']}。",
         "- 多空口徑：Q5 − Q1，兩腿各 50% 資本（gross exposure 100%）；另列 100/100 口徑供比較。",
         "- 訊號：單月營收 YoY、過去 3 月期望值、12 月 σ（σ floor 10%）、每月 1%／99% 縮尾。",
         "- 控制變數：log ADV60、12-1 動能、1 個月反轉、B/P（PBR 倒數）。",
@@ -630,7 +795,9 @@ def _render_report(
                     ("多空毛（50/50）", "long_short_gross_50"),
                     ("多空淨（100/100）", "long_short_net"),
                     ("Q5 淨", "q5_net"),
-                    ("Q5 超額淨", "q5_excess_net"),
+                    ("Q5 超額 vs TAIEX", "q5_excess_taiex_net"),
+                    ("TAIEX 報酬指數", "benchmark"),
+                    ("Q5 超額 vs 樣本等權", "q5_excess_net"),
                     ("樣本等權", "universe_net"),
                 )
             ],
@@ -777,9 +944,13 @@ def _render_report(
         f"1. **SURP 有獨立的橫斷面資訊，但幅度不大。** IC 均值 {_num(h['ic_mean'], 3)}、"
         f"Rank IC {_num(h['rank_ic_mean'], 3)}；控制 log ADV、動能、反轉與 B/P 後，"
         "Fama-MacBeth 係數仍在 5% 水準附近。",
-        f"2. **純多 Q5 是較接近可執行的版本。** 扣成本後年化 {_pct(h['q5_net_ann'])}、"
-        f"相對樣本等權超額 {_pct(h['q5_excess_ann'])}、alpha {_pct(h['q5_alpha_ann'])}"
-        f"（t = {_num(h['q5_alpha_t'])}）。但 AUM 放大後投入比例下降，容量是主要限制。",
+        f"2. **純多 Q5 是可執行性的主要檢驗口徑，但超額報酬主要來自市場 beta。** "
+        f"扣成本後年化 {_pct(h['q5_net_ann'])}、"
+        f"相對 TAIEX 報酬指數超額 {_pct(h['q5_excess_taiex_ann'])}、"
+        f"對 TAIEX alpha {_pct(h['q5_alpha_ann'])}（t = {_num(h['q5_alpha_t'])}）；"
+        f"相對樣本等權超額 {_pct(h['q5_excess_ann'])}、"
+        f"alpha {_pct(h['q5_alpha_vs_universe_ann'])}。"
+        "AUM 放大後投入比例下降，容量是主要限制。",
         f"3. **多空價差在成本後不穩定。** 50/50 淨年化 {_pct(h['long_short_net_ann'])}、"
         f"Sharpe {_num(h['long_short_sharpe'])}；100/100 口徑 {_pct(h['long_short_net_100_ann'])}。"
         "台股放空與借券限制使多空結果更難執行，報告不把它當成可交易結論。",
@@ -793,11 +964,12 @@ def _render_report(
         "結果不應解讀為全市場因子溢酬。",
         "- 樣本偏大型股，成本與容量結果可能優於完整小型股宇宙。",
         "- 資料源無逐檔公告日；若取得可驗證公告日，主版本應改為實際公告日並與保守版並列比較。",
-        "- 20 日固定持有與月度再平衡可能造成相鄰 cohort 0–2 日重疊（Q11）；R7 僅以主版本近似。",
+        "- 主版本持有至下次再平衡日開盤，已消除 cohort 重疊；最後一個 cohort 因缺下一次再平衡日不評價。",
+        "- 基準為 TAIEX 報酬指數，組合 open-to-open、指數 close-to-close，存在少許日內 alignment 差異。",
         "- 橫斷面縮尾使用當月全體樣本，月初公告者可能間接使用晚公告資訊（Q21），正式版需改為嚴格 PIT。",
         "- 持有窗若含 >11% 的還原價單日跳空，該事件剔除；這會減少少量樣本，但避免未處理企業行動扭曲報酬。",
-        "- 多空結果假設可放空與借券；台股放空限制多，Q5 純多相對樣本基準的 alpha 較接近可執行版本。",
-        "- Pilot 的 alpha/beta 基準是樣本等權，不是 TAIEX／0050；正式版需改用市場指數（Q25）。",
+        "- 多空結果假設可放空與借券；台股放空限制多，可執行性應以 Q5 相對 TAIEX 的 alpha 判斷，目前接近 0。",
+        "- 樣本等權基準保留作對照，但不再是 alpha 的唯一基準（Q25）。",
         "- R3（1–2 月合併）尚未實作；R5/R7 與主版本相同。",
         "- 未使用歷史市值，滑價改以 ADV 分級；成本假設需在正式報告揭露與壓力測試。",
         "- 尚未處理多重檢定與 multiple testing 的完整校正；後續應加入 bootstrap / White reality check。",
@@ -851,7 +1023,9 @@ def _performance_table(performance: dict[str, dict[str, float]]) -> pd.DataFrame
         "q5_net": "Q5 淨",
         "q5_gross": "Q5 毛",
         "universe_net": "樣本等權",
-        "q5_excess_net": "Q5 超額",
+        "q5_excess_net": "Q5 超額（樣本等權）",
+        "q5_excess_taiex_net": "Q5 超額（TAIEX）",
+        "benchmark": "TAIEX 報酬指數",
     }
     rows = []
     for key, label in labels.items():

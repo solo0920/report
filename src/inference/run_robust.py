@@ -32,12 +32,14 @@ def main() -> None:
     print(f"輸出結果版本：{reports_dir.name}", flush=True)
     print("建立主版本事件與月報酬…", flush=True)
     events = build_features(cfg)
-    prices = pd.read_parquet(cfg.resolve_path("paths.clean_dir") / "daily_prices.parquet")
-    event_returns = attach_forward_returns(events, prices, cfg)
+    clean_dir = cfg.resolve_path("paths.clean_dir")
+    prices = pd.read_parquet(clean_dir / "daily_prices.parquet")
+    benchmark = pd.read_parquet(clean_dir / "benchmark_index.parquet")
+    event_returns = attach_forward_returns(events, prices, cfg, benchmark=benchmark)
     monthly, _ = monthly_portfolios(event_returns, cfg)
 
     print("執行 R1–R8…", flush=True)
-    table = robustness_table(cfg, prices=prices, base_monthly=monthly)
+    table = robustness_table(cfg, prices=prices, benchmark=benchmark, base_monthly=monthly)
     (reports_dir / "tables").mkdir(parents=True, exist_ok=True)
     (reports_dir / "robustness.json").write_text(
         json.dumps(

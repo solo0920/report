@@ -323,7 +323,7 @@
         <div class="grid two">
           <figure class="figure-card">
             <img src="${researchBase}/figures/performance.png" alt="累積報酬" loading="lazy" />
-            <figcaption>累積報酬：多空、Q5 與樣本等權基準</figcaption>
+            <figcaption>累積報酬：多空、Q5、TAIEX 與樣本等權</figcaption>
           </figure>
           <figure class="figure-card">
             <img src="${researchBase}/figures/ic.png" alt="SURP IC" loading="lazy" />
@@ -504,7 +504,7 @@
         </div>
         <div class="highlight-row">
           <div class="highlight"><span>Q5 純多淨年化</span><strong class="${(h.q5_net_ann || 0) >= 0 ? "pos" : "neg"}">${pct(h.q5_net_ann, 1, true)}</strong></div>
-          <div class="highlight"><span>Q5 alpha（t）</span><strong class="amber">${pct(h.q5_alpha_ann, 1, true)} <small style="font-size:10px;color:var(--muted)">(${num(h.q5_alpha_t, 2, true)})</small></strong></div>
+          <div class="highlight"><span>Q5 alpha vs TAIEX（t）</span><strong class="amber">${pct(h.q5_alpha_ann, 1, true)} <small style="font-size:10px;color:var(--muted)">(${num(h.q5_alpha_t, 2, true)})</small></strong></div>
           <div class="highlight"><span>多空 50/50 淨年化</span><strong class="${(h.long_short_net_ann || 0) >= 0 ? "pos" : "neg"}">${pct(h.long_short_net_ann, 1, true)}</strong></div>
         </div>
         <div class="hero-actions">
@@ -520,7 +520,7 @@
         ${metricCard("多空淨年化", pct(h.long_short_net_ann, 1, true), "50/50，扣成本", (h.long_short_net_ann || 0) >= 0 ? "pos" : "neg")}
         ${metricCard("多空 Sharpe", num(h.long_short_sharpe, 2, true), `${h.n_months || 0} 個月`, (h.long_short_sharpe || 0) >= 0 ? "pos" : "neg")}
         ${metricCard("最大回撤", pct(h.long_short_max_dd, 1), "多空淨 50/50", "neg")}
-        ${metricCard("Q5 超額年化", pct(h.q5_excess_ann, 1, true), "相對樣本等權", (h.q5_excess_ann || 0) >= 0 ? "pos" : "neg")}
+        ${metricCard("Q5 超額年化", pct(h.q5_excess_taiex_ann, 1, true), "相對 TAIEX；樣本等權另計", (h.q5_excess_taiex_ann || 0) >= 0 ? "pos" : "neg")}
         ${metricCard("IC / ICIR", `${num(h.ic_mean, 3, true)}`, `ICIR ${num(h.icir, 2, true)}`, (h.ic_mean || 0) >= 0 ? "pos" : "neg")}
         ${metricCard("樣本外 Sharpe", num(h.out_sample_sharpe, 2, true), "2020–2024", (h.out_sample_sharpe || 0) >= 0 ? "pos" : "neg")}
       </div>

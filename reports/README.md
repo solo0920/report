@@ -6,8 +6,9 @@
 | 目錄 | 內容 |
 |---|---|
 | `pilot_v0/` | **已凍結**的 Pilot v0（97 檔、SPEC v2 方法）；不得覆寫 |
+| `pilot_v1_method/` | Stage 2 方法修正：持有至下次再平衡日開盤、TAIEX 報酬指數基準；**尚未凍結** |
 | `dev/` | 預設開發輸出（`research.output_version = dev`） |
-| 其他版本 | 例如未來的 `pilot_v1_method/` |
+| 其他版本 | 例如後續完整宇宙版本 |
 
 每個版本目錄應包含：
 

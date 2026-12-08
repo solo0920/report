@@ -26,6 +26,7 @@ def test_main_config_matches_spec(base_config: Config) -> None:
     assert base_config.get("sample.in_sample_end") == "2019-12-31"
     assert base_config.get("sample.out_sample_start") == "2020-01-01"
     assert base_config.get("backtest.holding_days") == 20
+    assert base_config.get("backtest.holding_policy") == "next_rebalance"
     assert base_config.get("backtest.weighting") == "equal"
     assert base_config.get("liquidity.adv_window_days") == 60
     assert base_config.get("liquidity.position_cap_pct_of_adv") == 0.05

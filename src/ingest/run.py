@@ -6,7 +6,7 @@
 
 輸出（data/clean/）：
     security_master.parquet, monthly_revenue.parquet, daily_prices.parquet,
-    institutional_flows.parquet, daily_valuation.parquet
+    institutional_flows.parquet, daily_valuation.parquet, benchmark_index.parquet
 以及 reports/<version>/data_quality.md。
 """
 
@@ -29,7 +29,8 @@ def main() -> None:
         "完成："
         f"{tables['security_master']['stock_id'].nunique()} 檔股票、"
         f"{len(tables['daily_prices']):,} 筆日行情、"
-        f"{len(tables['monthly_revenue']):,} 筆月營收",
+        f"{len(tables['monthly_revenue']):,} 筆月營收、"
+        f"{len(tables['benchmark_index']):,} 筆 TAIEX 報酬指數",
         flush=True,
     )
 

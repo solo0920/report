@@ -29,12 +29,21 @@ def attach_forward_returns(
     prices: pd.DataFrame,
     cfg: Config,
     holding_days: int | None = None,
+    *,
+    benchmark: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """加上進場價、出場價、出場日與 20 日（可覆寫）毛報酬。
+    """加上進場價、出場價／日與毛報酬。
 
     進場：訊號日之後的下一個交易日開盤（由 resolve_entry_dates 決定）。
-    出場：進場日起算第 `holding_days` 個交易日收盤。
+    出場：
+      - 主版本（`backtest.holding_policy=next_rebalance`）：下次再平衡日開盤；
+        相鄰 cohort 不重疊。
+      - `holding_days` 有值時（R6 或測試）：進場日起算第 N 個交易日收盤。
     若進場日開盤漲停、或進場／出場缺價，`gross_return` 為 NaN。
+
+    若有傳入 `benchmark`（date, close），另加 `benchmark_return`：
+    以進場日與出場日的收盤指數計算；主版本出場為開盤，因此基準是
+    close-to-close 近似，報告需揭露此 alignment 差異。
     """
     if "entry_date" not in events.columns:
         raise ValueError("事件表缺少 entry_date")
@@ -72,27 +81,55 @@ def attach_forward_returns(
     )
     abnormal_cumulative = abnormal.cumsum().to_numpy(dtype=float)
 
-    days = int(holding_days if holding_days is not None else cfg.require("backtest.holding_days"))
-    if days <= 0:
+    if holding_days is not None:
+        policy = "fixed"
+        days = int(holding_days)
+    else:
+        policy = str(cfg.get("backtest.holding_policy", "fixed"))
+        days = int(cfg.require("backtest.holding_days"))
+    if policy not in {"fixed", "next_rebalance"}:
+        raise ValueError("backtest.holding_policy 必須是 'fixed' 或 'next_rebalance'")
+    if policy == "fixed" and days <= 0:
         raise ValueError("holding_days 必須為正數")
 
     entry_dates = pd.to_datetime(events["entry_date"])
     entry_positions = calendar.get_indexer(pd.DatetimeIndex(entry_dates))
-    exit_positions = entry_positions + days - 1
     stock_positions = open_wide.columns.get_indexer(events["stock_id"].to_numpy())
+
+    if policy == "next_rebalance":
+        exit_dates = _next_rebalance_dates(events["revenue_month"], calendar, cfg)
+        exit_positions = calendar.get_indexer(pd.DatetimeIndex(exit_dates))
+        exit_wide = open_wide
+        valid_exit = exit_positions > entry_positions
+    else:
+        exit_positions = entry_positions + days - 1
+        exit_dates = pd.Series(
+            np.where(
+                (exit_positions >= 0) & (exit_positions < len(calendar)),
+                calendar.to_numpy()[np.clip(exit_positions, 0, len(calendar) - 1)],
+                np.datetime64("NaT"),
+            ),
+            index=events.index,
+        )
+        exit_wide = close_wide
+        valid_exit = exit_positions >= entry_positions
+
     base_valid = (
         entry_dates.notna().to_numpy()
         & (entry_positions >= 0)
+        & (exit_positions >= 0)
         & (exit_positions < len(calendar))
+        & valid_exit
         & (stock_positions >= 0)
     )
 
     entry_price = _lookup(open_wide, entry_positions, stock_positions, base_valid)
-    exit_price = _lookup(close_wide, exit_positions, stock_positions, base_valid)
+    exit_price = _lookup(exit_wide, exit_positions, stock_positions, base_valid)
     limit_up = _lookup_bool(limit_up_wide, entry_positions, stock_positions, base_valid)
     safe_stock = np.clip(stock_positions, 0, abnormal_cumulative.shape[1] - 1)
     safe_start = np.clip(entry_positions, 0, len(calendar) - 1)
-    safe_end = np.clip(exit_positions, 0, len(calendar) - 1)
+    window_end = exit_positions - 1 if policy == "next_rebalance" else exit_positions
+    safe_end = np.clip(window_end, 0, len(calendar) - 1)
     end_flags = abnormal_cumulative[safe_end, safe_stock]
     start_flags = np.where(
         safe_start > 0,
@@ -119,6 +156,11 @@ def attach_forward_returns(
         ),
         index=result.index,
     )
+    result["holding_days"] = np.where(
+        base_valid,
+        exit_positions - entry_positions + (1 if policy == "fixed" else 0),
+        np.nan,
+    )
     result["entry_price"] = entry_price
     result["exit_price"] = exit_price
     result["entry_limit_up"] = limit_up
@@ -127,6 +169,23 @@ def attach_forward_returns(
     result["gross_return"] = np.where(
         tradable, exit_price / np.where(entry_price > 0, entry_price, np.nan) - 1.0, np.nan
     )
+
+    if benchmark is not None:
+        _require_columns(benchmark, {"date", "close"}, "基準指數")
+        bench = (
+            benchmark.assign(date=pd.to_datetime(benchmark["date"]).dt.normalize())
+            .dropna(subset=["date", "close"])
+            .set_index("date")["close"]
+            .sort_index()
+        )
+        bench = bench[~bench.index.duplicated(keep="last")]
+        entry_close = _lookup_series(bench, entry_dates)
+        exit_close = _lookup_series(bench, exit_dates)
+        result["benchmark_return"] = np.where(
+            np.isfinite(entry_close) & np.isfinite(exit_close) & (entry_close > 0),
+            exit_close / np.where(entry_close > 0, entry_close, np.nan) - 1.0,
+            np.nan,
+        )
     return result
 
 
@@ -226,6 +285,19 @@ def monthly_portfolios(
         rows.append(row)
 
     monthly = pd.DataFrame(rows).sort_values("revenue_month").reset_index(drop=True)
+    if monthly.empty:
+        return monthly, panel.reset_index(drop=True)
+    if "benchmark_return" in panel.columns:
+        benchmark = (
+            panel.dropna(subset=["benchmark_return"])
+            .groupby("revenue_month", sort=True)["benchmark_return"]
+            .first()
+        )
+        monthly["benchmark_return"] = monthly["revenue_month"].map(benchmark)
+        monthly["q5_excess_taiex_net"] = monthly["q5_net"] - monthly["benchmark_return"]
+        monthly["universe_excess_taiex_net"] = (
+            monthly["universe_net"] - monthly["benchmark_return"]
+        )
     return monthly, panel.reset_index(drop=True)
 
 
@@ -292,6 +364,37 @@ def _lookup_bool(
     if len(rows):
         values[rows] = wide.to_numpy(dtype=bool)[positions[rows], stock_positions[rows]]
     return values
+
+
+def _next_rebalance_dates(
+    revenue_month: pd.Series, calendar: pd.DatetimeIndex, cfg: Config
+) -> pd.Series:
+    """計算每個 revenue month 的下一次再平衡進場日（開盤）。
+
+    主版本採保守公告日：M 月的訊號在 M+1 月 11 日後進場，下一次再平衡是
+    M+2 月 11 日後的第一個交易日。`next_rebalance` 目前只支援 conservative；
+    R5 實際公告日版本需要逐檔 entry，不能使用這個均一日期。
+    """
+    policy = cfg.require("events.announcement_date_policy")
+    if policy != "conservative":
+        raise ValueError("next_rebalance 持有目前只支援 conservative 公告日政策")
+    months = pd.to_datetime(revenue_month, errors="coerce")
+    if months.isna().any():
+        raise ValueError("revenue_month 有無法解析的日期")
+    periods = pd.PeriodIndex(months, freq="M") + 2
+    entry_day = int(cfg.require("events.conservative_entry_day"))
+    signal = periods.to_timestamp() + pd.to_timedelta(entry_day - 1, unit="D")
+    positions = calendar.searchsorted(pd.DatetimeIndex(signal), side="left")
+    values = np.full(len(positions), np.datetime64("NaT"), dtype="datetime64[ns]")
+    valid = positions < len(calendar)
+    values[valid] = calendar.to_numpy()[positions[valid]]
+    return pd.Series(values, index=revenue_month.index)
+
+
+def _lookup_series(series: pd.Series, dates: pd.Series) -> np.ndarray:
+    """依日期 lookup 一個 time series；缺日期回傳 NaN。"""
+    index = pd.DatetimeIndex(pd.to_datetime(dates)).normalize()
+    return series.reindex(index).to_numpy(dtype=float)
 
 
 def _require_columns(frame: pd.DataFrame, required: set[str], label: str) -> None:

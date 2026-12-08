@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from src.schemas import (
+    BENCHMARK_INDEX,
     DAILY_PRICES,
     MONTHLY_REVENUE,
     SECURITY_MASTER,
@@ -45,6 +46,14 @@ def _daily_prices() -> pd.DataFrame:
 def test_valid_tables_pass() -> None:
     validate_table(_monthly_revenue(), MONTHLY_REVENUE)
     validate_table(_daily_prices(), DAILY_PRICES)
+    benchmark = pd.DataFrame(
+        {
+            "index_id": pd.Series(["TAIEX_TR"], dtype="string"),
+            "date": pd.to_datetime(["2020-01-02"]),
+            "close": [100.0],
+        }
+    )
+    validate_table(benchmark, BENCHMARK_INDEX)
 
 
 def test_missing_column_raises() -> None:

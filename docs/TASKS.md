@@ -9,7 +9,7 @@
 | D1 | 資料來源 | **已決** | Pilot 用 FinMind 免費層；無逐檔公告日，主版本採次月 11 日 |
 | D2 | 正式版宇宙清單來源（TWSE／TPEx 歷史上市櫃與下市櫃） | OPEN | 先實測 FinMind 與官方清單能否取得 point-in-time 名單 |
 | D3 | 實際公告日來源 | OPEN | FinMind 已實測無可用公告時間；需 MOPS 等來源；R5 暫 N/A |
-| D4 | 基準：TAIEX 報酬指數或 0050 還原價 | OPEN | 先確認資料可得性與是否含股利 |
+| D4 | 基準：TAIEX 報酬指數或 0050 還原價 | **已決** | 使用 FinMind `TaiwanStockTotalReturnIndex`（TAIEX）；`pilot_v1_method` 已實作 |
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 
@@ -44,17 +44,19 @@
 - [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）
 
 ## 階段 2（P1）：方法修正（在 Pilot 上先做，再套用正式版）
-- [ ] **主版本改為「持有至下次再平衡日」**，消除 cohort 重疊（Q11）；確認 Newey-West 與 alpha t 值設定
+- [x] **主版本改為「持有至下次再平衡日」**，消除 cohort 重疊（Q11）；確認 Newey-West 與 alpha t 值設定
 - [~] **Q21 驗證：** 已加 PIT winsorization helper 與測試（晚報不進入他人縮尾）；R5 實際公告日版本仍需逐檔 entry，待資料源
-- [ ] **基準改 TAIEX 報酬指數**（Q25；資料源已確認 FinMind `TaiwanStockTotalReturnIndex`，2013–2024 完整），樣本等權保留作對照
+- [x] **基準改 TAIEX 報酬指數**（Q25；FinMind `TaiwanStockTotalReturnIndex`，2013–2024 完整），樣本等權保留作對照
 - [x] Q25 資料源實測：FinMind TAIEX 報酬指數 2013-01-02–2024-12-31 共 2,933 筆
+- [x] `benchmark_index.parquet` 接入 ingest 與 `pilot_v1_method` 的 alpha／beta
 - [ ] **R3 實作：** 1–2 月合併 YoY
 - [x] **R5 重定義：** 實測 FinMind 無可用公告時間；Pilot／目前資料源標 N/A（Q26）
 - [ ] **R7 重定義：** 流動性門檻加倍
-- [ ] 穩健性表加上「無資訊量」偵測（結果與主版本相同則標示）
+- [x] 穩健性表加上「無資訊量」偵測（結果與主版本相同則標示）
 - [ ] 多重檢定：Holm／BH 校正
 - [ ] 集中度檢查：Q5 個股與產業貢獻
-- [ ] 重跑 Pilot，新結果寫入 `reports/pilot_v1_method/`，與 `pilot_v0` 並列比較
+- [x] 重跑 Pilot，新結果寫入 `reports/pilot_v1_method/`，與 `pilot_v0` 並列比較
+- [ ] 檢查 `pilot_v1_method` 並凍結（MANIFEST + tag）
 
 ## 階段 3（P1）：完整宇宙正式版 v1
 - [ ] 完成 D2、D4、D5

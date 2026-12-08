@@ -2,7 +2,8 @@
 
 只使用 FinMind API v4 免費層可逐檔取得的資料集：
 TaiwanStockPrice、TaiwanStockMonthRevenue、TaiwanStockInstitutionalInvestorsBuySell、
-TaiwanStockDividendResult、TaiwanStockPER。
+TaiwanStockDividendResult、TaiwanStockPER；另抓 TaiwanStockTotalReturnIndex（TAIEX）
+作市場基準。
 
 設計原則：
 - 原始 JSON 一律快取在 data/raw/finmind，可重跑、可回溯。
@@ -28,6 +29,7 @@ import pandas as pd
 from src.config import Config
 from src.report import versions
 from src.schemas import (
+    BENCHMARK_INDEX,
     DAILY_PRICES,
     DAILY_VALUATION,
     INSTITUTIONAL_FLOWS,
@@ -242,6 +244,34 @@ def download_universe(cfg: Config, universe: pd.DataFrame) -> dict[str, dict[str
         json.dumps(progress.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return collected
+
+
+def download_benchmark(cfg: Config) -> list[dict[str, Any]]:
+    """抓取市場基準（TAIEX 報酬指數）；單一資料集，走同一快取與限流。"""
+    client = FinMindClient(cfg)
+    dataset = str(cfg.get("data.benchmark.dataset", "TaiwanStockTotalReturnIndex"))
+    data_id = str(cfg.get("data.benchmark.data_id", "TAIEX"))
+    rows = client.fetch(dataset, data_id)
+    if not rows:
+        raise FinMindError(f"基準指數 {dataset}/{data_id} 沒有資料")
+    return rows
+
+
+def build_benchmark_table(cfg: Config, rows: list[dict[str, Any]]) -> pd.DataFrame:
+    """將 FinMind 基準指數轉為 benchmark_index schema。"""
+    frame = pd.DataFrame(rows)
+    required = {"date", "price"}
+    missing = required.difference(frame.columns)
+    if missing:
+        raise FinMindError(f"基準指數缺少欄位：{sorted(missing)}")
+    frame["date"] = pd.to_datetime(frame["date"])
+    frame["close"] = pd.to_numeric(frame["price"], errors="coerce")
+    frame = frame.dropna(subset=["date", "close"]).sort_values("date")
+    frame = frame.drop_duplicates(subset=["date"], keep="last")
+    frame["index_id"] = str(cfg.get("data.benchmark.index_id", "TAIEX_TR"))
+    frame = frame.loc[:, ["index_id", "date", "close"]].reset_index(drop=True)
+    validate_table(frame, BENCHMARK_INDEX)
+    return frame
 
 
 def build_clean_tables(
@@ -513,6 +543,13 @@ def write_data_quality_report(
     )
     flow_range = f"{flows['date'].min().date()} – {flows['date'].max().date()}"
     valuation_range = f"{valuation['date'].min().date()} – {valuation['date'].max().date()}"
+    benchmark = tables.get("benchmark_index")
+    benchmark_range = (
+        f"{benchmark['date'].min().date()} – {benchmark['date'].max().date()}"
+        if benchmark is not None and not benchmark.empty
+        else "—"
+    )
+    benchmark_rows = len(benchmark) if benchmark is not None else 0
 
     lines = [
         "# 資料品質報告（Pilot）",
@@ -535,6 +572,7 @@ def write_data_quality_report(
         f"| 月營收 | {len(revenues):,} | {revenues['stock_id'].nunique()} | {revenue_range} |",
         f"| 法人 | {len(flows):,} | {flows['stock_id'].nunique()} | {flow_range} |",
         f"| 估值 | {len(valuation):,} | {valuation['stock_id'].nunique()} | {valuation_range} |",
+        f"| 基準指數（TAIEX 報酬） | {benchmark_rows:,} | 1 | {benchmark_range} |",
         "",
         "## 月營收覆蓋",
         "",
@@ -587,6 +625,8 @@ def run_ingest(cfg: Config, version: str | None = None) -> dict[str, pd.DataFram
     print(f"universe: {len(universe)} stocks from {universe_path}", flush=True)
     collected = download_universe(cfg, universe)
     tables = build_clean_tables(cfg, universe, collected)
+    print("[benchmark] 抓取 TAIEX 報酬指數", flush=True)
+    tables["benchmark_index"] = build_benchmark_table(cfg, download_benchmark(cfg))
     write_clean_tables(cfg, tables)
     progress_path = cfg.resolve_path("data.raw_dir") / "progress.json"
     progress = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}

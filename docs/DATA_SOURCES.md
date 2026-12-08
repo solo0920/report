@@ -15,6 +15,7 @@
 | `TaiwanStockInstitutionalInvestorsBuySell` | 法人 | `name`、`buy`、`sell`（股數） |
 | `TaiwanStockDividendResult` | 還原價 | `date`、`before_price`、`after_price` |
 | `TaiwanStockPER` | 價值控制 | `date`、`PBR`、`PER`、`dividend_yield` |
+| `TaiwanStockTotalReturnIndex` | 市場基準 | `date`、`price`（TAIEX 報酬指數） |
 
 - 免費層有 requests/hour 上限；超過時 API 回傳 HTTP 402。抓取器會停止、保留快取，
   稍後重跑會從已下載的股票續傳。原始 JSON 存放於 `data/raw/finmind/`（gitignore）。
@@ -56,6 +57,10 @@ Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照�
   淨買超 = buy − sell（股數）。
 - **市值**：免費資料沒有可靠歷史市值；pilot 以 PBR 作 B/P 控制，滑價改用 60 日 ADV 分級。
 - **上市／下市日**：以第一筆／最後一筆行情日近似；下市日 = 最後行情日 + 1 天。
+- **市場基準**：`TaiwanStockTotalReturnIndex`（`data_id=TAIEX`）清洗為
+  `data/clean/benchmark_index.parquet`（`index_id=TAIEX_TR`、`date`、`close`）。
+  `pilot_v1_method` 以 close-to-close 計算月報酬；組合為 open-to-open，報告揭露
+  少許日內 alignment 差異。
 
 ## 4. 樣本與限制
 - 訊號期間：2013-01 至 2024-12；樣本內 2013–2019、樣本外 2020–2024。

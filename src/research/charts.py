@@ -31,6 +31,7 @@ COLORS = {
     "q5_net": AMBER,
     "q5_gross": "#f59e0b",
     "universe_net": MUTED,
+    "benchmark": BLUE,
     "q1": "#f87171",
     "q2": "#fbbf24",
     "q3": "#a3a3a3",
@@ -100,6 +101,7 @@ def plot_performance(monthly: pd.DataFrame, path: Path) -> Path:
         "long_short_net_50": ("多空淨（50/50）", TEAL, 2.6),
         "q5_net": ("多頭 Q5 淨報酬", AMBER, 1.8),
         "long_short_gross_50": ("多空毛（50/50）", "#2dd4bf", 1.2),
+        "benchmark": ("TAIEX 報酬指數", BLUE, 1.1),
         "universe_net": ("樣本等權基準", MUTED, 1.2),
     }
     for column, (label, color, width) in series.items():

@@ -20,7 +20,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q8 | 期望值缺值處理 | DEFAULT | 要求前 3 個月 YoY 皆非缺值 |
 | Q9 | 標準差自由度 | DEFAULT | `ddof=1` |
 | Q10 | Pilot 實際公告日缺漏 | RESOLVED | 資料源無公告日，主版本直接採保守版本；不混用兩種日期 |
-| Q11 | 固定 20 日持有與 cohort 重疊 | DEFAULT | Pilot 固定 20 日；SPEC v3 正式版改持有至下次再平衡（階段 2） |
+| Q11 | 固定 20 日持有與 cohort 重疊 | RESOLVED | `pilot_v1_method` 改為持有至下次再平衡日開盤；相鄰 cohort 不重疊；R6 保留固定 60 日 |
 | Q12 | R7 定義 | DEFAULT | SPEC v3 改為「流動性門檻加倍」；Pilot 尚未實作（階段 2） |
 | Q13 | `delisting_date` 語意 | DEFAULT | 下市日（當日起不可交易）；pilot 以最後行情日 +1 近似 |
 | Q14 | 分環境精確起訖 | DEFAULT | 暫以 2018／2020／2022 全年為窗 |
@@ -34,7 +34,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q22 | Pilot 選擇偏誤與正式版宇宙來源（D2） | OPEN | Pilot 以 2026 市值／產業挑選；正式版需 point-in-time TWSE+TPEx 完整上市櫃＋下市櫃 |
 | Q23 | 多空報酬口徑 | RESOLVED | 主口徑 50/50（gross 100%），同時報告 100/100；成本扣兩腿 |
 | Q24 | 公告後 1 日籌碼定義 | RESOLVED | 使用進場日當日買賣超／成交量 |
-| Q25 | 市場基準（D4） | DEFAULT | Pilot 用樣本等權；FinMind `TaiwanStockTotalReturnIndex` 2013–2024 實測完整（2,933 筆），Stage 2 改以此為基準；樣本等權保留對照 |
+| Q25 | 市場基準（D4） | RESOLVED | `pilot_v1_method` 使用 FinMind `TaiwanStockTotalReturnIndex`（TAIEX）；樣本等權保留對照 |
 | Q26 | 正式版實際公告日來源（D3） | OPEN | FinMind 無可用公告時間；需 MOPS 或其他來源；R5 暫 N/A；不得假設可爬網站（Q31） |
 | Q27 | 完整宇宙抓取策略（D5） | OPEN | 免費層限流；需決定付費、分批排程與快取策略 |
 | Q28 | 新聞與公開資訊觀測站重大訊息可得性 | OPEN | 先實測 FinMind 免費層與官方合法管道，再決定是否做 UI；不得爬網站 |
@@ -101,11 +101,11 @@ Pilot 只有 97 檔，且以 2026 年市值／產業與現行清單挑選，再�
 6. 不得假設可自動化爬 TWSE／TPEx 網站；只能使用 OpenAPI、data.gov.tw 或已確認授權管道（Q31）。
 
 ### Q25 市場基準（D4）
-Pilot 的 alpha/beta 以「樣本等權」為基準，不是大盤。資料源已確認（2026-12-08）：
-- FinMind `TaiwanStockTotalReturnIndex`（`data_id=TAIEX`）2013-01-02 至 2024-12-31 共 2,933 筆，歷史完整；
-- 這是含股利再投資的報酬指數，適合做 alpha 基準；
-- Stage 2 實作時改用此基準，樣本等權保留作對照；
-- 報告需標示基準名稱、期間與 FinMind 顯名；官方 OpenAPI 只有近期資料，不作長期基準。
+`pilot_v1_method` 已改用 **FinMind `TaiwanStockTotalReturnIndex`（`data_id=TAIEX`）** 作市場基準：
+- 2013-01-02 至 2024-12-31 共 2,933 筆，歷史完整；clean 表為 `data/clean/benchmark_index.parquet`。
+- 這是含股利再投資的報酬指數；組合為 open-to-open、指數為 close-to-close，報告已揭露 alignment 差異。
+- 樣本等權（`universe_net`）保留作對照；Q5 同時報告對 TAIEX 與對樣本等權的 alpha。
+- 官方 OpenAPI 只有近期資料，不作長期基準。
 - 若之後改用 0050 還原價，需另做資料源與授權查核。
 
 ### Q27 完整宇宙抓取策略（D5）
@@ -146,8 +146,10 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - 待辦：Demo 限時 lease（不是本項）。
 
 ### Q11 持有期與重疊（階段 2）
-Pilot 固定 20 日，SPEC v3 正式版改為「持有至下次再平衡日開盤」。
-這會改變月報酬、Newey-West 設定與 alpha t 值；需重跑並與 Pilot v0 並列。
+`pilot_v1_method` 已改為「持有至下次再平衡日開盤」：
+- M 月訊號在 M+1 月 11 日後進場，持有至 M+2 月 11 日後的下一次再平衡開盤。
+- 相鄰 cohort 不重疊；R6 仍以固定 60 日重疊部位作對照。
+- 最後一個 cohort 因缺下一次再平衡日不評價。
 
 ### Q12 R7 重定義（階段 2）
 SPEC v3 的 R7 為「流動性門檻加倍」，不是舊版的「不重疊報酬」。

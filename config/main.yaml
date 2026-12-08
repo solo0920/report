@@ -48,6 +48,10 @@ data:
   end_date: "2025-01-01"
   request_interval_seconds: 0.35
   max_retries: 4
+  benchmark:
+    dataset: "TaiwanStockTotalReturnIndex"
+    data_id: "TAIEX"
+    index_id: "TAIEX_TR"
 
 surp:
   # YoY_t = Rev_t / Rev_{t-12} - 1
@@ -115,6 +119,8 @@ chips:
   post_entry_day: true
 
 backtest:
+  # 主版本：持有至下次再平衡日開盤（Q11）；R6 以 holding_days 覆寫為固定持有
+  holding_policy: next_rebalance
   holding_days: 20
   rebalance: monthly_non_overlapping
   weighting: equal
@@ -182,6 +188,7 @@ robustness:
     announcement_date_policy: conservative
   R6:
     holding_days: 60
+    holding_policy: fixed
     overlapping: true
   R7:
     cross_sectional_regression: true
