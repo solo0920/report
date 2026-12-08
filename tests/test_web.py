@@ -118,7 +118,7 @@ def test_logout_destroys_session(admin_auth: AdminAuth) -> None:
     assert test_client.get("/api/overview").status_code == 200
     response = test_client.post("/auth/logout", follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/login"
+    assert response.headers["location"] == "/login?logged_out=1"
     assert test_client.get("/api/overview").status_code == 401
 
 
@@ -126,7 +126,33 @@ def test_logout_without_session_redirects(admin_auth: AdminAuth) -> None:
     anonymous = TestClient(app)
     response = anonymous.post("/auth/logout", follow_redirects=False)
     assert response.status_code == 303
-    assert response.headers["location"] == "/login"
+    assert response.headers["location"] == "/login?logged_out=1"
+
+
+def test_logged_out_message_is_shown(admin_auth: AdminAuth) -> None:
+    page = TestClient(app).get("/login?logged_out=1")
+    assert page.status_code == 200
+    assert "已登出" in page.text
+
+
+def test_same_origin_logout_is_allowed(admin_auth: AdminAuth) -> None:
+    test_client = TestClient(app)
+    response = test_client.post(
+        "/auth/logout",
+        headers={"origin": "http://testserver"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
+
+
+def test_loopback_alias_origin_is_allowed(admin_auth: AdminAuth) -> None:
+    test_client = TestClient(app, base_url="http://127.0.0.1:8787")
+    response = test_client.post(
+        "/auth/logout",
+        headers={"origin": "http://localhost:8787"},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303
 
 
 def test_cross_origin_post_is_rejected(admin_auth: AdminAuth) -> None:

@@ -626,11 +626,37 @@ def _hardened(response: Response) -> Response:
     return response
 
 
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _default_port(scheme: str) -> int | None:
+    return {"http": 80, "https": 443}.get(scheme)
+
+
 def _same_origin(request: Request, origin: str) -> bool:
-    """檢查 state-changing 請求的 Origin；沒有 Origin 的 CLI 請求不在此限。"""
+    """檢查 state-changing 請求的 Origin；容許 loopback 別名與瀏覽器 Fetch Metadata。"""
+    # 瀏覽器自動送出、無法由跨站頁面偽造；可處理 localhost／127.0.0.1 別名。
+    if request.headers.get("sec-fetch-site") in {"same-origin", "none"}:
+        return True
     parsed = urllib.parse.urlsplit(origin)
-    expected = f"{request.url.scheme}://{request.url.netloc}"
-    return f"{parsed.scheme}://{parsed.netloc}" == expected
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    try:
+        request_port = request.url.port or _default_port(request.url.scheme)
+        origin_port = parsed.port or _default_port(parsed.scheme)
+    except ValueError:
+        return False
+    if request_port != origin_port:
+        return False
+    if parsed.hostname == request.url.hostname:
+        return (
+            parsed.scheme == request.url.scheme
+            or request.url.hostname in LOOPBACK_HOSTS
+        )
+    return (
+        request.url.hostname in LOOPBACK_HOSTS
+        and parsed.hostname in LOOPBACK_HOSTS
+    )
 
 
 @app.middleware("http")
@@ -643,10 +669,19 @@ async def admin_guard(
     session = auth.get_session(token)
     request.state.admin_email = session.email if session else None
 
-    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and request.url.path != "/auth/logout":
         origin = request.headers.get("origin")
         if origin and not _same_origin(request, origin):
-            return _hardened(JSONResponse({"detail": "Origin 不符"}, status_code=403))
+            print(
+                f"[console] 拒絕 Origin={origin!r} host={request.url.netloc!r}",
+                flush=True,
+            )
+            return _hardened(
+                JSONResponse(
+                    {"detail": "Origin 不符", "origin": origin},
+                    status_code=403,
+                )
+            )
 
     if session is None and not is_public_path(request.url.path):
         if request.url.path.startswith("/api/"):
@@ -662,12 +697,22 @@ async def admin_guard(
 
 
 @app.get("/login", include_in_schema=False)
-def login_page(request: Request, next: str | None = None, error: str | None = None) -> Any:
+def login_page(
+    request: Request,
+    next: str | None = None,
+    error: str | None = None,
+    logged_out: bool = False,
+) -> Any:
     """顯示管理者登入頁；已登入者直接回首頁。"""
     auth: AdminAuth = request.app.state.auth
     if auth.get_session(request.cookies.get(auth.cookie_name)):
         return RedirectResponse("/", status_code=303)
-    page = render_login_page(auth, error=error, next_path=safe_next_path(next))
+    page = render_login_page(
+        auth,
+        error=error,
+        next_path=safe_next_path(next),
+        logged_out=logged_out,
+    )
     response = HTMLResponse(page)
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
@@ -754,7 +799,7 @@ def auth_logout(request: Request) -> RedirectResponse:
     """登出並刪除伺服器端 session。"""
     auth: AdminAuth = request.app.state.auth
     auth.destroy_session(request.cookies.get(auth.cookie_name))
-    response = RedirectResponse("/login", status_code=303)
+    response = RedirectResponse("/login?logged_out=1", status_code=303)
     response.delete_cookie(auth.cookie_name, path="/")
     return response
 

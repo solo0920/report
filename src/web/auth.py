@@ -391,7 +391,13 @@ _ERROR_MESSAGES = {
 }
 
 
-def render_login_page(auth: AdminAuth, *, error: str | None = None, next_path: str = "/") -> str:
+def render_login_page(
+    auth: AdminAuth,
+    *,
+    error: str | None = None,
+    next_path: str = "/",
+    logged_out: bool = False,
+) -> str:
     """產生登入頁 HTML；錯誤只顯示固定訊息，不反射查詢字串。"""
     next_safe = safe_next_path(next_path)
     next_query = urllib.parse.quote(next_safe, safe="/")
@@ -413,6 +419,8 @@ def render_login_page(auth: AdminAuth, *, error: str | None = None, next_path: s
           <span class="g">G</span> 使用 Google 管理者帳號登入
         </a>
         """
+        if logged_out:
+            body = '<p class="ok">已登出。請重新登入以繼續使用完整資料。</p>' + body
         if error_message:
             body = f'<p class="error">{html.escape(error_message)}</p>' + body
     return f"""<!doctype html>
@@ -449,6 +457,11 @@ def render_login_page(auth: AdminAuth, *, error: str | None = None, next_path: s
       margin-top: 18px; padding: 11px 13px; border-radius: 10px;
       background: rgba(251,113,133,.10); border: 1px solid rgba(251,113,133,.25);
       color: #fda4af;
+    }}
+    .ok {{
+      margin-top: 18px; padding: 11px 13px; border-radius: 10px;
+      background: rgba(94,234,212,.08); border: 1px solid rgba(94,234,212,.22);
+      color: #5eead4;
     }}
     .notice h2 {{ font-size: 18px; margin: 0 0 8px; }}
     pre {{
