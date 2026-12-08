@@ -65,6 +65,8 @@ DATA_FILES: tuple[dict[str, str], ...] = (
      "path": "data/clean/daily_valuation.parquet", "stage": "clean"},
     {"key": "benchmark_index", "label": "TAIEX 報酬指數",
      "path": "data/clean/benchmark_index.parquet", "stage": "clean"},
+    {"key": "financial_statements", "label": "財務報表",
+     "path": "data/clean/financial_statements.parquet", "stage": "clean"},
     {"key": "events", "label": "事件特徵表",
      "path": "data/features/events.parquet", "stage": "features"},
 )

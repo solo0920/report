@@ -132,6 +132,19 @@ BENCHMARK_INDEX = TableSchema(
     primary_key=("index_id", "date"),
 )
 
+FINANCIAL_STATEMENTS = TableSchema(
+    name="financial_statements",
+    columns=(
+        Column("stock_id", "string"),
+        Column("date", "datetime"),
+        Column("statement", "string"),
+        Column("type", "string"),
+        Column("value", "float", nullable=True),
+        Column("origin_name", "string", nullable=True),
+    ),
+    primary_key=("stock_id", "date", "statement", "type"),
+)
+
 
 def validate_table(df: pd.DataFrame, schema: TableSchema) -> None:
     """檢查欄位齊全、型別正確、非空欄位無缺失、主鍵唯一。"""

@@ -72,7 +72,7 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 
 - **總覽**：研究階段、待決問題、資料檔案、最近測試、研究快照。
 - **研究報告**：版本選擇、績效、五分組、IC、雙重排序、事件時間、分環境、穩健性、容量、個股覆盤。
-- **個股分析**：搜尋／快速選股、報價摘要、基本分析、技術分析、近期事件、研究脈絡（需管理者登入）。
+- **個股分析**：搜尋／快速選股、技術分析（預設）、基本資料、財務分析（估值／DuPont／會計比率）、近期事件、研究脈絡（需管理者登入）。
 - **宇宙**：97 檔成分、搜尋／排序／篩選、CSV 匯出、產業／入選原因／Q5 貢獻圖。
 - **操作台**：Selftest、lint、資料抓取、特徵、主版本檢定、穩健性；即時 log。
 - **參數**：`config/main.yaml` 唯讀檢視，null／未設定會高亮。
@@ -181,6 +181,9 @@ uv run ruff check .
 ```bash
 # 1. 抓取 FinMind pilot 資料（免費層有額度限制，可重跑續傳）
 uv run python -m src.ingest.run
+
+# 1b. 抓取三大財務報表（個股財務分析用；可分批）
+uv run python -m src.ingest.financials --all
 
 # 2. 建 SURP／籌碼／控制變數
 uv run python -m src.signals.build

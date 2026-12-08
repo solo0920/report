@@ -13,6 +13,7 @@
     events: [],
     charts: { price: null, volume: null, oscillator: null },
     technicalLoaded: false,
+    financialLoaded: false,
     pendingLocate: null,
     params: null,
   };
@@ -71,6 +72,10 @@
       } else {
         window.requestAnimationFrame(() => resizeCharts());
       }
+    }
+    if (name === "financial" && !state.financialLoaded) {
+      state.financialLoaded = true;
+      loadFinancials();
     }
   }
 
@@ -134,6 +139,90 @@
         <div><span>結果版本</span><strong>${esc(research.version || version)}</strong></div>
       </div>
       <p><a href="/#/universe">回到宇宙瀏覽</a></p>`;
+  }
+
+  function renderFinancial(payload) {
+    if (!payload) return;
+    const latest = payload.latest || {};
+    const valuation = payload.valuation || {};
+    const risk = payload.risk || {};
+    const dupont = payload.dupont || {};
+    const cards = [
+      ["本益比 PE", num(valuation.pe, 2)],
+      ["股價淨值比 PBR", num(valuation.pbr, 2)],
+      ["殖利率", pct(valuation.dividend_yield, 2)],
+      ["ROE（年化）", pct(latest.roe, 1)],
+      ["淨利率", pct(latest.net_margin, 1)],
+      ["負債比", pct(latest.debt_ratio, 1)],
+      ["營收 YoY", pct(latest.revenue_yoy, 1, true)],
+      ["EPS", num(latest.eps, 2)],
+    ];
+    const summary = $("#stock-fin-summary");
+    if (summary) summary.innerHTML = cards.map(([label, value]) => `<div class="stock-card"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+
+    const dupontRoot = $("#stock-dupont");
+    if (dupontRoot) dupontRoot.innerHTML = table([
+      { label: "淨利率", value: pct(dupont.net_margin, 1) },
+      { label: "資產週轉率", value: num(dupont.asset_turnover, 2) },
+      { label: "權益乘數", value: num(dupont.equity_multiplier, 2) },
+      { label: "ROE（DuPont）", value: pct(dupont.roe, 1) },
+    ], [
+      { label: "項目", render: (row) => esc(row.label) },
+      { label: "數值", num: true, render: (row) => esc(row.value) },
+    ]);
+
+    const valuationRoot = $("#stock-fin-valuation");
+    if (valuationRoot) valuationRoot.innerHTML = table([
+      { label: "PE", value: num(valuation.pe, 2) },
+      { label: "PBR", value: num(valuation.pbr, 2) },
+      { label: "殖利率", value: pct(valuation.dividend_yield, 2) },
+      { label: "盈餘殖利率", value: pct(valuation.earnings_yield, 2) },
+      { label: "股價淨值比倒數", value: num(valuation.book_to_market, 3) },
+    ], [
+      { label: "估值", render: (row) => esc(row.label) },
+      { label: "數值", num: true, render: (row) => esc(row.value) },
+    ], "尚無估值資料");
+
+    const riskRoot = $("#stock-risk");
+    const beta = risk.beta_vs_taiex;
+    if (riskRoot) riskRoot.innerHTML = table([
+      { label: "年化波動", value: pct(risk.annualized_volatility, 1) },
+      { label: "Beta vs TAIEX", value: num(beta, 2) },
+      { label: "相關性 vs TAIEX", value: num(risk.correlation_vs_taiex, 2) },
+      { label: "窗口", value: `${risk.window_days || 0} 交易日` },
+    ], [
+      { label: "風險特徵（近一年）", render: (row) => esc(row.label) },
+      { label: "數值", num: true, render: (row) => esc(row.value) },
+    ], "資料不足");
+
+    const ratioRoot = $("#stock-ratios");
+    if (ratioRoot) ratioRoot.innerHTML = table((payload.periods || []).slice(0, 12), [
+      { label: "期別", render: (row) => esc(iso(row.date)) },
+      { label: "毛利率", num: true, render: (row) => pct(row.gross_margin, 1) },
+      { label: "營益率", num: true, render: (row) => pct(row.operating_margin, 1) },
+      { label: "淨利率", num: true, render: (row) => pct(row.net_margin, 1) },
+      { label: "ROE", num: true, render: (row) => pct(row.roe, 1) },
+      { label: "ROA", num: true, render: (row) => pct(row.roa, 1) },
+      { label: "負債比", num: true, render: (row) => pct(row.debt_ratio, 1) },
+      { label: "流動比", num: true, render: (row) => num(row.current_ratio, 2) },
+      { label: "速動比", num: true, render: (row) => num(row.quick_ratio, 2) },
+      { label: "存貨週轉", num: true, render: (row) => num(row.inventory_turnover, 2) },
+      { label: "應收週轉", num: true, render: (row) => num(row.receivable_turnover, 2) },
+      { label: "營收 YoY", num: true, render: (row) => pct(row.revenue_yoy, 1, true) },
+      { label: "EPS YoY", num: true, render: (row) => pct(row.eps_yoy, 1, true) },
+    ]);
+    const note = $("#stock-fin-note");
+    if (note) note.textContent = (payload.notes || []).join(" ");
+  }
+
+  async function loadFinancials() {
+    try {
+      const payload = await api(`/api/stocks/${code}/financials?version=${encodeURIComponent(version)}`);
+      renderFinancial(payload);
+    } catch (error) {
+      const summary = $("#stock-fin-summary");
+      if (summary) summary.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+    }
   }
 
   function renderEvents() {
@@ -474,6 +563,8 @@
 
   async function boot() {
     bind();
+    state.technicalLoaded = true;
+    loadTechnical();
     try {
       const profile = await api(`/api/stocks/${code}/profile?version=${encodeURIComponent(version)}`);
       state.profile = profile;

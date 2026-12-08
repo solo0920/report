@@ -240,6 +240,33 @@ def test_stock_indicators_accept_parameter_overrides(client: TestClient) -> None
     assert invalid_macd.status_code == 400
 
 
+def test_stock_financial_analysis(client: TestClient) -> None:
+    response = client.get(
+        "/api/stocks/2330/financials", params={"version": "pilot_v1_method"}
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["periods"]
+    assert payload["latest"]["net_margin"] is not None
+    assert payload["dupont"]["net_margin"] is not None
+    assert "annualized_volatility" in payload["risk"]
+    assert payload["valuation"]["dividend_yield"] < 0.2
+    keys: set[str] = set()
+
+    def collect_keys(value: object) -> None:
+        if isinstance(value, dict):
+            for key, item in value.items():
+                keys.add(str(key).lower())
+                collect_keys(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect_keys(item)
+
+    collect_keys(payload)
+    assert "sharpe" not in keys
+    assert "treynor" not in keys
+
+
 def test_stock_events_and_fundamentals(client: TestClient) -> None:
     events = client.get(
         "/api/stocks/2330/events", params={"version": "pilot_v1_method"}
@@ -258,8 +285,10 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
 ) -> None:
     page = client.get("/stocks/2330", params={"version": "pilot_v1_method"})
     assert page.status_code == 200
-    for label in ("基本分析", "技術分析", "近期事件", "研究脈絡", "指標參數"):
+    for label in ("技術分析", "基本資料", "財務分析", "近期事件", "研究脈絡", "指標參數"):
         assert label in page.text
+    assert page.text.index("技術分析") < page.text.index("基本資料") < page.text.index("財務分析")
+    assert 'data-stock-tab="technical" class="active"' in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text
     embedded = client.get(

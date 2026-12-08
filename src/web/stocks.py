@@ -20,6 +20,7 @@ from rapidfuzz import fuzz, process
 from src.config import load_config
 from src.indicators.technical import indicator_frame
 from src.report import versions
+from src.research.financials import financial_analysis
 from src.schemas import (
     DAILY_PRICES,
     DAILY_VALUATION,
@@ -47,6 +48,10 @@ def _data() -> dict[str, Any]:
     flows = pd.read_parquet(clean / "institutional_flows.parquet")
     valuation = pd.read_parquet(clean / "daily_valuation.parquet")
     master = pd.read_parquet(clean / "security_master.parquet")
+    benchmark_path = clean / "benchmark_index.parquet"
+    benchmark = pd.read_parquet(benchmark_path) if benchmark_path.is_file() else pd.DataFrame()
+    financial_path = clean / "financial_statements.parquet"
+    financials = pd.read_parquet(financial_path) if financial_path.is_file() else pd.DataFrame()
     validate_table(prices, DAILY_PRICES)
     validate_table(revenue, MONTHLY_REVENUE)
     validate_table(flows, INSTITUTIONAL_FLOWS)
@@ -61,6 +66,8 @@ def _data() -> dict[str, Any]:
         "valuation": valuation,
         "master": master,
         "events": events,
+        "benchmark": benchmark,
+        "financials": financials,
     }
 
 
@@ -496,6 +503,8 @@ def fundamentals(
     if end:
         revenue = revenue.loc[revenue["revenue_month"] <= pd.Timestamp(end)]
         valuation = valuation.loc[valuation["date"] <= pd.Timestamp(end)]
+    valuation = valuation.sort_values("date").copy()
+    valuation["dividend_yield"] = valuation["dividend_yield"] / 100.0
     return {
         "stock_id": stock,
         "version": resolved,
@@ -503,9 +512,32 @@ def fundamentals(
             revenue.sort_values("revenue_month").loc[:, ["revenue_month", "revenue", "yoy", "surp"]]
         ),
         "valuation": _records(
-            valuation.sort_values("date").loc[:, ["date", "pbr", "per", "dividend_yield"]]
+            valuation.loc[:, ["date", "pbr", "per", "dividend_yield"]]
         ),
         "note": "季度 EPS／毛利率需可驗證公告日，暫不提供。",
+    }
+
+
+@router.get("/api/stocks/{code}/financials")
+def financials(code: str, version: str | None = None) -> dict[str, Any]:
+    """財務分析：估值、會計比率、DuPont、風險特徵；不含單檔績效。"""
+    resolved = _resolve_version(version)
+    stock = _require_code(code)
+    data = _data()
+    if data["financials"].empty:
+        raise HTTPException(
+            status_code=404,
+            detail="尚未抓取財務報表；請執行 uv run python -m src.ingest.financials",
+        )
+    return {
+        **financial_analysis(
+            data["financials"],
+            data["valuation"],
+            data["prices"],
+            data["benchmark"],
+            stock,
+        ),
+        "version": resolved,
     }
 
 
@@ -538,12 +570,13 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <div class="stock-version">結果版本 <strong>{_escape(resolved)}</strong></div>
     </header>
     <nav class="stock-tabs" aria-label="個股分頁">
-      <button type="button" data-stock-tab="basic" class="active">基本分析</button>
-      <button type="button" data-stock-tab="technical">技術分析</button>
+      <button type="button" data-stock-tab="technical" class="active">技術分析</button>
+      <button type="button" data-stock-tab="basic">基本資料</button>
+      <button type="button" data-stock-tab="financial">財務分析</button>
       <button type="button" data-stock-tab="recent">近期事件</button>
       <button type="button" data-stock-tab="research">研究脈絡</button>
     </nav>
-    <section id="stock-basic" class="stock-panel active">
+    <section id="stock-basic" class="stock-panel">
       <div id="stock-basic-cards" class="stock-cards"></div>
       <div class="stock-two-col">
         <div>
@@ -555,9 +588,9 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
           <div id="stock-valuation" class="stock-table"></div>
         </div>
       </div>
-      <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供。</p>
+      <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供；財報比率另見財務分析。</p>
     </section>
-    <section id="stock-technical" class="stock-panel">
+    <section id="stock-technical" class="stock-panel active">
       <div id="stock-chart" class="stock-chart"></div>
       <div id="stock-volume" class="stock-volume"></div>
       <div id="stock-oscillator" class="stock-oscillator"></div>
@@ -597,6 +630,23 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
           <span id="param-status" class="faint"></span>
         </div>
       </details>
+    </section>
+    <section id="stock-financial" class="stock-panel">
+      <div id="stock-fin-summary" class="stock-cards"></div>
+      <div class="stock-two-col">
+        <div>
+          <h2>DuPont 分析</h2>
+          <div id="stock-dupont" class="stock-table"></div>
+        </div>
+        <div>
+          <h2>估值與風險</h2>
+          <div id="stock-fin-valuation" class="stock-table"></div>
+          <div id="stock-risk" class="stock-table"></div>
+        </div>
+      </div>
+      <h2>會計比率（近 12 季）</h2>
+      <div id="stock-ratios" class="stock-table"></div>
+      <p id="stock-fin-note" class="faint">財報為期別資料，公告日未確認；僅供描述，不用於回測。</p>
     </section>
     <section id="stock-recent" class="stock-panel">
       <div class="stock-controls">

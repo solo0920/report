@@ -38,7 +38,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q26 | 正式版實際公告日來源（D3） | OPEN | FinMind 無可用公告時間；需 MOPS 或其他來源；R5 暫 N/A；不得假設可爬網站（Q31） |
 | Q27 | 完整宇宙抓取策略（D5） | OPEN | 免費層限流；需決定付費、分批排程與快取策略 |
 | Q28 | 新聞與公開資訊觀測站重大訊息可得性 | OPEN | 先實測 FinMind 免費層與官方合法管道，再決定是否做 UI；不得爬網站 |
-| Q29 | 財報資料是否有可驗證公告日 | OPEN | 無則個股頁不顯示季度 EPS、毛利率 |
+| Q29 | 財報資料是否有可驗證公告日 | OPEN | FinMind 三大報表可用但只有期別；個股頁財務分析僅描述、標示公告日未確認，不用於回測 |
 | Q30 | FinMind 贊助頁條款核對與展示範圍詢問 | OPEN | 使用者處理；見 DATA_TERMS 第 7、8 節 |
 | Q31 | TWSE／TPEx／MOPS 官方資料管道與條款 | OPEN | OpenAPI／data.gov.tw 為 OGDL 1.0；網站查詢頁禁止自動化；歷史 bulk 不足，詳見 OFFICIAL_DATA_SPIKE |
 | Q32 | FinMind 維護時段（週日 00:00–03:00）時區 | OPEN | 確認前抓取排程避開兩個時區 |
@@ -116,6 +116,12 @@ FinMind 免費層有 requests/hour 限制。需決定：
 2. 分批抓取的排程、優先順序與進度保存；
 3. 失敗重試與資料版本標記；
 4. 抓取期間如何避免部分資料造成結果漂移。
+
+### Q29 財報公告日（2026-12-08）
+- FinMind `TaiwanStockFinancialStatements`、`TaiwanStockBalanceSheet`、
+  `TaiwanStockCashFlowsStatement` 免費層可用，但只有期別 `date`，沒有逐檔公告日。
+- 個股頁「財務分析」只作描述性揭露，明確標示公告日未確認，不用於回測或訊號。
+- 若未來要做 PIT 財報因子，需先取得可驗證公告日；在此之前不把期別結束日當公開日。
 
 ### Q31 官方資料查核（2026-12-08）
 - TWSE／TPEx OpenAPI、data.gov.tw 資料集為 **OGDL 1.0**，可使用與改作，需依條款顯名。

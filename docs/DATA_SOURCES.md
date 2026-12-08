@@ -16,6 +16,9 @@
 | `TaiwanStockDividendResult` | 還原價 | `date`、`before_price`、`after_price` |
 | `TaiwanStockPER` | 價值控制 | `date`、`PBR`、`PER`、`dividend_yield` |
 | `TaiwanStockTotalReturnIndex` | 市場基準 | `date`、`price`（TAIEX 報酬指數） |
+| `TaiwanStockFinancialStatements` | 損益表 | `date`、`type`、`value`、`origin_name` |
+| `TaiwanStockBalanceSheet` | 資產負債表 | 同上 |
+| `TaiwanStockCashFlowsStatement` | 現金流量表 | 同上 |
 
 - 免費層有 requests/hour 上限；超過時 API 回傳 HTTP 402。抓取器會停止、保留快取，
   稍後重跑會從已下載的股票續傳。原始 JSON 存放於 `data/raw/finmind/`（gitignore）。
@@ -61,6 +64,12 @@ Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照�
   `data/clean/benchmark_index.parquet`（`index_id=TAIEX_TR`、`date`、`close`）。
   `pilot_v1_method` 以 close-to-close 計算月報酬；組合為 open-to-open，報告揭露
   少許日內 alignment 差異。
+- **財務報表**：`TaiwanStockFinancialStatements`、`TaiwanStockBalanceSheet`、
+  `TaiwanStockCashFlowsStatement` 清洗為 `data/clean/financial_statements.parquet`
+  （long format：`stock_id`、`date`、`statement`、`type`、`value`、`origin_name`）。
+  財報只有期別、沒有可驗證公告日；個股頁財務分析僅供描述，不用於回測（Q29）。
+- **股利殖利率**：FinMind `TaiwanStockPER` 的 `dividend_yield` 原始單位為百分點，
+  個股頁 API 轉為小數後再顯示。
 
 ## 3.5 完整宇宙候選清單（Stage 3 起點）
 
