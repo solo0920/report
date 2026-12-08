@@ -213,6 +213,30 @@ def test_stock_ohlcv_and_indicators(client: TestClient) -> None:
     )
 
 
+def test_stock_indicators_accept_parameter_overrides(client: TestClient) -> None:
+    response = client.get(
+        "/api/stocks/2330/indicators",
+        params={"names": "sma", "sma_windows": "10,30", "limit": 10},
+    )
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert "sma_10" in rows[-1]
+    assert "sma_30" in rows[-1]
+    assert "sma_20" not in rows[-1]
+    params = response.json()["params"]
+    assert params["sma_windows"] == [10, 30]
+
+    invalid = client.get(
+        "/api/stocks/2330/indicators", params={"names": "sma", "sma_windows": "0"}
+    )
+    assert invalid.status_code == 400
+    invalid_macd = client.get(
+        "/api/stocks/2330/indicators",
+        params={"names": "macd", "macd_fast": 30, "macd_slow": 20},
+    )
+    assert invalid_macd.status_code == 400
+
+
 def test_stock_events_and_fundamentals(client: TestClient) -> None:
     events = client.get(
         "/api/stocks/2330/events", params={"version": "pilot_v1_method"}
@@ -231,7 +255,7 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
 ) -> None:
     page = client.get("/stocks/2330", params={"version": "pilot_v1_method"})
     assert page.status_code == 200
-    for label in ("基本分析", "技術分析", "近期事件", "研究脈絡"):
+    for label in ("基本分析", "技術分析", "近期事件", "研究脈絡", "指標參數"):
         assert label in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text

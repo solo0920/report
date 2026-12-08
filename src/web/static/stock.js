@@ -14,6 +14,19 @@
     charts: { price: null, volume: null, oscillator: null },
     technicalLoaded: false,
     pendingLocate: null,
+    params: null,
+  };
+  const DEFAULT_PARAMS = {
+    sma: [5, 20, 60, 120, 240],
+    bollWindow: 20,
+    bollStd: 2,
+    kdWindow: 9,
+    kdK: 3,
+    kdD: 3,
+    rsiWindow: 14,
+    macdFast: 12,
+    macdSlow: 26,
+    macdSignal: 9,
   };
 
   const $ = (selector) => document.querySelector(selector);
@@ -180,15 +193,19 @@
     })));
 
     const overlaySeries = [];
+    const smaKeys = Object.keys(indicators[0] || {})
+      .filter((key) => /^sma_\d+$/.test(key))
+      .sort((a, b) => Number(a.split("_")[1]) - Number(b.split("_")[1]));
+    const smaColors = ["#fbbf24", "#60a5fa", "#c084fc", "#34d399", "#f472b6"];
     if (state.overlays.has("sma")) {
-      for (const [key, color] of [["sma_20", "#fbbf24"], ["sma_60", "#60a5fa"], ["sma_120", "#c084fc"]]) {
-        const line = lineSeries(priceChart, color, 1);
+      smaKeys.forEach((key, index) => {
+        const line = lineSeries(priceChart, smaColors[index % smaColors.length], 1);
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
         }).filter(Boolean));
         overlaySeries.push(line);
-      }
+      });
     }
     if (state.overlays.has("bollinger")) {
       for (const [key, color] of [["boll_upper", "#94a3b8"], ["boll_middle", "#64748b"], ["boll_lower", "#94a3b8"]]) {
@@ -250,13 +267,15 @@
     $("#stock-chart-note").textContent = `${rows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
     const legend = [];
     if (state.overlays.has("sma")) {
-      legend.push(["#fbbf24", "SMA20"], ["#60a5fa", "SMA60"], ["#c084fc", "SMA120"]);
+      smaKeys.forEach((key, index) => {
+        legend.push([smaColors[index % smaColors.length], `SMA${key.split("_")[1]}`]);
+      });
     }
     if (state.overlays.has("bollinger")) {
       legend.push(["#94a3b8", "布林上／下"], ["#64748b", "布林中"]);
     }
-    if (state.osc === "kd") legend.push(["#fbbf24", "K"], ["#60a5fa", "D"]);
-    if (state.osc === "rsi") legend.push(["#c084fc", "RSI14"]);
+    if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`], ["#60a5fa", `D${state.params?.kdD || ""}`]);
+    if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`]);
     if (state.osc === "macd") legend.push(["#5eead4", "MACD"], ["#fbbf24", "Signal"], ["#64748b", "Histogram"]);
     $("#stock-legend").innerHTML = legend.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join("");
     if (state.pendingLocate) {
@@ -266,17 +285,95 @@
     }
   }
 
+  function readParams() {
+    const sma = $("#param-sma").value.split(",").map((value) => Number(value.trim())).filter((value) => Number.isFinite(value));
+    if (!sma.length || sma.length > 5 || sma.some((value) => value < 2 || value > 500)) {
+      throw new Error("SMA 需 1–5 個、每個 2–500");
+    }
+    const params = {
+      sma: [...new Set(sma)].sort((a, b) => a - b),
+      bollWindow: Number($("#param-boll-window").value),
+      bollStd: Number($("#param-boll-std").value),
+      kdWindow: Number($("#param-kd-window").value),
+      kdK: Number($("#param-kd-k").value),
+      kdD: Number($("#param-kd-d").value),
+      rsiWindow: Number($("#param-rsi").value),
+      macdFast: Number($("#param-macd-fast").value),
+      macdSlow: Number($("#param-macd-slow").value),
+      macdSignal: Number($("#param-macd-signal").value),
+    };
+    if (params.bollWindow < 2 || params.bollWindow > 250) throw new Error("布林週期需 2–250");
+    if (params.bollStd < 0.5 || params.bollStd > 5) throw new Error("布林倍數需 0.5–5");
+    if (params.kdWindow < 2 || params.kdWindow > 120) throw new Error("KD 週期需 2–120");
+    if (params.kdK < 1 || params.kdK > 20 || params.kdD < 1 || params.kdD > 20) throw new Error("KD 平滑需 1–20");
+    if (params.rsiWindow < 2 || params.rsiWindow > 120) throw new Error("RSI 週期需 2–120");
+    if (params.macdFast < 2 || params.macdFast > 100 || params.macdSlow < 3 || params.macdSlow > 250 || params.macdSignal < 2 || params.macdSignal > 100) throw new Error("MACD 參數超出範圍");
+    if (params.macdFast >= params.macdSlow) throw new Error("MACD 快線必須小於慢線");
+    return params;
+  }
+
+  function paramQuery(params) {
+    return new URLSearchParams({
+      sma_windows: params.sma.join(","),
+      boll_window: String(params.bollWindow),
+      boll_std: String(params.bollStd),
+      kd_window: String(params.kdWindow),
+      kd_k: String(params.kdK),
+      kd_d: String(params.kdD),
+      rsi_window: String(params.rsiWindow),
+      macd_fast: String(params.macdFast),
+      macd_slow: String(params.macdSlow),
+      macd_signal: String(params.macdSignal),
+    }).toString();
+  }
+
+  function resetParams() {
+    $("#param-sma").value = DEFAULT_PARAMS.sma.join(",");
+    $("#param-boll-window").value = DEFAULT_PARAMS.bollWindow;
+    $("#param-boll-std").value = DEFAULT_PARAMS.bollStd;
+    $("#param-kd-window").value = DEFAULT_PARAMS.kdWindow;
+    $("#param-kd-k").value = DEFAULT_PARAMS.kdK;
+    $("#param-kd-d").value = DEFAULT_PARAMS.kdD;
+    $("#param-rsi").value = DEFAULT_PARAMS.rsiWindow;
+    $("#param-macd-fast").value = DEFAULT_PARAMS.macdFast;
+    $("#param-macd-slow").value = DEFAULT_PARAMS.macdSlow;
+    $("#param-macd-signal").value = DEFAULT_PARAMS.macdSignal;
+    $("#param-status").textContent = "已回復預設";
+    state.technicalLoaded = true;
+    loadTechnical();
+  }
+
+  function applyParams() {
+    try {
+      state.params = readParams();
+      $("#param-status").textContent = "套用中…";
+      state.technicalLoaded = true;
+      loadTechnical();
+    } catch (error) {
+      $("#param-status").textContent = `參數錯誤：${error.message}`;
+    }
+  }
+
   async function loadTechnical() {
     const names = new Set(["kd", "rsi", "macd"]);
     for (const overlay of state.overlays) names.add(overlay);
     names.add(state.osc);
+    let params;
+    try {
+      params = readParams();
+      state.params = params;
+    } catch (error) {
+      $("#stock-chart-note").textContent = `參數錯誤：${error.message}`;
+      return;
+    }
     $("#stock-chart-note").textContent = "載入中…";
     try {
       const [price, indicators] = await Promise.all([
         api(`/api/stocks/${code}/ohlcv?freq=${state.freq}&limit=2000`),
-        api(`/api/stocks/${code}/indicators?names=${encodeURIComponent([...names].join(","))}&limit=2000`),
+        api(`/api/stocks/${code}/indicators?names=${encodeURIComponent([...names].join(","))}&limit=2000&${paramQuery(params)}`),
       ]);
       drawTechnicals(price.rows, indicators.rows);
+      $("#param-status").textContent = "已套用";
     } catch (error) {
       $("#stock-chart-note").textContent = `載入失敗：${error.message}`;
     }
@@ -353,6 +450,8 @@
         renderEvents();
       });
     });
+    $("#param-apply").addEventListener("click", applyParams);
+    $("#param-reset").addEventListener("click", resetParams);
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-event-date]");
       if (button) locateEvent(button.dataset.eventDate);

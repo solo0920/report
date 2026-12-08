@@ -265,20 +265,143 @@ def indicators(
     start: str | None = None,
     end: str | None = None,
     limit: int = _MAX_ROWS,
+    sma_windows: str | None = None,
+    boll_window: int | None = None,
+    boll_std: float | None = None,
+    kd_window: int | None = None,
+    kd_k: int | None = None,
+    kd_d: int | None = None,
+    rsi_window: int | None = None,
+    macd_fast: int | None = None,
+    macd_slow: int | None = None,
+    macd_signal: int | None = None,
+    volume_ma: int | None = None,
 ) -> dict[str, Any]:
-    """技術指標；只使用當期與過去資料。"""
+    """技術指標；只使用當期與過去資料。
+
+    Query 參數可覆寫 `config/main.yaml` 的預設值；所有值都有範圍驗證。
+    """
     stock = _require_code(code)
     data = _data()
+    cfg = data["cfg"].with_overrides(
+        _indicator_overrides(
+            data["cfg"],
+            sma_windows=sma_windows,
+            boll_window=boll_window,
+            boll_std=boll_std,
+            kd_window=kd_window,
+            kd_k=kd_k,
+            kd_d=kd_d,
+            rsi_window=rsi_window,
+            macd_fast=macd_fast,
+            macd_slow=macd_slow,
+            macd_signal=macd_signal,
+            volume_ma=volume_ma,
+        )
+    )
     prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock].copy()
     prices["date"] = pd.to_datetime(prices["date"])
-    frame = indicator_frame(prices, data["cfg"], set(names.split(",")) if names else None)
+    frame = indicator_frame(prices, cfg, set(names.split(",")) if names else None)
     if start:
         frame = frame.loc[frame["date"] >= pd.Timestamp(start)]
     if end:
         frame = frame.loc[frame["date"] <= pd.Timestamp(end)]
     limit = max(1, min(int(limit), _MAX_ROWS))
     frame = frame.tail(limit)
-    return {"stock_id": stock, "rows": _records(frame)}
+    return {"stock_id": stock, "rows": _records(frame), "params": _indicator_params(cfg)}
+
+
+def _indicator_overrides(
+    cfg: Any,
+    *,
+    sma_windows: str | None,
+    boll_window: int | None,
+    boll_std: float | None,
+    kd_window: int | None,
+    kd_k: int | None,
+    kd_d: int | None,
+    rsi_window: int | None,
+    macd_fast: int | None,
+    macd_slow: int | None,
+    macd_signal: int | None,
+    volume_ma: int | None,
+) -> dict[str, Any]:
+    """驗證並轉成 Config override；錯誤回 400。"""
+    overrides: dict[str, Any] = {}
+    if sma_windows is not None:
+        try:
+            windows = sorted({int(value.strip()) for value in sma_windows.split(",") if value.strip()})
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="sma_windows 格式錯誤") from exc
+        if not windows or len(windows) > 5 or any(window < 2 or window > 500 for window in windows):
+            raise HTTPException(
+                status_code=400,
+                detail="sma_windows 需 1–5 個、每個介於 2–500",
+            )
+        overrides["indicators.sma_windows"] = windows
+    if boll_window is not None:
+        _check_range("boll_window", boll_window, 2, 250)
+        overrides["indicators.bollinger.window"] = int(boll_window)
+    if boll_std is not None:
+        _check_range("boll_std", boll_std, 0.5, 5.0)
+        overrides["indicators.bollinger.std"] = float(boll_std)
+    if kd_window is not None:
+        _check_range("kd_window", kd_window, 2, 120)
+        overrides["indicators.kd.window"] = int(kd_window)
+    if kd_k is not None:
+        _check_range("kd_k", kd_k, 1, 20)
+        overrides["indicators.kd.k_smooth"] = int(kd_k)
+    if kd_d is not None:
+        _check_range("kd_d", kd_d, 1, 20)
+        overrides["indicators.kd.d_smooth"] = int(kd_d)
+    if rsi_window is not None:
+        _check_range("rsi_window", rsi_window, 2, 120)
+        overrides["indicators.rsi_window"] = int(rsi_window)
+    if macd_fast is not None:
+        _check_range("macd_fast", macd_fast, 2, 100)
+        overrides["indicators.macd.fast"] = int(macd_fast)
+    if macd_slow is not None:
+        _check_range("macd_slow", macd_slow, 3, 250)
+        overrides["indicators.macd.slow"] = int(macd_slow)
+    if macd_signal is not None:
+        _check_range("macd_signal", macd_signal, 2, 100)
+        overrides["indicators.macd.signal"] = int(macd_signal)
+    if volume_ma is not None:
+        _check_range("volume_ma", volume_ma, 2, 250)
+        overrides["indicators.volume_ma_window"] = int(volume_ma)
+    fast = overrides.get("indicators.macd.fast", cfg.get("indicators.macd.fast", 12))
+    slow = overrides.get("indicators.macd.slow", cfg.get("indicators.macd.slow", 26))
+    if int(fast) >= int(slow):
+        raise HTTPException(status_code=400, detail="MACD fast 必須小於 slow")
+    return overrides
+
+
+def _check_range(name: str, value: float, lower: float, upper: float) -> None:
+    if not lower <= float(value) <= upper:
+        raise HTTPException(status_code=400, detail=f"{name} 需介於 {lower}–{upper}")
+
+
+def _indicator_params(cfg: Any) -> dict[str, Any]:
+    """回傳本次使用的指標參數，供前端顯示。"""
+    return {
+        "sma_windows": [int(value) for value in cfg.get("indicators.sma_windows", [])],
+        "bollinger": {
+            "window": int(cfg.get("indicators.bollinger.window", 20)),
+            "std": float(cfg.get("indicators.bollinger.std", 2)),
+        },
+        "kd": {
+            "window": int(cfg.get("indicators.kd.window", 9)),
+            "k_smooth": int(cfg.get("indicators.kd.k_smooth", 3)),
+            "d_smooth": int(cfg.get("indicators.kd.d_smooth", 3)),
+        },
+        "rsi_window": int(cfg.get("indicators.rsi_window", 14)),
+        "macd": {
+            "fast": int(cfg.get("indicators.macd.fast", 12)),
+            "slow": int(cfg.get("indicators.macd.slow", 26)),
+            "signal": int(cfg.get("indicators.macd.signal", 9)),
+        },
+        "volume_ma_window": int(cfg.get("indicators.volume_ma_window", 20)),
+    }
 
 
 @router.get("/api/stocks/{code}/events")
@@ -454,6 +577,26 @@ def stock_page(code: str, version: str | None = None) -> HTMLResponse:
         <button type="button" data-stock-osc="macd">MACD</button>
       </div>
       <div id="stock-legend" class="stock-legend"></div>
+      <details class="stock-params">
+        <summary>指標參數</summary>
+        <div class="param-grid">
+          <label>SMA 週期 <input id="param-sma" type="text" value="5,20,60,120,240" /></label>
+          <label>布林週期 <input id="param-boll-window" type="number" min="2" max="250" value="20" /></label>
+          <label>布林倍數 <input id="param-boll-std" type="number" min="0.5" max="5" step="0.1" value="2" /></label>
+          <label>KD 週期 <input id="param-kd-window" type="number" min="2" max="120" value="9" /></label>
+          <label>KD K 平滑 <input id="param-kd-k" type="number" min="1" max="20" value="3" /></label>
+          <label>KD D 平滑 <input id="param-kd-d" type="number" min="1" max="20" value="3" /></label>
+          <label>RSI 週期 <input id="param-rsi" type="number" min="2" max="120" value="14" /></label>
+          <label>MACD 快 <input id="param-macd-fast" type="number" min="2" max="100" value="12" /></label>
+          <label>MACD 慢 <input id="param-macd-slow" type="number" min="3" max="250" value="26" /></label>
+          <label>MACD 訊號 <input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
+        </div>
+        <div class="param-actions">
+          <button type="button" id="param-apply" class="primary">套用</button>
+          <button type="button" id="param-reset">回復預設</button>
+          <span id="param-status" class="faint"></span>
+        </div>
+      </details>
     </section>
     <section id="stock-recent" class="stock-panel">
       <div class="stock-controls">
