@@ -37,6 +37,10 @@ DOCS: dict[str, dict[str, str]] = {
     "agents": {"title": "AGENTS · 協作規則", "path": "AGENTS.md"},
     "questions": {"title": "OPEN QUESTIONS · 待決問題", "path": "docs/open_questions.md"},
     "data": {"title": "DATA SOURCES · 資料源", "path": "docs/DATA_SOURCES.md"},
+    "terms": {"title": "DATA TERMS · 資料條款", "path": "docs/DATA_TERMS.md"},
+    "demo": {"title": "DEMO MODE · 展示層", "path": "docs/DEMO_MODE_SPEC.md"},
+    "profile": {"title": "STOCK PROFILE · 個股頁", "path": "docs/STOCK_PROFILE_SPEC.md"},
+    "spike": {"title": "OFFICIAL DATA SPIKE · 官方查核", "path": "docs/OFFICIAL_DATA_SPIKE.md"},
 }
 
 DATA_FILES: tuple[dict[str, str], ...] = (

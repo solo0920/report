@@ -109,5 +109,18 @@
 
 ## 5. 非目標
 - 不做投資建議、選股推薦、個股評分。
-- 不做使用者登入、雲端部署（維持本機）。
+- 不做多租戶使用者系統或雲端部署（維持本機）；但 v3.1 起本機完整資料需管理者 Google 登入，見第 6 節。
 - 不做即時行情。
+
+## 6. 存取控制與資料分級（v3.1）
+
+- **本機 8787：** 完整資料、原始線圖、技術分析、基本面明細與報告生成，只允許管理者登入後使用。
+  - 認證：Google OAuth。
+  - Allowlist：`config/main.yaml` 的 `auth.admin_emails`，預設只有 `solo4study@gmail.com`。
+  - 未登入或非 allowlist：只顯示登入頁或 403，不得回傳任何完整資料、原始序列或報告內容。
+  - 8787 永遠不得被 cloudflared 指向。
+- **Demo 8788：** 只讀取已生成、已凍結、已通過授權檢查的報告 bundle；只顯示 Tier 1 處理後資訊。
+  - 有授權疑問的資料（例如 FinMind 原始序列）只留在本機，不得進 Demo。
+  - 不讀 `data/clean`、不生成／寫入、不載入外部 API 金鑰、不對外抓取。
+- **分級：** Tier 0 本機完整；Tier 1 對外衍生；Tier 2 對外原始序列需授權。詳見 `docs/DATA_TERMS.md`、`docs/DEMO_MODE_SPEC.md`。
+- **測試：** 需有測試證明未登入時本機完整資料路由回 401／403，且 Demo 回應不含 `config/demo_forbidden_fields.yaml` 的欄位。

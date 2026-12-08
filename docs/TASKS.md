@@ -32,10 +32,21 @@
 - [x] 頁首固定限制說明
 - [x] 測試：檔數一致、貢獻加總一致、匯出筆數一致
 
+## 資料源與存取政策（2026-12-08）
+- [x] 官方資料授權與歷史涵蓋 spike（`docs/OFFICIAL_DATA_SPIKE.md`）
+- [x] 更新 `DATA_TERMS`、Q31、`AGENTS.md` 的來源與存取規則
+- [x] 管理者本機完整資料、Demo 只放無授權問題報告寫入規格
+- [ ] 公開 GitHub repo 改 private 或清理 Tier 0 artifacts（q5_contributions、case 價格圖、case 價格欄位、報告歷史）
+- [ ] 來源 adapter 與 `config/data_sources.yaml` provenance
+- [ ] Tier 1 demo report projection
+- [ ] 管理者 Google OAuth 與 demo lease 實作
+- [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）
+
 ## 階段 2（P1）：方法修正（在 Pilot 上先做，再套用正式版）
 - [ ] **主版本改為「持有至下次再平衡日」**，消除 cohort 重疊（Q11）；確認 Newey-West 與 alpha t 值設定
 - [~] **Q21 驗證：** 已加 PIT winsorization helper 與測試（晚報不進入他人縮尾）；R5 實際公告日版本仍需逐檔 entry，待資料源
-- [ ] **基準改 TAIEX 報酬指數／0050**（Q25），樣本等權保留作對照
+- [ ] **基準改 TAIEX 報酬指數**（Q25；資料源已確認 FinMind `TaiwanStockTotalReturnIndex`，2013–2024 完整），樣本等權保留作對照
+- [x] Q25 資料源實測：FinMind TAIEX 報酬指數 2013-01-02–2024-12-31 共 2,933 筆
 - [ ] **R3 實作：** 1–2 月合併 YoY
 - [x] **R5 重定義：** 實測 FinMind 無可用公告時間；Pilot／目前資料源標 N/A（Q26）
 - [ ] **R7 重定義：** 流動性門檻加倍

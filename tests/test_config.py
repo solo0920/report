@@ -47,6 +47,11 @@ def test_decided_parameters_have_values(base_config: Config, key: str, expected:
     assert base_config.require(key) == expected
 
 
+def test_admin_allowlist_defaults_to_owner(base_config: Config) -> None:
+    """v3.1：本機完整資料只允許管理者帳號；預設只有 solo4study@gmail.com。"""
+    assert base_config.get("auth.admin_emails") == ["solo4study@gmail.com"]
+
+
 def test_missing_value_still_raises(base_config: Config) -> None:
     with pytest.raises(ConfigMissingValue):
         base_config.with_overrides({"surp.sigma_floor": None}).require("surp.sigma_floor")

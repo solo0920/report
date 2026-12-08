@@ -10,6 +10,18 @@ def test_agents_md_is_at_project_root() -> None:
     assert not (PROJECT_ROOT / "docs" / "AGENTS.md").exists()
 
 
+def test_data_policy_docs_exist() -> None:
+    """v3.1 資料條款、Demo 與個股頁規格、官方資料查核需存在。"""
+    for name in (
+        "DATA_TERMS.md",
+        "DEMO_MODE_SPEC.md",
+        "STOCK_PROFILE_SPEC.md",
+        "OFFICIAL_DATA_SPIKE.md",
+    ):
+        assert (PROJECT_ROOT / "docs" / name).is_file(), name
+
+
+
 def test_pilot_v0_manifest_and_versioned_reports() -> None:
     frozen = PROJECT_ROOT / "reports" / "pilot_v0"
     manifest = (frozen / "MANIFEST.md").read_text(encoding="utf-8")

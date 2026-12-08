@@ -6,6 +6,10 @@
 
 - 完整規格：[docs/SPEC.md](docs/SPEC.md)
 - 資料來源與 pilot 宇宙：[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)
+- 官方資料查核：[docs/OFFICIAL_DATA_SPIKE.md](docs/OFFICIAL_DATA_SPIKE.md)
+- 資料條款與 demo 分級：[docs/DATA_TERMS.md](docs/DATA_TERMS.md)
+- Demo 模式：[docs/DEMO_MODE_SPEC.md](docs/DEMO_MODE_SPEC.md)
+- 個股檔案頁：[docs/STOCK_PROFILE_SPEC.md](docs/STOCK_PROFILE_SPEC.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)
 - 協作與硬性規則：[AGENTS.md](AGENTS.md)
 - 決策與限制：[docs/open_questions.md](docs/open_questions.md)

@@ -6,6 +6,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 
 > 本檔已對照 `docs/TASKS.md` 的 D1–D6 與 SPEC v3；舊版 Q2/Q3 曾使用「D2/D3」標籤，
 > 與新 TASKS 的 D2（宇宙來源）、D3（公告日來源）衝突，已移除舊標籤，對照見下表。
+> 官方資料查核與存取政策見 `docs/OFFICIAL_DATA_SPIKE.md`、`docs/DATA_TERMS.md`。
 
 | 編號 | 問題 | 狀態 | 目前處理 |
 |---|---|---|---|
@@ -33,9 +34,16 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q22 | Pilot 選擇偏誤與正式版宇宙來源（D2） | OPEN | Pilot 以 2026 市值／產業挑選；正式版需 point-in-time TWSE+TPEx 完整上市櫃＋下市櫃 |
 | Q23 | 多空報酬口徑 | RESOLVED | 主口徑 50/50（gross 100%），同時報告 100/100；成本扣兩腿 |
 | Q24 | 公告後 1 日籌碼定義 | RESOLVED | 使用進場日當日買賣超／成交量 |
-| Q25 | 市場基準（D4） | OPEN | Pilot 用樣本等權；正式版需 TAIEX 報酬指數或 0050 還原價 |
-| Q26 | 正式版實際公告日來源（D3） | OPEN | FinMind 無可用公告時間；需 MOPS 或其他來源；R5 暫 N/A |
+| Q25 | 市場基準（D4） | DEFAULT | Pilot 用樣本等權；FinMind `TaiwanStockTotalReturnIndex` 2013–2024 實測完整（2,933 筆），Stage 2 改以此為基準；樣本等權保留對照 |
+| Q26 | 正式版實際公告日來源（D3） | OPEN | FinMind 無可用公告時間；需 MOPS 或其他來源；R5 暫 N/A；不得假設可爬網站（Q31） |
 | Q27 | 完整宇宙抓取策略（D5） | OPEN | 免費層限流；需決定付費、分批排程與快取策略 |
+| Q28 | 新聞與公開資訊觀測站重大訊息可得性 | OPEN | 先實測 FinMind 免費層與官方合法管道，再決定是否做 UI；不得爬網站 |
+| Q29 | 財報資料是否有可驗證公告日 | OPEN | 無則個股頁不顯示季度 EPS、毛利率 |
+| Q30 | FinMind 贊助頁條款核對與展示範圍詢問 | OPEN | 使用者處理；見 DATA_TERMS 第 7、8 節 |
+| Q31 | TWSE／TPEx／MOPS 官方資料管道與條款 | OPEN | OpenAPI／data.gov.tw 為 OGDL 1.0；網站查詢頁禁止自動化；歷史 bulk 不足，詳見 OFFICIAL_DATA_SPIKE |
+| Q32 | FinMind 維護時段（週日 00:00–03:00）時區 | OPEN | 確認前抓取排程避開兩個時區 |
+| Q33 | Named Tunnel 所需網域（第二階段） | OPEN | 選做；Quick Tunnel 訪客用 allowed-mail |
+| Q34 | Demo 報告可公開欄位白名單 | DEFAULT | 只放 Tier 1／已授權來源的處理後資訊；原始序列與金額留在本機 |
 
 ## TASKS D1–D6 ↔ Open Questions 對照
 
@@ -74,6 +82,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 - `create_time` **全部為空**；`date` **全部為次月 1 日**，不是逐檔公告日。
 - 因此 FinMind 月營收表無法支援 R5 的實際公告日版本；Pilot R5 標 **N/A**。
 - 正式版若要 R5，需另外接入 MOPS 公告日或可驗證的逐檔公告時間；否則 R5 保持 N/A，不得用主版本充數。
+- 不得假設可自動化爬 TWSE／TPEx／MOPS 網站；資料管道與條款見 Q31、`DATA_TERMS` 第 2、3 節。
 
 ## 尚未完成（正式版前必須處理）
 
@@ -88,12 +97,15 @@ Pilot 只有 97 檔，且以 2026 年市值／產業與現行清單挑選，再�
 3. 以歷史當時可得的宇宙重新執行流動性與存活篩選；
 4. 不以現行市值、現行清單或「目前仍上市」作為回測宇宙條件。
 5. 與 Pilot v0 並列比較，量化宇宙選擇偏誤。
+6. 不得假設可自動化爬 TWSE／TPEx 網站；只能使用 OpenAPI、data.gov.tw 或已確認授權管道（Q31）。
 
 ### Q25 市場基準（D4）
-Pilot 的 alpha/beta 以「樣本等權」為基準，不是大盤。正式版需：
-- TAIEX 報酬指數（含股利）或 0050 還原價；
-- 若只有價格指數，需說明未含股利的偏差；
-- 樣本等權保留作對照，不再作為 alpha 唯一基準。
+Pilot 的 alpha/beta 以「樣本等權」為基準，不是大盤。資料源已確認（2026-12-08）：
+- FinMind `TaiwanStockTotalReturnIndex`（`data_id=TAIEX`）2013-01-02 至 2024-12-31 共 2,933 筆，歷史完整；
+- 這是含股利再投資的報酬指數，適合做 alpha 基準；
+- Stage 2 實作時改用此基準，樣本等權保留作對照；
+- 報告需標示基準名稱、期間與 FinMind 顯名；官方 OpenAPI 只有近期資料，不作長期基準。
+- 若之後改用 0050 還原價，需另做資料源與授權查核。
 
 ### Q27 完整宇宙抓取策略（D5）
 FinMind 免費層有 requests/hour 限制。需決定：
@@ -101,6 +113,26 @@ FinMind 免費層有 requests/hour 限制。需決定：
 2. 分批抓取的排程、優先順序與進度保存；
 3. 失敗重試與資料版本標記；
 4. 抓取期間如何避免部分資料造成結果漂移。
+
+### Q31 官方資料查核（2026-12-08）
+- TWSE／TPEx OpenAPI、data.gov.tw 資料集為 **OGDL 1.0**，可使用與改作，需依條款顯名。
+- 實測 OpenAPI／data.gov.tw 多為**最新快照**：日行情、估值、大盤、月營收、TAIEX 報酬指數都沒有 2013–2024 完整歷史。
+- TWSE／TPEx／MOPS **網站查詢頁**受網站條款限制，不得自動化 bulk 抓取；只能作人工核對。
+- `twstock`、`tw_stocker` 的程式碼授權不等於資料授權；不得作為 demo/public 來源。
+- 詳細實測：`docs/OFFICIAL_DATA_SPIKE.md`。
+- 結論：官方資料可用於 demo 的合規來源與本機核對，但**不足以單獨重建歷史回測**；正式版仍需 FinMind 或已授權歷史 bulk 資料。
+
+### Q34 Demo 報告欄位白名單
+目前預設僅允許：
+- 股票代號／名稱／產業／狀態、宇宙入選原因
+- Q5 入選月數、平均 SURP、Q5 貢獻
+- SURP / YoY 等衍生指標、事件後相對超額
+- 事件日期與來源標示
+不允許：
+- K 線、成交量、均線、KD、RSI、MACD
+- 月營收金額、PBR/PER 序列、法人張數
+- 進出場價格、ADV 等原始數值
+此白名單需經 `docs/DATA_TERMS.md` Tier 1 與 `docs/DEMO_MODE_SPEC.md` 測試確認。
 
 ### Q11 持有期與重疊（階段 2）
 Pilot 固定 20 日，SPEC v3 正式版改為「持有至下次再平衡日開盤」。

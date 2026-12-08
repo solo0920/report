@@ -58,12 +58,20 @@ Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照�
 - **上市／下市日**：以第一筆／最後一筆行情日近似；下市日 = 最後行情日 + 1 天。
 
 ## 4. 樣本與限制
-
 - 訊號期間：2013-01 至 2024-12；樣本內 2013–2019、樣本外 2020–2024。
 - 2024-12 訊號需要 2025 年價格，pilot 價格資料只到 2024-12-31，因此最後可評價 cohort
   約在 2024-10。報告的 142 個月反映此限制。
 - 沒有逐檔公告日，主版本採用 SPEC 第 4 節允許的保守進場：次月 11 日（或之後第一個交易日）。
 - 詳細未決事項見 `docs/open_questions.md`。
+
+## 4.1 官方資料源與 Demo 限制
+
+- TWSE／TPEx OpenAPI、data.gov.tw 資源為 OGDL 1.0，可用於本機與合規 demo，需顯名。
+- 但 OpenAPI／data.gov.tw 多為最新快照；實測無法單獨回補 2013–2024 歷史（見 `docs/OFFICIAL_DATA_SPIKE.md`）。
+- TWSE／TPEx／MOPS 網站查詢頁不得自動化 bulk 抓取；只能人工核對或使用已確認授權管道。
+- `twstock`／`tw_stocker` 的程式碼授權不等於資料授權；不得作為 demo/public 資料源。
+- MBP 本機完整資料（含原始線圖、技術／基本面明細）只可在管理者 Google 登入後顯示；Demo 只放已生成、已凍結、無授權問題的報告。
+- 詳細存取政策：`docs/DATA_TERMS.md`、`docs/DEMO_MODE_SPEC.md`。
 
 ## 5. 重現
 

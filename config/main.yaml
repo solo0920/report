@@ -12,6 +12,12 @@ paths:
   feature_dir: data/features
   reports_dir: reports
 
+auth:
+  # v3.1：本機 8787 管理員 Google 登入 allowlist（只有這些帳號可看完整資料）
+  # Demo 8788 不使用此設定；Demo 只讀已凍結、無授權問題的報告 bundle。
+  admin_emails:
+    - solo4study@gmail.com
+
 sample:
   in_sample_start: "2013-01-01"
   in_sample_end: "2019-12-31"
