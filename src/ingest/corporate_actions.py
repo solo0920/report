@@ -164,6 +164,12 @@ def fetch_actions(
 
 
 def write_actions(frame: pd.DataFrame) -> None:
+    if ACTIONS_PATH.is_file():
+        existing = pd.read_parquet(ACTIONS_PATH)
+        frame = pd.concat([existing, frame], ignore_index=True)
+        frame = frame.drop_duplicates(
+            subset=["stock_id", "event_date", "action_type"], keep="last"
+        )
     ACTIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
     frame.to_parquet(ACTIONS_PATH, index=False)
     print(f"wrote {ACTIONS_PATH} ({len(frame):,} rows)", flush=True)

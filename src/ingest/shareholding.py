@@ -82,6 +82,12 @@ def main() -> None:
     if frame.empty:
         print("no shareholding fetched; keep existing output", flush=True)
         return
+    if OUTPUT.is_file():
+        existing = pd.read_parquet(OUTPUT)
+        frame = pd.concat([existing, frame], ignore_index=True)
+        frame = frame.drop_duplicates(["stock_id", "date"], keep="last").sort_values(
+            ["stock_id", "date"]
+        )
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     frame.to_parquet(OUTPUT, index=False)
     print(f"wrote {OUTPUT} ({len(frame):,} rows, {frame.stock_id.nunique():,} stocks)", flush=True)

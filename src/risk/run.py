@@ -14,6 +14,7 @@ from src.config import PROJECT_ROOT
 from src.risk.data import RiskData, load_risk_data
 from src.risk.exposures import compute_exposures
 from src.risk.model import (
+    attribution,
     bias_statistic,
     fit_factor_model,
     ledoit_wolf_cov,
@@ -121,6 +122,18 @@ def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any
     output.mkdir(parents=True, exist_ok=True)
     model.factor_returns.to_csv(output / "factor_returns.csv")
     model.factor_cov.to_csv(output / "factor_cov.csv")
+    attribution_frame = pd.Series(dtype=float)
+    attribution_month = model.factor_returns.index[-1]
+    latest = exposures.loc[exposures["date"] == attribution_month].set_index("stock_id")
+    weights = _equal_weights(data.monthly_returns.loc[attribution_month], latest.reset_index())
+    if not weights.empty:
+        attribution_frame = attribution(
+            weights,
+            latest.loc[weights.index],
+            model.factor_returns.loc[attribution_month],
+            model.specific_returns.loc[attribution_month],
+        )
+        attribution_frame.to_csv(output / "attribution.csv")
     summary: dict[str, Any] = {
         "generated_at": pd.Timestamp.now().isoformat(),
         "clean_dir": str(clean_dir),
@@ -133,6 +146,11 @@ def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any
         "mean_obs": float(model.n_obs.mean()) if len(model.n_obs) else None,
         "specific_vol_median": float(model.specific_var.median()),
         "validation": validation,
+        "attribution": {
+            "date": str(attribution_month),
+            "total": float(attribution_frame.sum()),
+            "items": {str(key): float(value) for key, value in attribution_frame.items()},
+        },
         "shares_available": data.shares_available,
     }
     (output / "summary.json").write_text(
@@ -153,6 +171,14 @@ def run(clean_dir: Path, *, start: str, end: str, output: Path) -> dict[str, Any
         f"- 平均 R²：{summary['mean_r2']:.3f}",
         f"- specific vol 中位數：{summary['specific_vol_median']:.3f}",
         f"- Size 可用：{data.shares_available}",
+        "",
+        "## 最近月歸因",
+        "",
+        f"日期：{attribution_month}；總貢獻：{float(attribution_frame.sum()):.6f}",
+        "",
+        "| 因子／個股 | 貢獻 |",
+        "|---|---:|",
+        *[f"| {name} | {value:.6f} |" for name, value in attribution_frame.items()],
         "",
         "## 樣本外風險驗證",
         "",
