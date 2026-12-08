@@ -26,8 +26,8 @@ def test_data_policy_docs_exist() -> None:
 
 
 def test_service_scripts_are_executable() -> None:
-    """up.sh／down.sh 需可執行，且 shell 語法正確。"""
-    for name in ("up.sh", "down.sh"):
+    """up.sh／down.sh／restart.sh 需可執行，且 shell 語法正確。"""
+    for name in ("up.sh", "down.sh", "restart.sh"):
         path = PROJECT_ROOT / name
         assert path.is_file(), name
         assert os.access(path, os.X_OK), f"{name} 沒有執行權限"

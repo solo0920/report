@@ -58,6 +58,8 @@ cp .env.example .env
 # 開啟 http://127.0.0.1:8787，以管理者 Google 帳號登入
 
 ./down.sh
+# 修改程式後可自動重啟：
+./restart.sh
 ```
 
 `up.sh` 會在背景啟動，PID 寫入 `.run/console.pid`，log 寫入 `.run/console.log`；
