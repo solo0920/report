@@ -1,0 +1,10 @@
+//@version=6
+indicator("KD", overlay=false)
+length = input.int(9, "Length", minval=2)
+kk = input.int(3, "K Smooth", minval=1)
+dd = input.int(3, "D Smooth", minval=1)
+rsv = ta.stoch(close, high, low, length)
+k = ta.sma(rsv, kk)
+d = ta.sma(k, dd)
+plot(k, "K", color=color.orange)
+plot(d, "D", color=color.blue)

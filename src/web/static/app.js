@@ -21,6 +21,10 @@
       title: "技術指標",
       eyebrow: "INDICATOR CATALOG · TECHNICAL ANALYSIS",
     },
+    code: {
+      title: "程式碼",
+      eyebrow: "CODE VIEWER · LOCAL DRAFT",
+    },
     strategies: {
       title: "交易策略",
       eyebrow: "STRATEGY LIBRARY · REGIME GRADES",
@@ -230,9 +234,11 @@
   };
 
   const currentPage = () => {
-    const key = location.hash.replace(/^#\//, "");
+    const key = location.hash.replace(/^#\//, "").split("?")[0];
     return PAGES[key] ? key : "overview";
   };
+
+  const hashQuery = () => new URLSearchParams(location.hash.split("?")[1] || "");
 
   const setHeader = (page) => {
     const meta = PAGES[page];
@@ -279,6 +285,8 @@
         await renderStock();
       } else if (page === "indicators") {
         await renderIndicators();
+      } else if (page === "code") {
+        await renderCode();
       } else if (page === "strategies") {
         await renderStrategies();
       } else if (page === "universe") {
@@ -700,6 +708,83 @@
     }
   }
 
+  async function renderCode() {
+    const root = pageRoot("code");
+    const params = hashQuery();
+    const kind = params.get("kind") || "indicator";
+    const key = params.get("key") || "sma";
+    const language = params.get("language") || "python";
+    root.innerHTML = '<div class="empty">載入程式碼中…</div>';
+    try {
+      const payload = await api(`/api/code/${encodeURIComponent(kind)}/${encodeURIComponent(key)}?language=${encodeURIComponent(language)}`);
+      const source = payload.draft ?? payload.source;
+      root.innerHTML = `
+        <section class="code-shell">
+          <div class="code-head">
+            <div>
+              <a class="back-link" href="#/${kind === "indicator" ? "indicators" : "strategies"}">← 回${kind === "indicator" ? "技術指標" : "交易策略"}</a>
+              <h2>${esc(payload.title)} <span class="pill default">${esc(kind)}</span> <span class="pill default">${esc(payload.language_label)}</span></h2>
+              <p><code>${esc(payload.path)}</code> · ${payload.draft ? "正在編輯本機草稿" : "內建原始碼（唯讀）"}</p>
+            </div>
+            <div class="code-actions">
+              <button type="button" class="btn primary small" id="code-save">儲存草稿</button>
+              <button type="button" class="btn ghost small" id="code-reset">還原內建</button>
+              <button type="button" class="btn ghost small" id="code-copy">複製</button>
+            </div>
+          </div>
+          <div class="code-langs">
+            ${(payload.supported_languages || []).map((item) => `<button type="button" class="${item.key === payload.language ? "active" : ""}" data-code-language="${esc(item.key)}">${esc(item.label)}</button>`).join("")}
+          </div>
+          <div class="code-banner ${payload.executable ? "" : "warn"}">${payload.executable ? "Python 版本是本機回測引擎。" : `${esc(payload.language_label)} 只供檢視／編輯／保存，本機不執行；回測請使用 Python 版本。`} 草稿只儲存在本機 <code>config/code_drafts/</code>，不會自動執行或影響回測。</div>
+          <textarea id="code-editor" class="code-editor" spellcheck="false" wrap="off">${esc(source)}</textarea>
+          <div class="code-foot">
+            <span id="code-status" class="faint">${payload.draft ? "草稿已載入" : "內建原始碼"}</span>
+            <span class="faint">${esc(payload.note || "")}</span>
+          </div>
+        </section>`;
+      document.querySelectorAll("[data-code-language]").forEach((button) => {
+        button.addEventListener("click", () => {
+          location.hash = `#/code?kind=${encodeURIComponent(kind)}&key=${encodeURIComponent(key)}&language=${encodeURIComponent(button.dataset.codeLanguage)}`;
+          renderCode();
+        });
+      });
+      $("#code-save").addEventListener("click", async () => {
+        const status = $("#code-status");
+        if (status) status.textContent = "儲存中…";
+        try {
+          await api(`/api/code/${encodeURIComponent(kind)}/${encodeURIComponent(key)}/draft?language=${encodeURIComponent(language)}`, {
+            method: "POST",
+            body: JSON.stringify({ source: $("#code-editor").value }),
+          });
+          if (status) status.textContent = "草稿已儲存（未執行）";
+          showToast("草稿已儲存，尚未執行");
+        } catch (error) {
+          if (status) status.textContent = `儲存失敗：${error.message}`;
+        }
+      });
+      $("#code-reset").addEventListener("click", async () => {
+        const status = $("#code-status");
+        try {
+          await api(`/api/code/${encodeURIComponent(kind)}/${encodeURIComponent(key)}/draft?language=${encodeURIComponent(language)}`, { method: "DELETE" });
+          $("#code-editor").value = payload.source;
+          if (status) status.textContent = "已還原內建原始碼";
+        } catch (error) {
+          if (status) status.textContent = `還原失敗：${error.message}`;
+        }
+      });
+      $("#code-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText($("#code-editor").value);
+          showToast("程式碼已複製");
+        } catch (error) {
+          showToast(`複製失敗：${error.message}`, true);
+        }
+      });
+    } catch (error) {
+      root.innerHTML = `<div class="panel error-panel"><p>${esc(error.message)}</p></div>`;
+    }
+  }
+
   async function renderIndicators() {
     const root = pageRoot("indicators");
     root.innerHTML = `
@@ -726,6 +811,7 @@
           <p>${esc(item.description)}</p>
           <div class="indicator-params">${Object.entries(item.params || {}).map(([key, value]) => `<span>${esc(key)} = ${esc(value)}</span>`).join("")}</div>
           <small>${esc(item.usage || "")}</small>
+          <a class="indicator-code-link" href="#/code?kind=indicator&key=${encodeURIComponent(item.key)}">程式碼 →</a>
         </article>`).join("") || '<div class="empty">尚無指標</div>';
     } catch (error) {
       $("#indicator-list").innerHTML = `<div class="panel error-panel"><p>${esc(error.message)}</p></div>`;
@@ -839,7 +925,10 @@
       root.innerHTML = `
         <div class="panel strategy-manage">
           <div class="panel-head"><div><h3>${esc(detail.label)} · 管理</h3><p>${esc(detail.description)}</p></div>
-            <a class="btn ghost small" href="/stocks/2330?strategy=${encodeURIComponent(key)}" target="_blank" rel="noreferrer">個股圖表看訊號 ↗</a></div>
+            <div class="strategy-head-actions">
+              <a class="btn ghost small" href="#/code?kind=strategy&key=${encodeURIComponent(key)}">程式碼</a>
+              <a class="btn ghost small" href="/stocks/2330?strategy=${encodeURIComponent(key)}" target="_blank" rel="noreferrer">個股圖表看訊號 ↗</a>
+            </div></div>
           <div class="strategy-form">
             <label>狀態 <select id="strategy-edit-status">
               ${["active", "draft", "archived"].map((value) => `<option value="${value}" ${detail.status === value ? "selected" : ""}>${STRATEGY_STATUS_LABELS[value]}</option>`).join("")}

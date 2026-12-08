@@ -93,6 +93,9 @@
 - [ ] 可驗證歷史利率資料
 - [ ] 策略版本／回測歷史保存
 - [ ] 使用者自訂策略沙箱
+- [x] 回測引擎架構評估（`docs/BACKTEST_ENGINE_EVALUATION.md`）
+- [ ] Python 回測熱點優化（P0）
+- [ ] Rust backtest-core POC（P2；需 parity test）
 
 ## 階段 5：交付與面試準備
 - [ ] 核心圖一張、一頁摘要

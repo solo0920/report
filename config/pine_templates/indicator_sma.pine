@@ -1,0 +1,4 @@
+//@version=6
+indicator("SMA", overlay=true)
+length = input.int(20, "Length", minval=1)
+plot(ta.sma(close, length), "SMA", color=color.new(color.teal, 0))

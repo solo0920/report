@@ -37,6 +37,7 @@ notebooks/**/*.ipynb_checkpoints/
 
 # 策略管理本機 override
 config/strategy_overrides.yaml
+config/code_drafts/
 
 # 編輯器
 .vscode/

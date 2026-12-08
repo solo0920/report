@@ -370,6 +370,51 @@ def test_indicator_catalog(client: TestClient) -> None:
     assert all("params" in item and "description" in item for item in items)
 
 
+def test_code_viewer_and_draft(client: TestClient) -> None:
+    view = client.get("/api/code/indicator/sma")
+    assert view.status_code == 200
+    assert "def sma" in view.json()["source"]
+    assert view.json()["path"].endswith("src/indicators/technical.py")
+
+    strategy = client.get("/api/code/strategy/sma_cross")
+    assert strategy.status_code == 200
+    assert "def generate_signals" in strategy.json()["source"]
+
+    saved = client.post(
+        "/api/code/indicator/sma/draft",
+        json={"source": "def sma(values, window):\n    return values\n"},
+    )
+    assert saved.status_code == 200
+    assert client.get("/api/code/indicator/sma").json()["draft"].startswith("def sma")
+    deleted = client.delete("/api/code/indicator/sma/draft")
+    assert deleted.status_code == 200
+    assert client.get("/api/code/indicator/sma").json()["draft"] is None
+    assert client.get("/api/code/indicator/nope").status_code == 404
+
+    pine = client.get("/api/code/strategy/sma_cross", params={"language": "pine"})
+    assert pine.status_code == 200
+    assert "//@version=6" in pine.json()["source"]
+    assert pine.json()["executable"] is False
+    power = client.get(
+        "/api/code/indicator/sma", params={"language": "powerlanguage"}
+    )
+    assert power.status_code == 200
+    assert "Plot1" in power.json()["source"]
+
+    saved_pine = client.post(
+        "/api/code/strategy/sma_cross/draft",
+        params={"language": "pine"},
+        json={"source": "//@version=6\nstrategy('draft')"},
+    )
+    assert saved_pine.status_code == 200
+    assert client.get(
+        "/api/code/strategy/sma_cross", params={"language": "pine"}
+    ).json()["draft"].startswith("//@version=6")
+    client.delete(
+        "/api/code/strategy/sma_cross/draft", params={"language": "pine"}
+    )
+
+
 def test_stock_events_and_fundamentals(client: TestClient) -> None:
     events = client.get(
         "/api/stocks/2330/events", params={"version": "pilot_v1_method"}

@@ -1,0 +1,14 @@
+//@version=6
+strategy("Bollinger Reversion", overlay=true)
+length = input.int(20, "Length", minval=2)
+mult = input.float(2.0, "Std Dev", minval=0.5, step=0.1)
+basis = ta.sma(close, length)
+dev = mult * ta.stdev(close, length)
+lower = basis - dev
+if ta.crossunder(close, lower)
+    strategy.entry("Long", strategy.long)
+if ta.crossover(close, basis)
+    strategy.close("Long")
+plot(basis, "Basis")
+plot(basis + dev, "Upper")
+plot(lower, "Lower")

@@ -1,0 +1,8 @@
+//@version=6
+indicator("Pivot High / Low", overlay=true)
+left = input.int(5, "Left bars", minval=1)
+right = input.int(5, "Right bars", minval=1)
+ph = ta.pivothigh(high, left, right)
+pl = ta.pivotlow(low, left, right)
+plotshape(not na(ph), "Pivot High", style=shape.labeldown, location=location.abovebar, color=color.orange, text="H")
+plotshape(not na(pl), "Pivot Low", style=shape.labelup, location=location.belowbar, color=color.teal, text="L")

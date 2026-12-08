@@ -1,0 +1,11 @@
+//@version=6
+strategy("RSI Reversion", overlay=false)
+length = input.int(14, "Length", minval=2)
+entry = input.float(30, "Entry", minval=1, maxval=99)
+exit = input.float(50, "Exit", minval=1, maxval=99)
+r = ta.rsi(close, length)
+if ta.crossunder(r, entry)
+    strategy.entry("Long", strategy.long)
+if ta.crossover(r, exit)
+    strategy.close("Long")
+plot(r, "RSI")

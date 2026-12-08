@@ -736,3 +736,23 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .indicator-params { display: flex; flex-wrap: wrap; gap: 5px; }
 .indicator-params span { color: var(--teal); border: 1px solid rgba(94,234,212,.2); background: rgba(94,234,212,.06); border-radius: 6px; padding: 3px 6px; font-size: 9px; }
 .indicator-card small { color: var(--faint); font-size: 10px; }
+
+/* 程式碼檢視／草稿 */
+.indicator-code-link { color: var(--teal); font-size: 10px; text-decoration: none; margin-top: 2px; }
+.strategy-head-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.code-shell { display: flex; flex-direction: column; gap: 12px; }
+.code-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; }
+.code-head h2 { margin: 6px 0; font-size: 22px; }
+.code-head p { margin: 0; color: var(--muted); font-size: 11px; }
+.code-head code { color: var(--teal); }
+.code-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.code-banner { padding: 10px 12px; border: 1px solid rgba(251,191,36,.22); border-radius: 9px; background: rgba(251,191,36,.05); color: #fcd34d; font-size: 11px; }
+.code-editor { width: 100%; min-height: 62vh; resize: vertical; background: #070b10; color: #dbe7f3; border: 1px solid var(--border); border-radius: 10px; padding: 14px; font: 12px/1.55 "SFMono-Regular", Menlo, Consolas, monospace; tab-size: 4; }
+.code-editor:focus { outline: 1px solid rgba(94,234,212,.35); }
+.code-foot { display: flex; justify-content: space-between; gap: 12px; font-size: 10px; }
+
+/* 程式碼語言切換 */
+.code-langs { display: flex; gap: 6px; flex-wrap: wrap; }
+.code-langs button { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 11px; cursor: pointer; }
+.code-langs button.active { color: var(--teal); border-color: rgba(94,234,212,.4); background: rgba(94,234,212,.06); }
+.code-banner.warn { border-color: rgba(251,191,36,.3); background: rgba(251,191,36,.06); color: #fcd34d; }
