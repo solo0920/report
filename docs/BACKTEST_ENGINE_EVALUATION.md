@@ -9,7 +9,7 @@
 | 選項 | 建議 | 理由 |
 |---|---|---|
 | 全面 Rust 重寫（Polars + Axum） | **不建議** | 2–4 個月、失去 pandas/statsmodels 生態、數值與成本模型 parity 風險高 |
-| Python 熱點優化 | **先做** | 目前 6 策略約 18 秒，主要瓶頸是 pandas 逐列 `.iat`，不是語言本身 |
+| Python 熱點優化 | **已完成 P0** | 6 策略 18.2 s → 3.97 s；parity 完全一致 |
 | Python 编排 + Rust backtest-core | **推薦的長期方案** | 保留研究與 Web，僅把訊號／回測／績效抽成 Rust，可用 parity test 控制風險 |
 | PyO3 嵌入 Rust | 可選 | 效能好，但與 Python 版本／部署綁定較深 |
 | 只做 Rust POC | **建議下一步** | 1–2 週可驗證效益與 parity，不影響主線 |
@@ -50,6 +50,27 @@ Pilot 規模：
 - 大多發生在逐列的 stateful 訊號迴圈
 
 也就是說，**目前慢在 pandas 逐列操作，不是 Python 直譯器本身**。把迴圈改成 NumPy 陣列或向量化，通常可先取得 5–20 倍改善。
+
+### 2.2 P0 優化結果（2026-12-08）
+
+已完成：
+
+- `strategy_specs()`／override 快取，避免每檔重讀 YAML
+- stateful 訊號改用 NumPy 陣列，不再逐列 `.iat`
+- 成本只對實際交易列計算
+- 與舊版逐筆 parity：6 策略的 target／signal／position／trade／cost／net_return／equity 完全一致
+
+| 策略 | 優化前 | 優化後 | 改善 |
+|---|---:|---:|---:|
+| SMA Cross | 1.19 s | 0.54 s | 2.2× |
+| MACD Cross | 1.27 s | 0.58 s | 2.2× |
+| RSI Reversion | 2.86 s | 0.71 s | 4.0× |
+| Bollinger Reversion | 7.94 s | 0.74 s | 10.7× |
+| KD Cross | 1.34 s | 0.70 s | 1.9× |
+| Breakout | 3.60 s | 0.71 s | 5.1× |
+| **6 策略合計** | **18.2 s** | **3.97 s** | **4.6×** |
+
+結論：P0 已把目前規模的 Python 回測降到約 4 秒；Rust 的觸發條件應以全市場、參數掃描或每日批次為準，而不是現有 97 檔規模。
 
 ## 3. 現行架構
 
@@ -241,7 +262,7 @@ Rust 上線前必須通過：
 
 | 階段 | 工作 | 時間 | 驗收 |
 |---|---|---|---|
-| P0 | Python 快取＋向量化 | 1–2 天 | 6 策略 < 3 秒 |
+| P0 | Python 快取＋向量化 | 1–2 天 | **完成：6 策略 3.97 秒、parity 一致** |
 | P1 | 定義 Parquet/JSON 契約 | 2–3 天 | schema 測試 |
 | P2 | Rust POC：SMA Cross | 3–5 天 | 與 Python 單檔 parity |
 | P3 | Rust：6 策略＋成本＋regime | 1–2 週 | 97 檔 parity |

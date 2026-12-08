@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
@@ -33,11 +34,13 @@ class StrategySpec:
     builtin: bool = True
 
 
+@lru_cache(maxsize=1)
 def load_strategy_config() -> dict[str, Any]:
     payload = yaml.safe_load(STRATEGY_CONFIG.read_text(encoding="utf-8")) or {}
     return payload
 
 
+@lru_cache(maxsize=1)
 def _load_overrides() -> dict[str, Any]:
     if not OVERRIDES_CONFIG.is_file():
         return {}
@@ -46,6 +49,7 @@ def _load_overrides() -> dict[str, Any]:
     return values if isinstance(values, dict) else {}
 
 
+@lru_cache(maxsize=1)
 def strategy_specs() -> list[StrategySpec]:
     payload = load_strategy_config().get("strategies", {})
     overrides = _load_overrides()
@@ -129,6 +133,7 @@ def save_strategy_override(
         encoding="utf-8",
     )
     temp.replace(OVERRIDES_CONFIG)
+    _clear_strategy_caches()
 
 
 def reset_strategy_override(key: str) -> None:
@@ -139,6 +144,13 @@ def reset_strategy_override(key: str) -> None:
         yaml.safe_dump({"strategies": overrides}, allow_unicode=True, sort_keys=False),
         encoding="utf-8",
     )
+    _clear_strategy_caches()
+
+
+def _clear_strategy_caches() -> None:
+    load_strategy_config.cache_clear()
+    _load_overrides.cache_clear()
+    strategy_specs.cache_clear()
 
 
 def strategy_detail(key: str) -> dict[str, Any]:
@@ -161,6 +173,15 @@ def strategy_detail(key: str) -> dict[str, Any]:
     }
 
 
+def _entry_exit(target: np.ndarray) -> np.ndarray:
+    """由目標部位陣列產生 1=進場、-1=出場、0=不變。"""
+    signal = np.zeros(len(target), dtype=np.int8)
+    if len(target):
+        signal[0] = target[0]
+        signal[1:] = target[1:] - target[:-1]
+    return signal
+
+
 def generate_signals(
     prices: pd.DataFrame, key: str, params: dict[str, Any] | None = None
 ) -> pd.DataFrame:
@@ -174,14 +195,15 @@ def generate_signals(
     frame["date"] = pd.to_datetime(frame["date"])
     frame = frame.sort_values("date").reset_index(drop=True)
     close = frame["close_adj"].astype(float)
-    target = pd.Series(0, index=frame.index, dtype=int)
-    signal = pd.Series(0, index=frame.index, dtype=int)
+    length = len(frame)
+    target = np.zeros(length, dtype=np.int8)
+    signal = np.zeros(length, dtype=np.int8)
 
     if key == "sma_cross":
         fast = sma(close, int(merged["fast"]))
         slow = sma(close, int(merged["slow"]))
-        target = (fast > slow).fillna(False).astype(int)
-        signal = target.diff().fillna(target).astype(int)
+        target = (fast > slow).fillna(False).to_numpy(dtype=bool).astype(np.int8)
+        signal = _entry_exit(target)
     elif key == "macd_cross":
         values = macd(
             close,
@@ -189,38 +211,46 @@ def generate_signals(
             slow=int(merged["slow"]),
             signal=int(merged["signal"]),
         )
-        target = (values["macd"] > values["signal"]).fillna(False).astype(int)
-        signal = target.diff().fillna(target).astype(int)
+        target = (
+            (values["macd"] > values["signal"])
+            .fillna(False)
+            .to_numpy(dtype=bool)
+            .astype(np.int8)
+        )
+        signal = _entry_exit(target)
     elif key == "rsi_reversion":
-        values = rsi(close, int(merged["window"]))
-        holding = False
+        values = rsi(close, int(merged["window"])).to_numpy(dtype=float)
+        holding = 0
         for index, value in enumerate(values):
-            if pd.isna(value):
-                target.iat[index] = int(holding)
+            if np.isnan(value):
+                target[index] = holding
                 continue
             if not holding and value < float(merged["entry"]):
-                holding = True
-                signal.iat[index] = 1
+                holding = 1
+                signal[index] = 1
             elif holding and value > float(merged["exit"]):
-                holding = False
-                signal.iat[index] = -1
-            target.iat[index] = int(holding)
+                holding = 0
+                signal[index] = -1
+            target[index] = holding
     elif key == "bollinger_reversion":
         bands = bollinger(
             close, window=int(merged["window"]), num_std=float(merged["std"])
         )
-        holding = False
-        for index in range(len(frame)):
-            if pd.isna(bands["lower"].iat[index]):
-                target.iat[index] = int(holding)
+        close_values = close.to_numpy(dtype=float)
+        lower = bands["lower"].to_numpy(dtype=float)
+        middle = bands["middle"].to_numpy(dtype=float)
+        holding = 0
+        for index in range(length):
+            if np.isnan(lower[index]):
+                target[index] = holding
                 continue
-            if not holding and close.iat[index] < bands["lower"].iat[index]:
-                holding = True
-                signal.iat[index] = 1
-            elif holding and close.iat[index] > bands["middle"].iat[index]:
-                holding = False
-                signal.iat[index] = -1
-            target.iat[index] = int(holding)
+            if not holding and close_values[index] < lower[index]:
+                holding = 1
+                signal[index] = 1
+            elif holding and close_values[index] > middle[index]:
+                holding = 0
+                signal[index] = -1
+            target[index] = holding
     elif key == "kd_cross":
         values = kd(
             frame["high_adj"].astype(float),
@@ -230,29 +260,49 @@ def generate_signals(
             k_smooth=int(merged["k_smooth"]),
             d_smooth=int(merged["d_smooth"]),
         )
-        target = (values["k"] > values["d"]).fillna(False).astype(int)
-        signal = target.diff().fillna(target).astype(int)
+        target = (
+            (values["k"] > values["d"])
+            .fillna(False)
+            .to_numpy(dtype=bool)
+            .astype(np.int8)
+        )
+        signal = _entry_exit(target)
     elif key == "breakout":
         window = int(merged["window"])
-        upper = frame["high_adj"].astype(float).rolling(window, min_periods=window).max().shift(1)
-        lower = frame["low_adj"].astype(float).rolling(window, min_periods=window).min().shift(1)
-        holding = False
-        for index in range(len(frame)):
-            if pd.isna(upper.iat[index]):
-                target.iat[index] = int(holding)
+        upper = (
+            frame["high_adj"]
+            .astype(float)
+            .rolling(window, min_periods=window)
+            .max()
+            .shift(1)
+            .to_numpy(dtype=float)
+        )
+        lower = (
+            frame["low_adj"]
+            .astype(float)
+            .rolling(window, min_periods=window)
+            .min()
+            .shift(1)
+            .to_numpy(dtype=float)
+        )
+        close_values = close.to_numpy(dtype=float)
+        holding = 0
+        for index in range(length):
+            if np.isnan(upper[index]):
+                target[index] = holding
                 continue
-            if not holding and close.iat[index] > upper.iat[index]:
-                holding = True
-                signal.iat[index] = 1
-            elif holding and close.iat[index] < lower.iat[index]:
-                holding = False
-                signal.iat[index] = -1
-            target.iat[index] = int(holding)
+            if not holding and close_values[index] > upper[index]:
+                holding = 1
+                signal[index] = 1
+            elif holding and close_values[index] < lower[index]:
+                holding = 0
+                signal[index] = -1
+            target[index] = holding
     else:  # pragma: no cover - 由上面的 registry 限定
         raise ValueError(f"未實作策略：{key}")
 
-    frame["target"] = target
-    frame["signal"] = signal
+    frame["target"] = target.astype(int)
+    frame["signal"] = signal.astype(int)
     frame["reason"] = np.where(signal > 0, "entry", np.where(signal < 0, "exit", ""))
     return frame
 
@@ -276,21 +326,20 @@ def backtest_stock(
     frame["position"] = frame["target"].shift(1).fillna(0).astype(int)
     frame["trade"] = frame["position"].diff().fillna(frame["position"]).astype(int)
     frame["adv60"] = frame["turnover_twd"].rolling(60, min_periods=20).mean().shift(1)
-    costs = []
-    for row in frame.itertuples(index=False):
-        if row.trade == 0 or not np.isfinite(row.adv60):
-            costs.append(0.0)
-        else:
-            costs.append(
-                trade_cost(
-                    value,
-                    is_buy=row.trade > 0,
-                    cfg=cfg,
-                    adv_twd=float(row.adv60),
-                )
-                / value
+    trade = frame["trade"].to_numpy(dtype=np.int64)
+    adv = frame["adv60"].to_numpy(dtype=float)
+    cost = np.zeros(len(frame), dtype=float)
+    for index in np.flatnonzero((trade != 0) & np.isfinite(adv)):
+        cost[index] = (
+            trade_cost(
+                value,
+                is_buy=trade[index] > 0,
+                cfg=cfg,
+                adv_twd=float(adv[index]),
             )
-    frame["cost"] = costs
+            / value
+        )
+    frame["cost"] = cost
     frame["net_return"] = frame["position"] * frame["open_return"].fillna(0.0) - frame["cost"]
     frame["equity"] = (1.0 + frame["net_return"]).cumprod()
     return frame

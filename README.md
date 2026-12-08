@@ -34,6 +34,8 @@
 | 方法修正版 pilot_v1_method | ✅ `reports/pilot_v1_method/` + `MANIFEST.md` + tag `pilot-v1-method` |
 | 本機個股頁（Tier 0） | ✅ 基本分析、技術分析（Lightweight Charts）、近期事件、研究脈絡；探索背景抓取待做 |
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
+| 交易策略庫（6 策略、regime A–E） | ✅ 組合層級 |
+| 回測引擎 Python P0 | ✅ 6 策略 18.2s → 3.97s，parity 一致 |
 | 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（122/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 

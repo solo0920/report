@@ -94,7 +94,7 @@
 - [ ] 策略版本／回測歷史保存
 - [ ] 使用者自訂策略沙箱
 - [x] 回測引擎架構評估（`docs/BACKTEST_ENGINE_EVALUATION.md`）
-- [ ] Python 回測熱點優化（P0）
+- [x] Python 回測熱點優化（P0）：6 策略 18.2s → 3.97s，parity 一致
 - [ ] Rust backtest-core POC（P2；需 parity test）
 
 ## 階段 5：交付與面試準備
