@@ -92,7 +92,9 @@
 ```bash
 uv run pytest
 uv run ruff check .
-uv run python -m src.web.app            # 啟動控制台 127.0.0.1:8787
+./up.sh                                  # 背景啟動控制台（Google OAuth）
+./down.sh                                # 停止控制台
+uv run python -m src.web.app             # 前景啟動（除錯用）
 uv run python -m src.research.full      # 一鍵重跑（快取優先）
 uv run python -m src.ingest.run
 uv run python -m src.inference.run_main

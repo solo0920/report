@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+
 from src.config import PROJECT_ROOT
 
 
@@ -20,6 +23,21 @@ def test_data_policy_docs_exist() -> None:
     ):
         assert (PROJECT_ROOT / "docs" / name).is_file(), name
 
+
+
+def test_service_scripts_are_executable() -> None:
+    """up.sh／down.sh 需可執行，且 shell 語法正確。"""
+    for name in ("up.sh", "down.sh"):
+        path = PROJECT_ROOT / name
+        assert path.is_file(), name
+        assert os.access(path, os.X_OK), f"{name} 沒有執行權限"
+        result = subprocess.run(
+            ["bash", "-n", str(path)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, f"{name} 語法錯誤：{result.stderr}"
 
 
 def test_pilot_v0_manifest_and_versioned_reports() -> None:

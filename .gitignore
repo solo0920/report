@@ -27,6 +27,10 @@ notebooks/**/*.ipynb_checkpoints/
 # Secrets（Google OAuth client id／secret 只從環境變數讀取）
 .env
 .env.*
+!.env.example
+
+# 本機服務狀態
+.run/
 
 # 編輯器
 .vscode/

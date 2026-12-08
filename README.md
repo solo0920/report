@@ -45,18 +45,26 @@
 一次性設定（Google Cloud Console → OAuth 用戶端 → Web application）：
 
 - 授權重新導向 URI：`http://127.0.0.1:8787/auth/callback`
+- 「已授權的 JavaScript 來源」留空即可（伺服器端流程不需要）
 - 只允許 `config/main.yaml` 的 `auth.admin_emails`（預設 `solo4study@gmail.com`）
 
 ```bash
-uv sync
-export GOOGLE_OAUTH_CLIENT_ID="..."
-export GOOGLE_OAUTH_CLIENT_SECRET="..."
-uv run python -m src.web.app
+cp .env.example .env
+# 編輯 .env，填入 GOOGLE_OAUTH_CLIENT_ID 與 GOOGLE_OAUTH_CLIENT_SECRET
+
+./up.sh
 # 開啟 http://127.0.0.1:8787，以管理者 Google 帳號登入
+
+./down.sh
 ```
 
+`up.sh` 會在背景啟動，PID 寫入 `.run/console.pid`，log 寫入 `.run/console.log`；
+若 8787 已被同一個控制台佔用會直接回報，不會重複啟動。
+`down.sh` 會先送 SIGTERM，逾時才 SIGKILL；若 8787 被非預期程式佔用，需明確使用
+`./down.sh --force`。
+
 Session 儲存在本機記憶體，預設 8 小時；重新啟動控制台後需重新登入。
-Client secret 只從環境變數讀取，不寫入 git。
+Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 
 控制台功能：
 
