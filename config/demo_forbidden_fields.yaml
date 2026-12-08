@@ -1,0 +1,23 @@
+# Demo Tier 1 欄位黑名單：任何 JSON key 命中即拒絕 bundle。
+# 只列原始序列／金額／價格／籌碼張數／個股報酬欄位；衍生統計不在此列。
+fields:
+  - entry_price
+  - exit_price
+  - open_adj
+  - high_adj
+  - low_adj
+  - close_adj
+  - volume_shares
+  - turnover_twd
+  - adv60_twd
+  - revenue
+  - pbr
+  - per
+  - dividend_yield
+  - foreign_net_shares
+  - trust_net_shares
+  - weight
+  - gross_return
+  - contribution
+  - benchmark_entry_close
+  - benchmark_exit_close

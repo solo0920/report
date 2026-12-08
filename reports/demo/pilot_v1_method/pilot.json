@@ -1,0 +1,16 @@
+{
+  "universe": 97,
+  "current": 84,
+  "delisted": 13,
+  "data_start": "2011-01-03",
+  "data_end": "2024-12-31",
+  "data_source": "FinMind API v4（免費層）",
+  "announcement_policy": "conservative",
+  "entry_rule": "次月 11 日（或之後第一個交易日）開盤",
+  "holding_policy": "next_rebalance",
+  "holding_days": null,
+  "holding_label": "持有至下次再平衡日開盤",
+  "benchmark": "TAIEX 報酬指數（FinMind TaiwanStockTotalReturnIndex，close-to-close）",
+  "portfolio_value_twd": 100000000.0,
+  "cost_model": "手續費 0.1425%×0.6（最低 20 元）＋證交稅 0.3%＋ADV 分級滑價"
+}

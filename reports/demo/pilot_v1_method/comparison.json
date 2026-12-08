@@ -1,0 +1,34 @@
+{
+  "previous": {
+    "version": "—",
+    "holding": "固定持有 20 個交易日",
+    "benchmark": "樣本等權",
+    "n_months": 142,
+    "long_short_net_ann": -0.05621114747559708,
+    "long_short_sharpe": -0.8662361747448069,
+    "q5_net_ann": 0.111417629623215,
+    "q5_excess_ann": 0.09010846860021382,
+    "q5_excess_taiex_ann": null,
+    "q5_alpha_ann": 0.08637758377051173,
+    "q5_alpha_t": 3.854800473188928,
+    "q5_alpha_vs_universe_ann": null,
+    "q5_alpha_vs_universe_t": null,
+    "benchmark_ann": null
+  },
+  "current": {
+    "version": "pilot_v1_method",
+    "holding": "持有至下次再平衡日開盤",
+    "benchmark": "TAIEX 報酬指數（FinMind TaiwanStockTotalReturnIndex，close-to-close）",
+    "n_months": 142,
+    "long_short_net_ann": -0.053995470793229416,
+    "long_short_sharpe": -0.7820238612851946,
+    "q5_net_ann": 0.12345651640252453,
+    "q5_excess_ann": 0.09295623219590032,
+    "q5_excess_taiex_ann": -0.010522664508427093,
+    "q5_alpha_ann": 0.001832468411288925,
+    "q5_alpha_t": 0.053358524245814075,
+    "q5_alpha_vs_universe_ann": 0.0866891428744471,
+    "q5_alpha_vs_universe_t": 3.7313805493940664,
+    "benchmark_ann": 0.13409946950122587
+  }
+}

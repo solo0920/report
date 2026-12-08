@@ -1,0 +1,30 @@
+[
+  {
+    "portfolio_value_twd": 100000000.0,
+    "ann_return": -0.0539954708,
+    "sharpe": -0.7820238613,
+    "max_drawdown": -0.5514477703,
+    "avg_invested": 1.0
+  },
+  {
+    "portfolio_value_twd": 500000000.0,
+    "ann_return": -0.0776055166,
+    "sharpe": -0.7667988902,
+    "max_drawdown": -0.7088695326,
+    "avg_invested": 0.7815233449
+  },
+  {
+    "portfolio_value_twd": 1000000000.0,
+    "ann_return": -0.0693516863,
+    "sharpe": -0.7354910247,
+    "max_drawdown": -0.6610620951,
+    "avg_invested": 0.5541627837
+  },
+  {
+    "portfolio_value_twd": 5000000000.0,
+    "ann_return": -0.0246580501,
+    "sharpe": -0.8262737839,
+    "max_drawdown": -0.3074672857,
+    "avg_invested": 0.1473531192
+  }
+]

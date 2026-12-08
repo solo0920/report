@@ -1,0 +1,146 @@
+{
+  "n_stocks": 93,
+  "n_industries": 31,
+  "positive_total": 3.098401716181746,
+  "negative_total": -0.1654796540594561,
+  "top5_positive_share": 0.21589047663474437,
+  "top5_abs_share": 0.20494477201631686,
+  "top3_industry_share": 0.46177191844338317,
+  "hhi_abs": 0.023650573728485873,
+  "avg_max_stock_share": 0.26125764134601004,
+  "max_month_stock_share": 0.7844772542405252,
+  "top_stocks": [
+    {
+      "stock_id": "2382",
+      "name": "廣達",
+      "industry": "電子工業",
+      "abs_share": 0.04893700875172556,
+      "positive_share": 0.0515506399140913,
+      "q5_contribution": 0.1597245911800877
+    },
+    {
+      "stock_id": "2383",
+      "name": "台光電",
+      "industry": "電子工業",
+      "abs_share": 0.0410624029949927,
+      "positive_share": 0.04325546666616669,
+      "q5_contribution": 0.13402281215269318
+    },
+    {
+      "stock_id": "3481",
+      "name": "群創",
+      "industry": "光電業",
+      "abs_share": 0.03964969556887723,
+      "positive_share": 0.04176730926371669,
+      "q5_contribution": 0.12941190270299352
+    },
+    {
+      "stock_id": "3008",
+      "name": "大立光",
+      "industry": "光電業",
+      "abs_share": 0.038795762126711424,
+      "positive_share": 0.04086776888496116,
+      "q5_contribution": 0.1266247652496826
+    },
+    {
+      "stock_id": "3017",
+      "name": "奇鋐",
+      "industry": "電子工業",
+      "abs_share": 0.03649990257400996,
+      "positive_share": 0.03844929190580851,
+      "q5_contribution": 0.11913135202692998
+    },
+    {
+      "stock_id": "3653",
+      "name": "健策",
+      "industry": "電子工業",
+      "abs_share": 0.03608528260918695,
+      "positive_share": 0.038012527889106515,
+      "q5_contribution": 0.1177780816480141
+    },
+    {
+      "stock_id": "2317",
+      "name": "鴻海",
+      "industry": "其他電子業",
+      "abs_share": 0.0354167981480806,
+      "positive_share": 0.037308340963471354,
+      "q5_contribution": 0.11559622766911337
+    },
+    {
+      "stock_id": "2454",
+      "name": "聯發科",
+      "industry": "半導體業",
+      "abs_share": 0.03412714055370559,
+      "positive_share": 0.03594980524672191,
+      "q5_contribution": 0.11138693827284268
+    },
+    {
+      "stock_id": "1519",
+      "name": "華城",
+      "industry": "電機機械",
+      "abs_share": 0.033840149853545234,
+      "positive_share": 0.035647486927314245,
+      "q5_contribution": 0.11045023467315682
+    },
+    {
+      "stock_id": "1590",
+      "name": "亞德客-KY",
+      "industry": "電機機械",
+      "abs_share": 0.032315361059861096,
+      "positive_share": 0.03404126210783178,
+      "q5_contribution": 0.10547350493589862
+    }
+  ],
+  "top_industries": [
+    {
+      "industry": "電子工業",
+      "abs_share": 0.2637263061933705,
+      "industry_contribution": 0.8607713776270688
+    },
+    {
+      "industry": "金融保險",
+      "abs_share": 0.0896872001832676,
+      "industry_contribution": 0.2927283818272604
+    },
+    {
+      "industry": "光電業",
+      "abs_share": 0.0849464529143402,
+      "industry_contribution": 0.27725514513518645
+    },
+    {
+      "industry": "電機機械",
+      "abs_share": 0.0668433467768428,
+      "industry_contribution": 0.21816875426950946
+    },
+    {
+      "industry": "航運業",
+      "abs_share": 0.06264172481282353,
+      "industry_contribution": 0.20445515861635072
+    },
+    {
+      "industry": "電子零組件業",
+      "abs_share": 0.053494431225118974,
+      "industry_contribution": 0.17459947748731505
+    },
+    {
+      "industry": "半導體業",
+      "abs_share": 0.05072546704028339,
+      "industry_contribution": 0.16556190686956507
+    },
+    {
+      "industry": "其他電子業",
+      "abs_share": 0.044676619135124176,
+      "industry_contribution": 0.1458191848804934
+    },
+    {
+      "industry": "汽車工業",
+      "abs_share": 0.024222115519523663,
+      "industry_contribution": 0.07905811159200357
+    },
+    {
+      "industry": "資訊服務業",
+      "abs_share": 0.023577781869125694,
+      "industry_contribution": 0.07695508299425013
+    }
+  ]
+}

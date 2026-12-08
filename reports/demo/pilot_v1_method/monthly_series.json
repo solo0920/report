@@ -1,0 +1,1138 @@
+[
+  {
+    "revenue_month": "2013-01-01",
+    "long_short_net_50": 0.0160133898,
+    "q5_net": 0.0122805526,
+    "benchmark_return": 0.0119829549,
+    "universe_net": 0.0005735866,
+    "q5_excess_taiex_net": 0.0002975976
+  },
+  {
+    "revenue_month": "2013-02-01",
+    "long_short_net_50": -0.0175609237,
+    "q5_net": -0.0380747816,
+    "benchmark_return": -0.022483373,
+    "universe_net": -0.039867996,
+    "q5_excess_taiex_net": -0.0155914086
+  },
+  {
+    "revenue_month": "2013-03-01",
+    "long_short_net_50": -0.0417430085,
+    "q5_net": 0.0335295773,
+    "benchmark_return": 0.0497331874,
+    "universe_net": 0.047977535,
+    "q5_excess_taiex_net": -0.0162036102
+  },
+  {
+    "revenue_month": "2013-04-01",
+    "long_short_net_50": -0.0199529616,
+    "q5_net": -0.0279669845,
+    "benchmark_return": -0.0158627185,
+    "universe_net": -0.0138658304,
+    "q5_excess_taiex_net": -0.012104266
+  },
+  {
+    "revenue_month": "2013-05-01",
+    "long_short_net_50": -0.0140948388,
+    "q5_net": -0.0190750914,
+    "benchmark_return": 0.0168900303,
+    "universe_net": -0.0039969322,
+    "q5_excess_taiex_net": -0.0359651216
+  },
+  {
+    "revenue_month": "2013-06-01",
+    "long_short_net_50": 0.0156739104,
+    "q5_net": 0.0206744485,
+    "benchmark_return": -0.0192218741,
+    "universe_net": -0.0072728081,
+    "q5_excess_taiex_net": 0.0398963226
+  },
+  {
+    "revenue_month": "2013-07-01",
+    "long_short_net_50": -0.0330637872,
+    "q5_net": -0.010663094,
+    "benchmark_return": 0.0435174372,
+    "universe_net": 0.0358099982,
+    "q5_excess_taiex_net": -0.0541805312
+  },
+  {
+    "revenue_month": "2013-08-01",
+    "long_short_net_50": 0.0044731046,
+    "q5_net": 0.0313378768,
+    "benchmark_return": 0.0173091625,
+    "universe_net": 0.0270126814,
+    "q5_excess_taiex_net": 0.0140287143
+  },
+  {
+    "revenue_month": "2013-09-01",
+    "long_short_net_50": -0.0020589845,
+    "q5_net": -0.0179814742,
+    "benchmark_return": -0.0199477108,
+    "universe_net": -0.0504252617,
+    "q5_excess_taiex_net": 0.0019662367
+  },
+  {
+    "revenue_month": "2013-10-01",
+    "long_short_net_50": 0.0108504005,
+    "q5_net": 0.0676717528,
+    "benchmark_return": 0.0307075991,
+    "universe_net": 0.0551439962,
+    "q5_excess_taiex_net": 0.0369641537
+  },
+  {
+    "revenue_month": "2013-11-01",
+    "long_short_net_50": 0.0034637733,
+    "q5_net": 0.0207727683,
+    "benchmark_return": 0.0157201764,
+    "universe_net": 0.014117227,
+    "q5_excess_taiex_net": 0.0050525919
+  },
+  {
+    "revenue_month": "2013-12-01",
+    "long_short_net_50": -0.0046900881,
+    "q5_net": -0.0280548255,
+    "benchmark_return": -0.0158340115,
+    "universe_net": -0.021870499,
+    "q5_excess_taiex_net": -0.0122208139
+  },
+  {
+    "revenue_month": "2014-01-01",
+    "long_short_net_50": 0.0146509296,
+    "q5_net": 0.0704674836,
+    "benchmark_return": 0.0322353262,
+    "universe_net": 0.0329784961,
+    "q5_excess_taiex_net": 0.0382321574
+  },
+  {
+    "revenue_month": "2014-02-01",
+    "long_short_net_50": -0.0129561575,
+    "q5_net": 0.0076456605,
+    "benchmark_return": 0.023640046,
+    "universe_net": 0.010724446,
+    "q5_excess_taiex_net": -0.0159943855
+  },
+  {
+    "revenue_month": "2014-03-01",
+    "long_short_net_50": 0.0302050989,
+    "q5_net": 0.0090582566,
+    "benchmark_return": -0.0111143445,
+    "universe_net": -0.0258785661,
+    "q5_excess_taiex_net": 0.0201726011
+  },
+  {
+    "revenue_month": "2014-04-01",
+    "long_short_net_50": 0.0116629606,
+    "q5_net": 0.0574788745,
+    "benchmark_return": 0.0479205292,
+    "universe_net": 0.0273171553,
+    "q5_excess_taiex_net": 0.0095583453
+  },
+  {
+    "revenue_month": "2014-05-01",
+    "long_short_net_50": 0.0093248892,
+    "q5_net": 0.0805385597,
+    "benchmark_return": 0.0385708986,
+    "universe_net": 0.0356812611,
+    "q5_excess_taiex_net": 0.0419676611
+  },
+  {
+    "revenue_month": "2014-06-01",
+    "long_short_net_50": 0.0096909764,
+    "q5_net": -0.0271372344,
+    "benchmark_return": -0.0203094423,
+    "universe_net": -0.0282601715,
+    "q5_excess_taiex_net": -0.0068277921
+  },
+  {
+    "revenue_month": "2014-07-01",
+    "long_short_net_50": -0.0089622709,
+    "q5_net": 0.0204090589,
+    "benchmark_return": 0.0226105341,
+    "universe_net": 0.0235622193,
+    "q5_excess_taiex_net": -0.0022014752
+  },
+  {
+    "revenue_month": "2014-08-01",
+    "long_short_net_50": -0.0237959975,
+    "q5_net": -0.105834149,
+    "benchmark_return": -0.065328347,
+    "universe_net": -0.082102744,
+    "q5_excess_taiex_net": -0.040505802
+  },
+  {
+    "revenue_month": "2014-09-01",
+    "long_short_net_50": 0.0062716658,
+    "q5_net": 0.0483794393,
+    "benchmark_return": 0.0371430338,
+    "universe_net": 0.0174754336,
+    "q5_excess_taiex_net": 0.0112364055
+  },
+  {
+    "revenue_month": "2014-10-01",
+    "long_short_net_50": -0.0200605653,
+    "q5_net": 0.0168007013,
+    "benchmark_return": -0.0023327121,
+    "universe_net": -0.0024224191,
+    "q5_excess_taiex_net": 0.0191334134
+  },
+  {
+    "revenue_month": "2014-11-01",
+    "long_short_net_50": -0.0095281124,
+    "q5_net": 0.0335410176,
+    "benchmark_return": 0.0183322732,
+    "universe_net": 0.0308664742,
+    "q5_excess_taiex_net": 0.0152087444
+  },
+  {
+    "revenue_month": "2014-12-01",
+    "long_short_net_50": -0.0160856476,
+    "q5_net": -0.0027665106,
+    "benchmark_return": 0.0309336772,
+    "universe_net": 0.009362624,
+    "q5_excess_taiex_net": -0.0337001878
+  },
+  {
+    "revenue_month": "2015-01-01",
+    "long_short_net_50": -0.0162975015,
+    "q5_net": -0.0254307203,
+    "benchmark_return": 0.0064434814,
+    "universe_net": -0.0043547597,
+    "q5_excess_taiex_net": -0.0318742017
+  },
+  {
+    "revenue_month": "2015-02-01",
+    "long_short_net_50": 0.0234531119,
+    "q5_net": 0.0263382433,
+    "benchmark_return": 0.0150511682,
+    "universe_net": 6.28243e-05,
+    "q5_excess_taiex_net": 0.0112870752
+  },
+  {
+    "revenue_month": "2015-03-01",
+    "long_short_net_50": -0.0012474939,
+    "q5_net": 0.017884715,
+    "benchmark_return": -0.0002676729,
+    "universe_net": 0.0054564109,
+    "q5_excess_taiex_net": 0.0181523879
+  },
+  {
+    "revenue_month": "2015-04-01",
+    "long_short_net_50": 0.0138660473,
+    "q5_net": -0.0245497717,
+    "benchmark_return": -0.0372090147,
+    "universe_net": -0.063975259,
+    "q5_excess_taiex_net": 0.012659243
+  },
+  {
+    "revenue_month": "2015-05-01",
+    "long_short_net_50": -0.0009855049,
+    "q5_net": -0.0538276467,
+    "benchmark_return": -0.0163255569,
+    "universe_net": -0.0422463823,
+    "q5_excess_taiex_net": -0.0375020898
+  },
+  {
+    "revenue_month": "2015-06-01",
+    "long_short_net_50": -0.0193464567,
+    "q5_net": -0.0660246911,
+    "benchmark_return": -0.0546450479,
+    "universe_net": -0.0420654958,
+    "q5_excess_taiex_net": -0.0113796432
+  },
+  {
+    "revenue_month": "2015-07-01",
+    "long_short_net_50": -0.0178698263,
+    "q5_net": -0.0304144458,
+    "benchmark_return": -0.0025085199,
+    "universe_net": -0.0237056613,
+    "q5_excess_taiex_net": -0.0279059259
+  },
+  {
+    "revenue_month": "2015-08-01",
+    "long_short_net_50": -0.0135602415,
+    "q5_net": 0.008032326,
+    "benchmark_return": 0.0326159161,
+    "universe_net": 0.0005726107,
+    "q5_excess_taiex_net": -0.0245835901
+  },
+  {
+    "revenue_month": "2015-09-01",
+    "long_short_net_50": -0.0060756826,
+    "q5_net": 0.0083567412,
+    "benchmark_return": -0.0184537411,
+    "universe_net": -0.0093083115,
+    "q5_excess_taiex_net": 0.0268104823
+  },
+  {
+    "revenue_month": "2015-10-01",
+    "long_short_net_50": -0.0130915203,
+    "q5_net": -0.0695028189,
+    "benchmark_return": -0.0355360931,
+    "universe_net": -0.0602695455,
+    "q5_excess_taiex_net": -0.0339667257
+  },
+  {
+    "revenue_month": "2015-11-01",
+    "long_short_net_50": -0.0043373231,
+    "q5_net": -0.0559586006,
+    "benchmark_return": -0.0403490022,
+    "universe_net": -0.0471288099,
+    "q5_excess_taiex_net": -0.0156095984
+  },
+  {
+    "revenue_month": "2015-12-01",
+    "long_short_net_50": -0.0307832195,
+    "q5_net": -0.0228509888,
+    "benchmark_return": 0.0357057399,
+    "universe_net": -0.0094874082,
+    "q5_excess_taiex_net": -0.0585567287
+  },
+  {
+    "revenue_month": "2016-01-01",
+    "long_short_net_50": -0.0252223105,
+    "q5_net": 0.0804471731,
+    "benchmark_return": 0.079294371,
+    "universe_net": 0.0880171178,
+    "q5_excess_taiex_net": 0.0011528021
+  },
+  {
+    "revenue_month": "2016-02-01",
+    "long_short_net_50": 0.0098424812,
+    "q5_net": -0.0178960015,
+    "benchmark_return": -0.0164890823,
+    "universe_net": -0.0378254584,
+    "q5_excess_taiex_net": -0.0014069192
+  },
+  {
+    "revenue_month": "2016-03-01",
+    "long_short_net_50": 0.0060440676,
+    "q5_net": -0.0439288372,
+    "benchmark_return": -0.0498170282,
+    "universe_net": -0.0503982146,
+    "q5_excess_taiex_net": 0.0058881909
+  },
+  {
+    "revenue_month": "2016-04-01",
+    "long_short_net_50": -0.0342624538,
+    "q5_net": 0.0412960377,
+    "benchmark_return": 0.0496071833,
+    "universe_net": 0.0352239569,
+    "q5_excess_taiex_net": -0.0083111456
+  },
+  {
+    "revenue_month": "2016-05-01",
+    "long_short_net_50": 0.0004398088,
+    "q5_net": 0.0215610592,
+    "benchmark_return": 0.0451535251,
+    "universe_net": 0.0187600119,
+    "q5_excess_taiex_net": -0.0235924659
+  },
+  {
+    "revenue_month": "2016-06-01",
+    "long_short_net_50": -0.0296891294,
+    "q5_net": 0.0394676727,
+    "benchmark_return": 0.0570589105,
+    "universe_net": 0.0600923837,
+    "q5_excess_taiex_net": -0.0175912379
+  },
+  {
+    "revenue_month": "2016-07-01",
+    "long_short_net_50": -0.0184359507,
+    "q5_net": -0.0157921833,
+    "benchmark_return": -0.0125350204,
+    "universe_net": -0.0133970387,
+    "q5_excess_taiex_net": -0.003257163
+  },
+  {
+    "revenue_month": "2016-08-01",
+    "long_short_net_50": 0.0046935529,
+    "q5_net": 0.0182336969,
+    "benchmark_return": 0.030599527,
+    "universe_net": 0.001502611,
+    "q5_excess_taiex_net": -0.01236583
+  },
+  {
+    "revenue_month": "2016-09-01",
+    "long_short_net_50": -0.035211635,
+    "q5_net": -0.0475952235,
+    "benchmark_return": -0.0283414955,
+    "universe_net": -0.0425361107,
+    "q5_excess_taiex_net": -0.0192537281
+  },
+  {
+    "revenue_month": "2016-10-01",
+    "long_short_net_50": -0.0156942029,
+    "q5_net": 0.0337477967,
+    "benchmark_return": 0.0438633022,
+    "universe_net": 0.0381702026,
+    "q5_excess_taiex_net": -0.0101155055
+  },
+  {
+    "revenue_month": "2016-11-01",
+    "long_short_net_50": 0.0186260774,
+    "q5_net": 0.0306690053,
+    "benchmark_return": -0.0004495557,
+    "universe_net": 0.0001490678,
+    "q5_excess_taiex_net": 0.031118561
+  },
+  {
+    "revenue_month": "2016-12-01",
+    "long_short_net_50": 0.0148280878,
+    "q5_net": 0.0605048674,
+    "benchmark_return": 0.0390101692,
+    "universe_net": 0.0375777574,
+    "q5_excess_taiex_net": 0.0214946982
+  },
+  {
+    "revenue_month": "2017-01-01",
+    "long_short_net_50": -0.0323828284,
+    "q5_net": -0.0261721384,
+    "benchmark_return": -0.0013367172,
+    "universe_net": 0.0017466262,
+    "q5_excess_taiex_net": -0.0248354213
+  },
+  {
+    "revenue_month": "2017-02-01",
+    "long_short_net_50": 0.0011646402,
+    "q5_net": 0.0048334884,
+    "benchmark_return": 0.013930474,
+    "universe_net": 0.0048469688,
+    "q5_excess_taiex_net": -0.0090969855
+  },
+  {
+    "revenue_month": "2017-03-01",
+    "long_short_net_50": -0.0142838176,
+    "q5_net": -0.006815498,
+    "benchmark_return": 0.0172046964,
+    "universe_net": -0.0141607135,
+    "q5_excess_taiex_net": -0.0240201944
+  },
+  {
+    "revenue_month": "2017-04-01",
+    "long_short_net_50": -0.0196626581,
+    "q5_net": 0.0223608778,
+    "benchmark_return": 0.011032415,
+    "universe_net": 0.0185730845,
+    "q5_excess_taiex_net": 0.0113284628
+  },
+  {
+    "revenue_month": "2017-05-01",
+    "long_short_net_50": -0.0038273064,
+    "q5_net": 0.0362971144,
+    "benchmark_return": 0.0465878616,
+    "universe_net": 0.0213914787,
+    "q5_excess_taiex_net": -0.0102907471
+  },
+  {
+    "revenue_month": "2017-06-01",
+    "long_short_net_50": 0.0051123754,
+    "q5_net": 0.0258676332,
+    "benchmark_return": 0.0100766841,
+    "universe_net": 0.0115497016,
+    "q5_excess_taiex_net": 0.0157909491
+  },
+  {
+    "revenue_month": "2017-07-01",
+    "long_short_net_50": 0.0173305241,
+    "q5_net": 0.1022404801,
+    "benchmark_return": 0.0271396651,
+    "universe_net": 0.0489845132,
+    "q5_excess_taiex_net": 0.0751008151
+  },
+  {
+    "revenue_month": "2017-08-01",
+    "long_short_net_50": -0.0130104994,
+    "q5_net": -0.00512527,
+    "benchmark_return": 0.0070615219,
+    "universe_net": -0.0121980288,
+    "q5_excess_taiex_net": -0.0121867919
+  },
+  {
+    "revenue_month": "2017-09-01",
+    "long_short_net_50": 0.0063028522,
+    "q5_net": 0.0402858947,
+    "benchmark_return": 0.0040866345,
+    "universe_net": 0.0269755214,
+    "q5_excess_taiex_net": 0.0361992603
+  },
+  {
+    "revenue_month": "2017-10-01",
+    "long_short_net_50": -0.0022495089,
+    "q5_net": -0.0005563152,
+    "benchmark_return": -0.0197266707,
+    "universe_net": -0.0093306619,
+    "q5_excess_taiex_net": 0.0191703555
+  },
+  {
+    "revenue_month": "2017-11-01",
+    "long_short_net_50": 0.0048613543,
+    "q5_net": 0.0391580117,
+    "benchmark_return": 0.0321920331,
+    "universe_net": 0.0307255362,
+    "q5_excess_taiex_net": 0.0069659786
+  },
+  {
+    "revenue_month": "2017-12-01",
+    "long_short_net_50": -0.0072750174,
+    "q5_net": -0.0508124941,
+    "benchmark_return": -0.0359819904,
+    "universe_net": -0.0605508149,
+    "q5_excess_taiex_net": -0.0148305037
+  },
+  {
+    "revenue_month": "2018-01-01",
+    "long_short_net_50": -0.0245954273,
+    "q5_net": 0.0251560671,
+    "benchmark_return": 0.0557525772,
+    "universe_net": 0.0446846656,
+    "q5_excess_taiex_net": -0.0305965101
+  },
+  {
+    "revenue_month": "2018-02-01",
+    "long_short_net_50": 0.0126126598,
+    "q5_net": 0.0386008102,
+    "benchmark_return": -0.0025511625,
+    "universe_net": -0.0028352567,
+    "q5_excess_taiex_net": 0.0411519727
+  },
+  {
+    "revenue_month": "2018-03-01",
+    "long_short_net_50": 0.0163261367,
+    "q5_net": 0.0147028908,
+    "benchmark_return": -0.010476467,
+    "universe_net": -0.0125843531,
+    "q5_excess_taiex_net": 0.0251793579
+  },
+  {
+    "revenue_month": "2018-04-01",
+    "long_short_net_50": -0.0377940527,
+    "q5_net": 0.0112122131,
+    "benchmark_return": 0.0268866272,
+    "universe_net": 0.040468189,
+    "q5_excess_taiex_net": -0.015674414
+  },
+  {
+    "revenue_month": "2018-05-01",
+    "long_short_net_50": -0.0153126808,
+    "q5_net": -0.0684952907,
+    "benchmark_return": -0.0219655291,
+    "universe_net": -0.0601155808,
+    "q5_excess_taiex_net": -0.0465297616
+  },
+  {
+    "revenue_month": "2018-06-01",
+    "long_short_net_50": -0.0148025108,
+    "q5_net": 0.0285769488,
+    "benchmark_return": 0.0218385902,
+    "universe_net": 0.033690559,
+    "q5_excess_taiex_net": 0.0067383586
+  },
+  {
+    "revenue_month": "2018-07-01",
+    "long_short_net_50": -0.000828712,
+    "q5_net": -0.0453226394,
+    "benchmark_return": 0.0041306602,
+    "universe_net": -0.0455173061,
+    "q5_excess_taiex_net": -0.0494532996
+  },
+  {
+    "revenue_month": "2018-08-01",
+    "long_short_net_50": -0.0314629381,
+    "q5_net": -0.1194826613,
+    "benchmark_return": -0.0875798728,
+    "universe_net": -0.0829004796,
+    "q5_excess_taiex_net": -0.0319027885
+  },
+  {
+    "revenue_month": "2018-09-01",
+    "long_short_net_50": -0.0231159062,
+    "q5_net": -0.0569839508,
+    "benchmark_return": 0.0026026765,
+    "universe_net": -0.0293558043,
+    "q5_excess_taiex_net": -0.0595866274
+  },
+  {
+    "revenue_month": "2018-10-01",
+    "long_short_net_50": -0.0496505486,
+    "q5_net": -0.0277287663,
+    "benchmark_return": -0.0125913247,
+    "universe_net": 0.0067800194,
+    "q5_excess_taiex_net": -0.0151374416
+  },
+  {
+    "revenue_month": "2018-11-01",
+    "long_short_net_50": -0.0042724745,
+    "q5_net": 0.0105255509,
+    "benchmark_return": 0.0053937414,
+    "universe_net": 0.0050956441,
+    "q5_excess_taiex_net": 0.0051318095
+  },
+  {
+    "revenue_month": "2018-12-01",
+    "long_short_net_50": -0.0225292407,
+    "q5_net": 0.0219313827,
+    "benchmark_return": 0.0250884036,
+    "universe_net": 0.0231009464,
+    "q5_excess_taiex_net": -0.0031570209
+  },
+  {
+    "revenue_month": "2019-01-01",
+    "long_short_net_50": 0.0068651488,
+    "q5_net": 0.030308021,
+    "benchmark_return": 0.0245925979,
+    "universe_net": 0.0140333415,
+    "q5_excess_taiex_net": 0.0057154231
+  },
+  {
+    "revenue_month": "2019-02-01",
+    "long_short_net_50": -0.0193706544,
+    "q5_net": 0.0583034929,
+    "benchmark_return": 0.0544856021,
+    "universe_net": 0.0590031126,
+    "q5_excess_taiex_net": 0.0038178907
+  },
+  {
+    "revenue_month": "2019-03-01",
+    "long_short_net_50": -0.023203474,
+    "q5_net": -0.0598036971,
+    "benchmark_return": -0.0231691886,
+    "universe_net": -0.0435729679,
+    "q5_excess_taiex_net": -0.0366345085
+  },
+  {
+    "revenue_month": "2019-04-01",
+    "long_short_net_50": -0.0470487486,
+    "q5_net": -0.0521421116,
+    "benchmark_return": 0.0047804827,
+    "universe_net": -0.0156654401,
+    "q5_excess_taiex_net": -0.0569225943
+  },
+  {
+    "revenue_month": "2019-05-01",
+    "long_short_net_50": 0.0239841795,
+    "q5_net": 0.0862186857,
+    "benchmark_return": 0.0438773904,
+    "universe_net": 0.0479590359,
+    "q5_excess_taiex_net": 0.0423412953
+  },
+  {
+    "revenue_month": "2019-06-01",
+    "long_short_net_50": 0.0107458476,
+    "q5_net": 0.0146530074,
+    "benchmark_return": -0.0200738655,
+    "universe_net": -0.0242809563,
+    "q5_excess_taiex_net": 0.0347268729
+  },
+  {
+    "revenue_month": "2019-07-01",
+    "long_short_net_50": -0.0073950312,
+    "q5_net": 0.0274315108,
+    "benchmark_return": 0.0352101037,
+    "universe_net": 0.0270263159,
+    "q5_excess_taiex_net": -0.0077785929
+  },
+  {
+    "revenue_month": "2019-08-01",
+    "long_short_net_50": -0.0010343616,
+    "q5_net": -0.0044161047,
+    "benchmark_return": 0.0277803002,
+    "universe_net": 0.0043917849,
+    "q5_excess_taiex_net": -0.0321964048
+  },
+  {
+    "revenue_month": "2019-09-01",
+    "long_short_net_50": -0.0107066979,
+    "q5_net": 0.0267874929,
+    "benchmark_return": 0.0326591878,
+    "universe_net": 0.0332769535,
+    "q5_excess_taiex_net": -0.0058716949
+  },
+  {
+    "revenue_month": "2019-10-01",
+    "long_short_net_50": 0.0088398505,
+    "q5_net": 0.0293000787,
+    "benchmark_return": 0.0239481915,
+    "universe_net": -0.0090597044,
+    "q5_excess_taiex_net": 0.0053518872
+  },
+  {
+    "revenue_month": "2019-11-01",
+    "long_short_net_50": 0.0037370557,
+    "q5_net": 0.0515904782,
+    "benchmark_return": 0.0371235355,
+    "universe_net": 0.0244405263,
+    "q5_excess_taiex_net": 0.0144669427
+  },
+  {
+    "revenue_month": "2019-12-01",
+    "long_short_net_50": -0.0201780319,
+    "q5_net": -0.0546048243,
+    "benchmark_return": -0.0370970434,
+    "universe_net": -0.0542684913,
+    "q5_excess_taiex_net": -0.0175077809
+  },
+  {
+    "revenue_month": "2020-01-01",
+    "long_short_net_50": -0.0164339867,
+    "q5_net": -0.0678727172,
+    "benchmark_return": -0.0660094758,
+    "universe_net": -0.057426384,
+    "q5_excess_taiex_net": -0.0018632414
+  },
+  {
+    "revenue_month": "2020-02-01",
+    "long_short_net_50": -0.0135260733,
+    "q5_net": -0.0999677089,
+    "benchmark_return": -0.0704635138,
+    "universe_net": -0.0927632338,
+    "q5_excess_taiex_net": -0.0295041951
+  },
+  {
+    "revenue_month": "2020-03-01",
+    "long_short_net_50": 0.0101835955,
+    "q5_net": 0.0987614887,
+    "benchmark_return": 0.0905576292,
+    "universe_net": 0.0783190162,
+    "q5_excess_taiex_net": 0.0082038595
+  },
+  {
+    "revenue_month": "2020-04-01",
+    "long_short_net_50": -0.0144791009,
+    "q5_net": 0.0590905731,
+    "benchmark_return": 0.0480166721,
+    "universe_net": 0.0530787774,
+    "q5_excess_taiex_net": 0.0110739011
+  },
+  {
+    "revenue_month": "2020-05-01",
+    "long_short_net_50": -0.0052284405,
+    "q5_net": 0.0486347973,
+    "benchmark_return": 0.0735277289,
+    "universe_net": 0.0266682113,
+    "q5_excess_taiex_net": -0.0248929316
+  },
+  {
+    "revenue_month": "2020-06-01",
+    "long_short_net_50": -0.0484776724,
+    "q5_net": 0.0200275487,
+    "benchmark_return": 0.0571537329,
+    "universe_net": 0.0306279981,
+    "q5_excess_taiex_net": -0.0371261842
+  },
+  {
+    "revenue_month": "2020-07-01",
+    "long_short_net_50": 0.0059944729,
+    "q5_net": 0.0096014879,
+    "benchmark_return": -0.0043837267,
+    "universe_net": 0.014332125,
+    "q5_excess_taiex_net": 0.0139852147
+  },
+  {
+    "revenue_month": "2020-08-01",
+    "long_short_net_50": -0.0033787087,
+    "q5_net": 0.0170494081,
+    "benchmark_return": 0.023968991,
+    "universe_net": -0.00351461,
+    "q5_excess_taiex_net": -0.0069195829
+  },
+  {
+    "revenue_month": "2020-09-01",
+    "long_short_net_50": 0.00033516,
+    "q5_net": 0.0257694384,
+    "benchmark_return": 0.0236778256,
+    "universe_net": 0.0204730325,
+    "q5_excess_taiex_net": 0.0020916129
+  },
+  {
+    "revenue_month": "2020-10-01",
+    "long_short_net_50": -0.0062868614,
+    "q5_net": 0.1343889162,
+    "benchmark_return": 0.0753868782,
+    "universe_net": 0.1022590644,
+    "q5_excess_taiex_net": 0.059002038
+  },
+  {
+    "revenue_month": "2020-11-01",
+    "long_short_net_50": -0.0031862288,
+    "q5_net": 0.0434714907,
+    "benchmark_return": 0.0924976247,
+    "universe_net": 0.0324325466,
+    "q5_excess_taiex_net": -0.0490261339
+  },
+  {
+    "revenue_month": "2020-12-01",
+    "long_short_net_50": -0.0339200496,
+    "q5_net": -0.0582152183,
+    "benchmark_return": 0.0517473935,
+    "universe_net": -0.0319914342,
+    "q5_excess_taiex_net": -0.1099626118
+  },
+  {
+    "revenue_month": "2021-01-01",
+    "long_short_net_50": -0.0288274385,
+    "q5_net": 0.0335296302,
+    "benchmark_return": -0.0111603391,
+    "universe_net": 0.042159412,
+    "q5_excess_taiex_net": 0.0446899692
+  },
+  {
+    "revenue_month": "2021-02-01",
+    "long_short_net_50": 0.0445253344,
+    "q5_net": 0.148321702,
+    "benchmark_return": 0.0437115538,
+    "universe_net": 0.0720803131,
+    "q5_excess_taiex_net": 0.1046101482
+  },
+  {
+    "revenue_month": "2021-03-01",
+    "long_short_net_50": 0.0629088888,
+    "q5_net": 0.0662741173,
+    "benchmark_return": -0.0161058583,
+    "universe_net": 0.0576622612,
+    "q5_excess_taiex_net": 0.0823799756
+  },
+  {
+    "revenue_month": "2021-04-01",
+    "long_short_net_50": -0.0032066158,
+    "q5_net": -0.0118510374,
+    "benchmark_return": 0.0385047778,
+    "universe_net": -0.0100167448,
+    "q5_excess_taiex_net": -0.0503558152
+  },
+  {
+    "revenue_month": "2021-05-01",
+    "long_short_net_50": 0.0166716959,
+    "q5_net": 0.0799305426,
+    "benchmark_return": 0.0393935136,
+    "universe_net": 0.0727003033,
+    "q5_excess_taiex_net": 0.0405370289
+  },
+  {
+    "revenue_month": "2021-06-01",
+    "long_short_net_50": -0.0085631234,
+    "q5_net": -0.0416066109,
+    "benchmark_return": -0.0234103096,
+    "universe_net": -0.0497062825,
+    "q5_excess_taiex_net": -0.0181963013
+  },
+  {
+    "revenue_month": "2021-07-01",
+    "long_short_net_50": 0.0008273438,
+    "q5_net": 0.0202271393,
+    "benchmark_return": 0.0201731621,
+    "universe_net": 0.0070360908,
+    "q5_excess_taiex_net": 5.39772e-05
+  },
+  {
+    "revenue_month": "2021-08-01",
+    "long_short_net_50": -0.0279188928,
+    "q5_net": -0.0677416254,
+    "benchmark_return": -0.0546509791,
+    "universe_net": -0.0373935466,
+    "q5_excess_taiex_net": -0.0130906463
+  },
+  {
+    "revenue_month": "2021-09-01",
+    "long_short_net_50": -0.0165641647,
+    "q5_net": 0.0266611478,
+    "benchmark_return": 0.0601768826,
+    "universe_net": 0.0445357031,
+    "q5_excess_taiex_net": -0.0335157348
+  },
+  {
+    "revenue_month": "2021-10-01",
+    "long_short_net_50": 0.0041752904,
+    "q5_net": 0.0064340426,
+    "benchmark_return": 0.0180839604,
+    "universe_net": 0.0094758593,
+    "q5_excess_taiex_net": -0.0116499179
+  },
+  {
+    "revenue_month": "2021-11-01",
+    "long_short_net_50": -0.0213105115,
+    "q5_net": -0.0214178241,
+    "benchmark_return": 0.0306662185,
+    "universe_net": -0.0039697204,
+    "q5_excess_taiex_net": -0.0520840426
+  },
+  {
+    "revenue_month": "2021-12-01",
+    "long_short_net_50": -0.0035016199,
+    "q5_net": -0.0125768417,
+    "benchmark_return": 0.0013173978,
+    "universe_net": -0.0080407874,
+    "q5_excess_taiex_net": -0.0138942395
+  },
+  {
+    "revenue_month": "2022-01-01",
+    "long_short_net_50": -0.0232763621,
+    "q5_net": -0.0373345602,
+    "benchmark_return": -0.0570586543,
+    "universe_net": -0.0326458233,
+    "q5_excess_taiex_net": 0.0197240941
+  },
+  {
+    "revenue_month": "2022-02-01",
+    "long_short_net_50": -0.0096493898,
+    "q5_net": -0.0047150779,
+    "benchmark_return": -0.0104013692,
+    "universe_net": 0.00700203,
+    "q5_excess_taiex_net": 0.0056862912
+  },
+  {
+    "revenue_month": "2022-03-01",
+    "long_short_net_50": 0.0110497341,
+    "q5_net": -0.06936425,
+    "benchmark_return": -0.060789497,
+    "universe_net": -0.0873035697,
+    "q5_excess_taiex_net": -0.0085747531
+  },
+  {
+    "revenue_month": "2022-04-01",
+    "long_short_net_50": 0.0032802284,
+    "q5_net": 0.0245004316,
+    "benchmark_return": 0.0046550068,
+    "universe_net": 0.0022449987,
+    "q5_excess_taiex_net": 0.0198454248
+  },
+  {
+    "revenue_month": "2022-05-01",
+    "long_short_net_50": -0.0095458399,
+    "q5_net": -0.0707480802,
+    "benchmark_return": -0.0857847344,
+    "universe_net": -0.0713169311,
+    "q5_excess_taiex_net": 0.0150366543
+  },
+  {
+    "revenue_month": "2022-06-01",
+    "long_short_net_50": 0.0204674526,
+    "q5_net": 0.0990860632,
+    "benchmark_return": 0.0741110362,
+    "universe_net": 0.0473656757,
+    "q5_excess_taiex_net": 0.0249750269
+  },
+  {
+    "revenue_month": "2022-07-01",
+    "long_short_net_50": -0.0120336729,
+    "q5_net": 0.0053123123,
+    "benchmark_return": -0.0233579273,
+    "universe_net": -0.0064389212,
+    "q5_excess_taiex_net": 0.0286702396
+  },
+  {
+    "revenue_month": "2022-08-01",
+    "long_short_net_50": 0.0048843675,
+    "q5_net": -0.080099018,
+    "benchmark_return": -0.1132621903,
+    "universe_net": -0.0820598096,
+    "q5_excess_taiex_net": 0.0331631723
+  },
+  {
+    "revenue_month": "2022-09-01",
+    "long_short_net_50": 0.0124507205,
+    "q5_net": 0.0655085987,
+    "benchmark_return": 0.0688455179,
+    "universe_net": 0.0458625402,
+    "q5_excess_taiex_net": -0.0033369192
+  },
+  {
+    "revenue_month": "2022-10-01",
+    "long_short_net_50": 0.0125880766,
+    "q5_net": 0.0664700171,
+    "benchmark_return": 0.0432242942,
+    "universe_net": 0.0375558065,
+    "q5_excess_taiex_net": 0.0232457228
+  },
+  {
+    "revenue_month": "2022-11-01",
+    "long_short_net_50": -0.0165643759,
+    "q5_net": -0.0149094022,
+    "benchmark_return": 0.0111328039,
+    "universe_net": -0.0006087823,
+    "q5_excess_taiex_net": -0.0260422061
+  },
+  {
+    "revenue_month": "2022-12-01",
+    "long_short_net_50": 0.0104984476,
+    "q5_net": 0.0615420032,
+    "benchmark_return": 0.0537499935,
+    "universe_net": 0.0176458171,
+    "q5_excess_taiex_net": 0.0077920097
+  },
+  {
+    "revenue_month": "2023-01-01",
+    "long_short_net_50": -0.0046063092,
+    "q5_net": -0.0146066289,
+    "benchmark_return": 0.0010716926,
+    "universe_net": -0.0007451611,
+    "q5_excess_taiex_net": -0.0156783215
+  },
+  {
+    "revenue_month": "2023-02-01",
+    "long_short_net_50": -0.0180608149,
+    "q5_net": 0.0220366266,
+    "benchmark_return": 0.0251357116,
+    "universe_net": 0.0241168796,
+    "q5_excess_taiex_net": -0.003099085
+  },
+  {
+    "revenue_month": "2023-03-01",
+    "long_short_net_50": 0.0167457701,
+    "q5_net": 0.0421510497,
+    "benchmark_return": -0.0243101177,
+    "universe_net": 0.015322804,
+    "q5_excess_taiex_net": 0.0664611674
+  },
+  {
+    "revenue_month": "2023-04-01",
+    "long_short_net_50": 0.0398746774,
+    "q5_net": 0.1619410085,
+    "benchmark_return": 0.093861092,
+    "universe_net": 0.0768064448,
+    "q5_excess_taiex_net": 0.0680799165
+  },
+  {
+    "revenue_month": "2023-05-01",
+    "long_short_net_50": -0.0092849735,
+    "q5_net": -0.0138063919,
+    "benchmark_return": 0.0162701484,
+    "universe_net": 0.003157076,
+    "q5_excess_taiex_net": -0.0300765403
+  },
+  {
+    "revenue_month": "2023-06-01",
+    "long_short_net_50": 0.0100045765,
+    "q5_net": 0.0597171101,
+    "benchmark_return": -0.0103276167,
+    "universe_net": 0.01070218,
+    "q5_excess_taiex_net": 0.0700447269
+  },
+  {
+    "revenue_month": "2023-07-01",
+    "long_short_net_50": 0.0129755385,
+    "q5_net": 0.0260345526,
+    "benchmark_return": -0.0084478166,
+    "universe_net": -0.0074179564,
+    "q5_excess_taiex_net": 0.0344823692
+  },
+  {
+    "revenue_month": "2023-08-01",
+    "long_short_net_50": 0.0063862632,
+    "q5_net": 0.0101823951,
+    "benchmark_return": 0.0163494069,
+    "universe_net": -0.0027435624,
+    "q5_excess_taiex_net": -0.0061670117
+  },
+  {
+    "revenue_month": "2023-09-01",
+    "long_short_net_50": -0.0128605235,
+    "q5_net": -0.0222885052,
+    "benchmark_return": 0.0100656408,
+    "universe_net": -0.0226134735,
+    "q5_excess_taiex_net": -0.0323541459
+  },
+  {
+    "revenue_month": "2023-10-01",
+    "long_short_net_50": -0.0302592621,
+    "q5_net": 0.0211593515,
+    "benchmark_return": 0.0344787616,
+    "universe_net": 0.036154243,
+    "q5_excess_taiex_net": -0.0133194101
+  },
+  {
+    "revenue_month": "2023-11-01",
+    "long_short_net_50": 0.0058163223,
+    "q5_net": 0.0061292007,
+    "benchmark_return": 0.009457646,
+    "universe_net": -0.014570506,
+    "q5_excess_taiex_net": -0.0033284454
+  },
+  {
+    "revenue_month": "2023-12-01",
+    "long_short_net_50": 0.0456221037,
+    "q5_net": 0.0951996455,
+    "benchmark_return": 0.0626520321,
+    "universe_net": 0.0222084711,
+    "q5_excess_taiex_net": 0.0325476134
+  },
+  {
+    "revenue_month": "2024-01-01",
+    "long_short_net_50": 0.0366491351,
+    "q5_net": 0.0716437048,
+    "benchmark_return": 0.05800663,
+    "universe_net": 0.0184940734,
+    "q5_excess_taiex_net": 0.0136370747
+  },
+  {
+    "revenue_month": "2024-02-01",
+    "long_short_net_50": -0.031060443,
+    "q5_net": 0.0313033413,
+    "benchmark_return": 0.0544441133,
+    "universe_net": 0.0415102251,
+    "q5_excess_taiex_net": -0.023140772
+  },
+  {
+    "revenue_month": "2024-03-01",
+    "long_short_net_50": -0.0175363136,
+    "q5_net": -0.0034176625,
+    "benchmark_return": 0.0056417826,
+    "universe_net": 0.0121890645,
+    "q5_excess_taiex_net": -0.0090594451
+  },
+  {
+    "revenue_month": "2024-04-01",
+    "long_short_net_50": 0.0058195152,
+    "q5_net": 0.0334117775,
+    "benchmark_return": 0.0452769774,
+    "universe_net": 0.0231204523,
+    "q5_excess_taiex_net": -0.0118651999
+  },
+  {
+    "revenue_month": "2024-05-01",
+    "long_short_net_50": 0.011992235,
+    "q5_net": 0.1198615459,
+    "benchmark_return": 0.131039738,
+    "universe_net": 0.0669194604,
+    "q5_excess_taiex_net": -0.0111781921
+  },
+  {
+    "revenue_month": "2024-06-01",
+    "long_short_net_50": -0.0103283024,
+    "q5_net": -0.0671756106,
+    "benchmark_return": -0.1024367789,
+    "universe_net": -0.0812265124,
+    "q5_excess_taiex_net": 0.0352611683
+  },
+  {
+    "revenue_month": "2024-07-01",
+    "long_short_net_50": -0.024793045,
+    "q5_net": -0.0293405243,
+    "benchmark_return": -0.0323498364,
+    "universe_net": -0.0253196651,
+    "q5_excess_taiex_net": 0.0030093121
+  },
+  {
+    "revenue_month": "2024-08-01",
+    "long_short_net_50": -0.0093762472,
+    "q5_net": 0.0581234531,
+    "benchmark_return": 0.0908791013,
+    "universe_net": 0.0486982878,
+    "q5_excess_taiex_net": -0.0327556482
+  },
+  {
+    "revenue_month": "2024-09-01",
+    "long_short_net_50": 0.0201563838,
+    "q5_net": 0.0628522599,
+    "benchmark_return": 0.0274454685,
+    "universe_net": 0.0086081361,
+    "q5_excess_taiex_net": 0.0354067915
+  },
+  {
+    "revenue_month": "2024-10-01",
+    "long_short_net_50": 0.0436187445,
+    "q5_net": 0.0545711682,
+    "benchmark_return": -0.0265175958,
+    "universe_net": -0.0176930065,
+    "q5_excess_taiex_net": 0.081088764
+  }
+]

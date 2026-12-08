@@ -1,0 +1,28 @@
+[
+  {
+    "stock_id": "2615",
+    "name": "萬海",
+    "revenue_month": "2021-04",
+    "entry_date": "2021-05-11",
+    "exit_date": "2021-06-11",
+    "winner": true,
+    "surp": 1.1508709630914415,
+    "yoy": 1.7890453269647888,
+    "expected_yoy": 1.1699154911199983,
+    "event_excess_vs_taiex": 0.5831168438317196,
+    "note": "只呈現事件期相對 TAIEX 的衍生超額，不含個股價格或報酬。"
+  },
+  {
+    "stock_id": "3443",
+    "name": "創意",
+    "revenue_month": "2024-06",
+    "entry_date": "2024-07-11",
+    "exit_date": "2024-08-12",
+    "winner": false,
+    "surp": 0.6751930643808307,
+    "yoy": 0.10303620503255728,
+    "expected_yoy": -0.02156285654774996,
+    "event_excess_vs_taiex": -0.26566138065876643,
+    "note": "只呈現事件期相對 TAIEX 的衍生超額，不含個股價格或報酬。"
+  }
+]

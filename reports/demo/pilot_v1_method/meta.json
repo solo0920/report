@@ -1,0 +1,16 @@
+{
+  "version": "pilot_v1_method",
+  "tier": "Tier 1",
+  "generated_at": "2026-12-08T14:21:12+08:00",
+  "source_generated_at": "2026-12-08T14:13:53+08:00",
+  "data_as_of": "2024-12-31",
+  "sample_start": "2013-01-01",
+  "sample_end": "2024-12-31",
+  "data_source": "FinMind API v4（免費層）",
+  "attribution": "資料來源：FinMind（原始來源含臺灣證券交易所等）；衍生結果。",
+  "license": "僅供研究與參考，非投資建議；不重製原始序列。",
+  "universe": 97,
+  "holding": "持有至下次再平衡日開盤",
+  "benchmark": "TAIEX 報酬指數（FinMind TaiwanStockTotalReturnIndex，close-to-close）",
+  "disclaimer": "本 Demo 只呈現處理後的研究衍生結果，不構成投資建議。"
+}

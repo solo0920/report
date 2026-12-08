@@ -1,0 +1,10 @@
+demo:
+  host: "127.0.0.1"
+  port: 8788
+  bundle_root: "reports/demo"
+  bundle_version: "pilot_v1_method"
+  # Demo 只開放少量個案；完整 97 檔原始序列留在本機 Tier 0。
+  case_codes:
+    - "2615"
+    - "3443"
+  max_cases: 4

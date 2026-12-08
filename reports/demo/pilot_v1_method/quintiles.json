@@ -1,0 +1,42 @@
+[
+  {
+    "quintile": "Q1",
+    "avg_month": -8.525244113517775e-06,
+    "annualized_return": -0.011883835993713232,
+    "sharpe": -0.000662279173709053,
+    "max_drawdown": -0.3911319266336485,
+    "n_months": 142.0
+  },
+  {
+    "quintile": "Q2",
+    "avg_month": -0.0028015482658888097,
+    "annualized_return": -0.04473277638584583,
+    "sharpe": -0.21713262110167852,
+    "max_drawdown": -0.5446439667960196,
+    "n_months": 142.0
+  },
+  {
+    "quintile": "Q3",
+    "avg_month": 0.004484135509694418,
+    "annualized_return": 0.042238510124381845,
+    "sharpe": 0.34098447388157194,
+    "max_drawdown": -0.2966341863782159,
+    "n_months": 142.0
+  },
+  {
+    "quintile": "Q4",
+    "avg_month": 0.007001597384023655,
+    "annualized_return": 0.07253581232072515,
+    "sharpe": 0.49747675717407125,
+    "max_drawdown": -0.2760851915887206,
+    "n_months": 142.0
+  },
+  {
+    "quintile": "Q5",
+    "avg_month": 0.010996728525188322,
+    "annualized_return": 0.12345651640252453,
+    "sharpe": 0.755367062902856,
+    "max_drawdown": -0.27593566254524626,
+    "n_months": 142.0
+  }
+]

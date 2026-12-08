@@ -81,6 +81,7 @@ MacBook（127.0.0.1:8788）
 - Tier 1 下，個股原始序列的路由模組**不得被 import 或註冊**。
 - 監聽 `127.0.0.1:8788`。
 - 8787 是管理者本機完整資料入口，永遠不掛到 demo 或 tunnel。
+- 實作：`src/web/demo_app.py` 只讀 `reports/demo/<version>/`；bundle 由 `src/report/demo_bundle.py` 從已凍結版本投影，`MANIFEST.json` 在啟動時驗證所有檔案雜湊。
 
 ### 5.2 路由稽核（硬性測試）
 - 列舉所有路由：只允許 GET、HEAD、OPTIONS；路徑必須在 `config/demo.yaml` 白名單；不得含 `ops`、`run`、`exec`、`ingest`、`fetch`、`admin`、`shell`。

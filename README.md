@@ -42,7 +42,6 @@
 ## 啟動研究控制台
 
 控制台需要管理者 Google 登入；未設定 OAuth 時只會顯示設定頁，不提供任何資料。
-
 一次性設定（Google Cloud Console → OAuth 用戶端 → Web application）：
 
 - 授權重新導向 URI：`http://127.0.0.1:8787/auth/callback`
@@ -87,7 +86,23 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 
 ![宇宙瀏覽頁](docs/console_universe.png)
 
+## Tier 1 Demo（8788）
+
+Demo 只讀已凍結、已驗證 manifest 的衍生結果 bundle；不讀 `data/clean`、不生成報告、不載入外部 API 金鑰。
+
+```bash
+uv run python -m src.report.demo_bundle --version pilot_v1_method --force
+uv run python -m src.web.demo_app
+# http://127.0.0.1:8788
+```
+
+- `config/demo.yaml`：Demo port、bundle 版本、開放的 2–4 檔個案。
+- `config/demo_forbidden_fields.yaml`：Tier 1 禁用欄位。
+- Demo 不含原始價格、成交量、營收金額、法人張數或個股×月份面板。
+- 目前只在 loopback；tunnel／限時 lease 尚未開啟。
+
 ## 研究結果（pilot）
+
 
 完整內容見 [`reports/pilot_v0/research_report.md`](reports/pilot_v0/research_report.md) 與
 [`reports/pilot_v0/research_summary.json`](reports/pilot_v0/research_summary.json)。Pilot 為 97 檔

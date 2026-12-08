@@ -1,0 +1,182 @@
+[
+  {
+    "period": "全樣本",
+    "series": "long_short_net_50",
+    "n_months": 142.0,
+    "ann_return": -0.0539954708,
+    "ann_vol": 0.0678892063,
+    "sharpe": -0.7820238613,
+    "max_drawdown": -0.5514477703,
+    "hit_rate": 0.4084507042
+  },
+  {
+    "period": "全樣本",
+    "series": "q5_net",
+    "n_months": 142.0,
+    "ann_return": 0.1234565164,
+    "ann_vol": 0.1746975064,
+    "sharpe": 0.7553670629,
+    "max_drawdown": -0.2759356625,
+    "hit_rate": 0.6126760563
+  },
+  {
+    "period": "全樣本",
+    "series": "universe_net",
+    "n_months": 142.0,
+    "ann_return": 0.0307322237,
+    "ann_vol": 0.1347490976,
+    "sharpe": 0.2921695032,
+    "max_drawdown": -0.2926291154,
+    "hit_rate": 0.5704225352
+  },
+  {
+    "period": "樣本內 2013–2019",
+    "series": "long_short_net_50",
+    "n_months": 84.0,
+    "ann_return": -0.0855381906,
+    "ann_vol": 0.0607981722,
+    "sharpe": -1.4349584688,
+    "max_drawdown": -0.4775040328,
+    "hit_rate": 0.369047619
+  },
+  {
+    "period": "樣本內 2013–2019",
+    "series": "q5_net",
+    "n_months": 84.0,
+    "ann_return": 0.0370530646,
+    "ann_vol": 0.1501417383,
+    "sharpe": 0.3174901471,
+    "max_drawdown": -0.2759356625,
+    "hit_rate": 0.5833333333
+  },
+  {
+    "period": "樣本內 2013–2019",
+    "series": "universe_net",
+    "n_months": 84.0,
+    "ann_return": -0.0097470493,
+    "ann_vol": 0.1226940132,
+    "sharpe": -0.0187756627,
+    "max_drawdown": -0.2926291154,
+    "hit_rate": 0.5476190476
+  },
+  {
+    "period": "樣本外 2020–2024",
+    "series": "long_short_net_50",
+    "n_months": 58.0,
+    "ann_return": -0.0063740953,
+    "ann_vol": 0.0752853804,
+    "sharpe": -0.0482118317,
+    "max_drawdown": -0.133537187,
+    "hit_rate": 0.4655172414
+  },
+  {
+    "period": "樣本外 2020–2024",
+    "series": "q5_net",
+    "n_months": 58.0,
+    "ann_return": 0.2615123686,
+    "ann_vol": 0.2013293903,
+    "sharpe": 1.2618084675,
+    "max_drawdown": -0.2274293946,
+    "hit_rate": 0.6551724138
+  },
+  {
+    "period": "樣本外 2020–2024",
+    "series": "universe_net",
+    "n_months": 58.0,
+    "ann_return": 0.0923087968,
+    "ann_vol": 0.1499094551,
+    "sharpe": 0.6652277,
+    "max_drawdown": -0.2413732141,
+    "hit_rate": 0.6034482759
+  },
+  {
+    "period": "2018 修正",
+    "series": "long_short_net_50",
+    "n_months": 12.0,
+    "ann_return": -0.1806343442,
+    "ann_vol": 0.0680578826,
+    "sharpe": -2.8714630512,
+    "max_drawdown": -0.1837625404,
+    "hit_rate": 0.1666666667
+  },
+  {
+    "period": "2018 修正",
+    "series": "q5_net",
+    "n_months": 12.0,
+    "ann_return": -0.1668719031,
+    "ann_vol": 0.170278104,
+    "sharpe": -0.9825540755,
+    "max_drawdown": -0.2615469328,
+    "hit_rate": 0.5833333333
+  },
+  {
+    "period": "2018 修正",
+    "series": "universe_net",
+    "n_months": 12.0,
+    "ann_return": -0.085358299,
+    "ann_vol": 0.141812408,
+    "sharpe": -0.5605204671,
+    "max_drawdown": -0.1745142387,
+    "hit_rate": 0.5
+  },
+  {
+    "period": "2020 疫情與反彈",
+    "series": "long_short_net_50",
+    "n_months": 12.0,
+    "ann_return": -0.1224799706,
+    "ann_vol": 0.0573748126,
+    "sharpe": -2.2379836737,
+    "max_drawdown": -0.1078178612,
+    "hit_rate": 0.25
+  },
+  {
+    "period": "2020 疫情與反彈",
+    "series": "q5_net",
+    "n_months": 12.0,
+    "ann_return": 0.2261455563,
+    "ann_vol": 0.2348576206,
+    "sharpe": 0.9824654793,
+    "max_drawdown": -0.0999677089,
+    "hit_rate": 0.75
+  },
+  {
+    "period": "2020 疫情與反彈",
+    "series": "universe_net",
+    "n_months": 12.0,
+    "ann_return": 0.1674903823,
+    "ann_vol": 0.1902903956,
+    "sharpe": 0.9064835301,
+    "max_drawdown": -0.0927632338,
+    "hit_rate": 0.6666666667
+  },
+  {
+    "period": "2022 空頭",
+    "series": "long_short_net_50",
+    "n_months": 12.0,
+    "ann_return": 0.0030798485,
+    "ann_vol": 0.0483521578,
+    "sharpe": 0.0858159599,
+    "max_drawdown": -0.0165643759,
+    "hit_rate": 0.5833333333
+  },
+  {
+    "period": "2022 空頭",
+    "series": "q5_net",
+    "n_months": 12.0,
+    "ann_return": 0.0252762584,
+    "ann_vol": 0.210567827,
+    "sharpe": 0.2148905564,
+    "max_drawdown": -0.118194569,
+    "hit_rate": 0.5
+  },
+  {
+    "period": "2022 空頭",
+    "series": "universe_net",
+    "n_months": 12.0,
+    "ann_return": -0.1276130084,
+    "ann_vol": 0.1665182271,
+    "sharpe": -0.7368380699,
+    "max_drawdown": -0.1885251392,
+    "hit_rate": 0.5
+  }
+]
