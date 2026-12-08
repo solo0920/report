@@ -122,10 +122,11 @@ def run_full_rebuild(cfg: Config) -> dict[str, pd.DataFrame]:
     tables = build_clean_tables(full_cfg, universe, collected)
     tables["benchmark_index"] = build_benchmark_table(full_cfg, download_benchmark(full_cfg))
     write_clean_tables(full_cfg, tables)
+    completed = int(tables["security_master"]["stock_id"].nunique())
     write_data_quality_report(
         full_cfg,
         tables,
-        {"completed": len(collected), "total": len(universe), "failed": {}, "skipped": []},
+        {"completed": completed, "total": len(universe), "failed": {}, "skipped": []},
         version="full_v1_dev",
         scope="full",
         universe_total=len(universe),

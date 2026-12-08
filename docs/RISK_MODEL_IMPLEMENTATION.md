@@ -80,7 +80,7 @@ uv run python -m src.risk.run \
   --output reports/risk_v1
 ```
 
-目前有兩組 prototype：
+目前有兩組 prototype（2026-12-09 03:00 快照；全市場快取仍在增加）：
 
 | 項目 | `risk_v1`（full clean） | `risk_v1_pilot`（pilot） |
 |---|---:|---:|
@@ -180,8 +180,9 @@ reports/risk_v1/
 3. 財報 PIT 未完成，Value 只用 PBR／PER／殖利率，沒有完整 B/P、E/P 財報口徑。
 4. 產業為現行分類，非 PIT；只有 7 個大類，無法捕捉半導體／零組件／光電等次產業的共同變異。
 5. 樣本外 bias 未通過；2019–2022 低估、2023–2024 高估，顯示波動 regime 與共同風險仍未被模型捕捉。
-6. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
-7. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
+6. `clean_full` 有 112 筆 |日報酬| >11%（多為小型股／DR 真實跳空）；specific risk 以常態 EWMA 估計，對肥尾與流動性衝擊偏低。
+7. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
+8. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
 
 ## 9. 下一步
 

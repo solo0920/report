@@ -1328,7 +1328,9 @@
       const factors = payload.factor_names || [];
       const attribution = payload.attribution || {};
       const checks = [
-        ["Barra-style", validation.factor],
+        ["Barra-style（等權）", validation.factor],
+        ["Barra-style（市值加權）", validation.factor_cap],
+        ["Barra-style（共同子集）", validation.factor_common],
         ["Ledoit-Wolf", validation.ledoit_wolf],
         ["Historical", validation.historical],
       ];
