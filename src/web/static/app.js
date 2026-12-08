@@ -853,6 +853,7 @@
             ["下市", summary.delisted, "delisted"],
           ].map(([label, value, tone]) => `<div class="history-stat ${tone}"><span>${label}</span><strong>${Number(value || 0).toLocaleString()}</strong></div>`).join("")}
         </div>
+        <p class="faint history-summary-note">「最新」包含已下市且資料完整的標的；下市總數另計。</p>
 
         <section class="panel history-panel">
           <div class="panel-head">
