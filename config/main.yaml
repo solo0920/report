@@ -126,6 +126,9 @@ indicators:
     slow: 26
     signal: 9
   volume_ma_window: 20
+  pivots:
+    left: 5
+    right: 5
 
 chips:
   investors: ["foreign", "trust"]

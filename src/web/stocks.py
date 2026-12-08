@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from rapidfuzz import fuzz, process
 
 from src.config import load_config
-from src.indicators.technical import indicator_frame
+from src.indicators.technical import indicator_frame, pivot_points
 from src.report import versions
 from src.research.financials import financial_analysis
 from src.schemas import (
@@ -101,6 +101,87 @@ class StrategyUpdate(BaseModel):
     enabled: bool | None = None
     tags: list[str] | None = None
     notes: str | None = None
+
+
+@router.get("/api/indicators/catalog")
+def indicator_catalog() -> dict[str, Any]:
+    """列出個股技術分析目前可用的指標與預設參數。"""
+    cfg = _data()["cfg"]
+    windows = [int(value) for value in cfg.get("indicators.sma_windows", [])]
+    boll = cfg.get("indicators.bollinger", {})
+    kd_cfg = cfg.get("indicators.kd", {})
+    macd_cfg = cfg.get("indicators.macd", {})
+    pivots = cfg.get("indicators.pivots", {})
+    items = [
+        {
+            "key": "sma",
+            "label": "SMA 簡單移動平均",
+            "type": "overlay",
+            "params": {"windows": windows},
+            "description": "收盤價的 N 日簡單移動平均，用於觀察趨勢方向與均線位置。",
+            "usage": "價格主圖；可同時顯示多組週期。",
+        },
+        {
+            "key": "bollinger",
+            "label": "布林通道",
+            "type": "overlay",
+            "params": {"window": int(boll.get("window", 20)), "std": float(boll.get("std", 2))},
+            "description": "以移動平均與標準差構成上下軌，描述價格波動區間。",
+            "usage": "價格主圖；可切換顯示。",
+        },
+        {
+            "key": "kd",
+            "label": "KD 隨機指標",
+            "type": "oscillator",
+            "params": {
+                "window": int(kd_cfg.get("window", 9)),
+                "k_smooth": int(kd_cfg.get("k_smooth", 3)),
+                "d_smooth": int(kd_cfg.get("d_smooth", 3)),
+            },
+            "description": "以區間高低點計算 K、D 曲線，描述短中期動能位置。",
+            "usage": "技術分析副圖；與 RSI／MACD 擇一顯示。",
+        },
+        {
+            "key": "rsi",
+            "label": "RSI 相對強弱指標",
+            "type": "oscillator",
+            "params": {"window": int(cfg.get("indicators.rsi_window", 14))},
+            "description": "Wilder 平滑的上漲／下跌動能比率，範圍 0–100。",
+            "usage": "技術分析副圖；與 KD／MACD 擇一顯示。",
+        },
+        {
+            "key": "macd",
+            "label": "MACD",
+            "type": "oscillator",
+            "params": {
+                "fast": int(macd_cfg.get("fast", 12)),
+                "slow": int(macd_cfg.get("slow", 26)),
+                "signal": int(macd_cfg.get("signal", 9)),
+            },
+            "description": "快慢 EMA 差與訊號線，描述趨勢動能與交叉。",
+            "usage": "技術分析副圖；與 KD／RSI 擇一顯示。",
+        },
+        {
+            "key": "volume_ma",
+            "label": "成交量均線",
+            "type": "volume",
+            "params": {"window": int(cfg.get("indicators.volume_ma_window", 20))},
+            "description": "成交量的 N 日均線，用於比較當前成交量與近期水準。",
+            "usage": "成交量副圖。",
+        },
+        {
+            "key": "pivots",
+            "label": "波段高低點",
+            "type": "markers",
+            "params": {
+                "left": int(pivots.get("left", 5)),
+                "right": int(pivots.get("right", 5)),
+            },
+            "description": "以左右 N 根 K 線偵測局部高點與低點，標記價格位置。",
+            "usage": "價格主圖；可用「波段高低」按鈕開關，參數可調。",
+        },
+    ]
+    return {"items": items}
 
 
 @router.get("/api/strategies")
@@ -676,6 +757,39 @@ def _indicator_params(cfg: Any) -> dict[str, Any]:
     }
 
 
+@router.get("/api/stocks/{code}/pivots")
+def pivots(
+    code: str,
+    left: int | None = None,
+    right: int | None = None,
+    limit: int = 300,
+) -> dict[str, Any]:
+    """波段高低點；left/right 為左右 K 線數，預設讀 config。"""
+    stock = _require_code(code)
+    data = _data()
+    left_value = int(left if left is not None else data["cfg"].get("indicators.pivots.left", 5))
+    right_value = int(right if right is not None else data["cfg"].get("indicators.pivots.right", 5))
+    if not 1 <= left_value <= 50 or not 1 <= right_value <= 50:
+        raise HTTPException(status_code=400, detail="pivot left/right 需介於 1–50")
+    prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock].copy()
+    prices["date"] = pd.to_datetime(prices["date"])
+    prices = prices.sort_values("date")
+    frame = pivot_points(
+        prices["high_adj"],
+        prices["low_adj"],
+        prices["date"].reset_index(drop=True),
+        left=left_value,
+        right=right_value,
+    )
+    frame = frame.tail(max(1, min(int(limit), 1000)))
+    return {
+        "stock_id": stock,
+        "left": left_value,
+        "right": right_value,
+        "rows": _records(frame),
+    }
+
+
 @router.get("/api/stocks/{code}/events")
 def events(
     code: str,
@@ -910,6 +1024,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <button type="button" data-stock-osc="kd" class="active">KD</button>
         <button type="button" data-stock-osc="rsi">RSI</button>
         <button type="button" data-stock-osc="macd">MACD</button>
+        <button type="button" data-stock-pivot="on" class="active">波段高低</button>
       </div>
       <div class="stock-controls">
         <span>策略</span>
@@ -932,6 +1047,8 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
           <label>MACD 快 <input id="param-macd-fast" type="number" min="2" max="100" value="12" /></label>
           <label>MACD 慢 <input id="param-macd-slow" type="number" min="3" max="250" value="26" /></label>
           <label>MACD 訊號 <input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
+          <label>波段左側 <input id="param-pivot-left" type="number" min="1" max="50" value="5" /></label>
+          <label>波段右側 <input id="param-pivot-right" type="number" min="1" max="50" value="5" /></label>
         </div>
         <div class="param-actions">
           <button type="button" id="param-apply" class="primary">套用</button>

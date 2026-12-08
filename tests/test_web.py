@@ -178,6 +178,9 @@ def test_index_serves_shell(client: TestClient) -> None:
     assert "交易策略" in response.text
     assert "#/strategies" in response.text
     assert 'id="page-strategies"' in response.text
+    assert "技術指標" in response.text
+    assert "#/indicators" in response.text
+    assert 'id="page-indicators"' in response.text
 
 
 def test_authenticated_reports_static(client: TestClient) -> None:
@@ -345,6 +348,28 @@ def test_strategy_management_update_and_reset(client: TestClient) -> None:
     assert reset.json()["params"] == {"fast": 20, "slow": 60}
 
 
+def test_stock_pivots(client: TestClient) -> None:
+    response = client.get(
+        "/api/stocks/2330/pivots", params={"left": 5, "right": 5, "limit": 50}
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["left"] == 5
+    assert payload["rows"]
+    assert {row["type"] for row in payload["rows"]} <= {"high", "low"}
+    invalid = client.get("/api/stocks/2330/pivots", params={"left": 0})
+    assert invalid.status_code == 400
+
+
+def test_indicator_catalog(client: TestClient) -> None:
+    response = client.get("/api/indicators/catalog")
+    assert response.status_code == 200
+    items = response.json()["items"]
+    keys = {item["key"] for item in items}
+    assert {"sma", "bollinger", "kd", "rsi", "macd", "volume_ma", "pivots"} == keys
+    assert all("params" in item and "description" in item for item in items)
+
+
 def test_stock_events_and_fundamentals(client: TestClient) -> None:
     events = client.get(
         "/api/stocks/2330/events", params={"version": "pilot_v1_method"}
@@ -363,7 +388,7 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
 ) -> None:
     page = client.get("/stocks/2330", params={"version": "pilot_v1_method"})
     assert page.status_code == 200
-    for label in ("技術分析", "基本資料", "財務分析", "近期事件", "研究脈絡", "指標參數"):
+    for label in ("技術分析", "基本資料", "財務分析", "近期事件", "研究脈絡", "指標參數", "波段高低"):
         assert label in page.text
     assert page.text.index("技術分析") < page.text.index("基本資料") < page.text.index("財務分析")
     assert 'data-stock-tab="technical" class="active"' in page.text

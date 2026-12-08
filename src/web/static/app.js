@@ -17,6 +17,10 @@
       title: "個股分析",
       eyebrow: "STOCK ANALYSIS · LOCAL TIER 0",
     },
+    indicators: {
+      title: "技術指標",
+      eyebrow: "INDICATOR CATALOG · TECHNICAL ANALYSIS",
+    },
     strategies: {
       title: "交易策略",
       eyebrow: "STRATEGY LIBRARY · REGIME GRADES",
@@ -80,6 +84,7 @@
     stockProfile: null,
     stockQuote: null,
     stockSearch: null,
+    indicators: null,
     strategies: null,
     strategyKey: null,
     strategyRegime: null,
@@ -272,6 +277,8 @@
         renderResearch();
       } else if (page === "stock") {
         await renderStock();
+      } else if (page === "indicators") {
+        await renderIndicators();
       } else if (page === "strategies") {
         await renderStrategies();
       } else if (page === "universe") {
@@ -690,6 +697,38 @@
       frame.src = `/stocks/${encodeURIComponent(profile.stock_id)}?embed=1`;
     } catch (error) {
       summary.innerHTML = `<div class="empty">載入失敗：${esc(error.message)}</div>`;
+    }
+  }
+
+  async function renderIndicators() {
+    const root = pageRoot("indicators");
+    root.innerHTML = `
+      <section class="indicator-shell">
+        <div class="strategy-intro">
+          <div>
+            <h2>技術指標目錄</h2>
+            <p>以下指標可在「個股分析 → 技術分析」使用；參數可在該頁的「指標參數」面板調整。
+               所有指標只作描述，不產生交易建議。</p>
+          </div>
+          <a class="btn ghost small" href="/stocks/2330" target="_blank" rel="noreferrer">到個股技術分析 ↗</a>
+        </div>
+        <div id="indicator-list" class="indicator-list"><div class="empty">載入指標中…</div></div>
+      </section>`;
+    try {
+      if (!state.indicators) state.indicators = await api("/api/indicators/catalog");
+      const items = state.indicators.items || [];
+      $("#indicator-list").innerHTML = items.map((item) => `
+        <article class="indicator-card">
+          <div class="indicator-card-head">
+            <strong>${esc(item.label)}</strong>
+            <span class="pill default">${esc(item.type)}</span>
+          </div>
+          <p>${esc(item.description)}</p>
+          <div class="indicator-params">${Object.entries(item.params || {}).map(([key, value]) => `<span>${esc(key)} = ${esc(value)}</span>`).join("")}</div>
+          <small>${esc(item.usage || "")}</small>
+        </article>`).join("") || '<div class="empty">尚無指標</div>';
+    } catch (error) {
+      $("#indicator-list").innerHTML = `<div class="panel error-panel"><p>${esc(error.message)}</p></div>`;
     }
   }
 

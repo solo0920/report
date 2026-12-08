@@ -725,3 +725,14 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .strategy-check { flex-direction: row !important; align-items: center; }
 .strategy-notes { grid-column: 1 / -1; }
 .strategy-form strong { color: var(--muted); font-size: 10px; font-weight: 400; padding: 7px 0; }
+
+/* 技術指標目錄 */
+.indicator-shell { display: flex; flex-direction: column; gap: 16px; }
+.indicator-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.indicator-card { background: var(--panel); border: 1px solid var(--border); border-radius: 13px; padding: 15px; display: flex; flex-direction: column; gap: 8px; }
+.indicator-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.indicator-card-head strong { font-size: 14px; }
+.indicator-card p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.indicator-params { display: flex; flex-wrap: wrap; gap: 5px; }
+.indicator-params span { color: var(--teal); border: 1px solid rgba(94,234,212,.2); background: rgba(94,234,212,.06); border-radius: 6px; padding: 3px 6px; font-size: 9px; }
+.indicator-card small { color: var(--faint); font-size: 10px; }

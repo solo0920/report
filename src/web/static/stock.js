@@ -19,6 +19,8 @@
     strategyKey: "",
     candleSeries: null,
     markerPrimitive: null,
+    pivotPrimitive: null,
+    pivots: true,
   };
   const DEFAULT_PARAMS = {
     sma: [5, 20, 60, 120, 240],
@@ -31,6 +33,8 @@
     macdFast: 12,
     macdSlow: 26,
     macdSignal: 9,
+    pivotLeft: 5,
+    pivotRight: 5,
   };
 
   const DEFAULT_WATCHLIST = ["2330", "2317", "2454", "2412", "2308"];
@@ -366,8 +370,9 @@
     });
   }
 
-  function drawTechnicals(rows, indicators) {
+  function drawTechnicals(rows, indicators, pivots = []) {
     destroyCharts();
+    state.pivotPrimitive = null;
     const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
 
     const priceChart = LightweightCharts.createChart($("#stock-chart"), baseOptions(420, "#e6edf3"));
@@ -380,6 +385,19 @@
     })));
     state.candleSeries = candle;
     state.markerPrimitive = null;
+    if (state.pivots && pivots.length) {
+      const valid = new Set(rows.map((row) => iso(row.date)));
+      const markers = pivots
+        .filter((pivot) => valid.has(iso(pivot.date)))
+        .map((pivot) => ({
+          time: iso(pivot.date),
+          position: pivot.type === "high" ? "aboveBar" : "belowBar",
+          color: pivot.type === "high" ? "#fbbf24" : "#5eead4",
+          shape: pivot.type === "high" ? "arrowDown" : "arrowUp",
+          text: num(pivot.price, 2),
+        }));
+      state.pivotPrimitive = LightweightCharts.createSeriesMarkers(candle, markers);
+    }
 
     const overlaySeries = [];
     const smaKeys = Object.keys(indicators[0] || {})
@@ -416,6 +434,11 @@
       time: iso(row.date), value: row.volume,
       color: row.close >= row.open ? "#134e4a" : "#7f1d1d",
     })));
+    const volumeMa = lineSeries(volumeChart, "#fbbf24", 1);
+    volumeMa.setData(rows.map((row) => {
+      const value = indicatorByDate.get(iso(row.date))?.volume_ma;
+      return value === null || value === undefined ? null : { time: iso(row.date), value };
+    }).filter(Boolean));
     state.charts.volume = volumeChart;
 
     const oscillatorChart = $("#stock-oscillator")
@@ -468,6 +491,7 @@
     if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`], ["#60a5fa", `D${state.params?.kdD || ""}`]);
     if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`]);
     if (state.osc === "macd") legend.push(["#5eead4", "MACD"], ["#fbbf24", "Signal"], ["#64748b", "Histogram"]);
+    legend.push(["#fbbf24", "量均20"]);
     const legendRoot = $("#stock-legend");
     if (legendRoot) legendRoot.innerHTML = legend.map(([color, label]) => `<span><i style="background:${color}"></i>${esc(label)}</span>`).join("");
     if (state.pendingLocate) {
@@ -496,6 +520,8 @@
       macdFast: Number($("#param-macd-fast").value),
       macdSlow: Number($("#param-macd-slow").value),
       macdSignal: Number($("#param-macd-signal").value),
+      pivotLeft: Number($("#param-pivot-left")?.value || DEFAULT_PARAMS.pivotLeft),
+      pivotRight: Number($("#param-pivot-right")?.value || DEFAULT_PARAMS.pivotRight),
     };
     if (params.bollWindow < 2 || params.bollWindow > 250) throw new Error("布林週期需 2–250");
     if (params.bollStd < 0.5 || params.bollStd > 5) throw new Error("布林倍數需 0.5–5");
@@ -504,6 +530,7 @@
     if (params.rsiWindow < 2 || params.rsiWindow > 120) throw new Error("RSI 週期需 2–120");
     if (params.macdFast < 2 || params.macdFast > 100 || params.macdSlow < 3 || params.macdSlow > 250 || params.macdSignal < 2 || params.macdSignal > 100) throw new Error("MACD 參數超出範圍");
     if (params.macdFast >= params.macdSlow) throw new Error("MACD 快線必須小於慢線");
+    if (params.pivotLeft < 1 || params.pivotLeft > 50 || params.pivotRight < 1 || params.pivotRight > 50) throw new Error("波段左右需 1–50");
     return params;
   }
 
@@ -535,6 +562,8 @@
     $("#param-macd-fast").value = DEFAULT_PARAMS.macdFast;
     $("#param-macd-slow").value = DEFAULT_PARAMS.macdSlow;
     $("#param-macd-signal").value = DEFAULT_PARAMS.macdSignal;
+    if ($("#param-pivot-left")) $("#param-pivot-left").value = DEFAULT_PARAMS.pivotLeft;
+    if ($("#param-pivot-right")) $("#param-pivot-right").value = DEFAULT_PARAMS.pivotRight;
     $("#param-status").textContent = "已回復預設";
     state.technicalLoaded = true;
     loadTechnical();
@@ -553,7 +582,7 @@
   }
 
   async function loadTechnical() {
-    const names = new Set(["kd", "rsi", "macd"]);
+    const names = new Set(["kd", "rsi", "macd", "volume_ma"]);
     for (const overlay of state.overlays) names.add(overlay);
     names.add(state.osc);
     let params;
@@ -566,11 +595,15 @@
     }
     $("#stock-chart-note").textContent = "載入中…";
     try {
-      const [price, indicators] = await Promise.all([
+      const pivotsPromise = state.pivots
+        ? api(`/api/stocks/${code}/pivots?left=${params.pivotLeft}&right=${params.pivotRight}&limit=160`)
+        : Promise.resolve({ rows: [] });
+      const [price, indicators, pivots] = await Promise.all([
         api(`/api/stocks/${code}/ohlcv?freq=${state.freq}&limit=2000`),
         api(`/api/stocks/${code}/indicators?names=${encodeURIComponent([...names].join(","))}&limit=2000&${paramQuery(params)}`),
+        pivotsPromise,
       ]);
-      drawTechnicals(price.rows, indicators.rows);
+      drawTechnicals(price.rows, indicators.rows, pivots.rows || []);
       $("#param-status").textContent = "已套用";
     } catch (error) {
       $("#stock-chart-note").textContent = `載入失敗：${error.message}`;
@@ -917,6 +950,14 @@
       button.addEventListener("click", () => {
         state.osc = button.dataset.stockOsc;
         document.querySelectorAll("[data-stock-osc]").forEach((item) => item.classList.toggle("active", item === button));
+        state.technicalLoaded = true;
+        loadTechnical();
+      });
+    });
+    document.querySelectorAll("[data-stock-pivot]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.pivots = !state.pivots;
+        button.classList.toggle("active", state.pivots);
         state.technicalLoaded = true;
         loadTechnical();
       });

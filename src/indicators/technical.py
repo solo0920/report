@@ -131,3 +131,41 @@ def indicator_frame(
     if names is None or "volume_ma" in names:
         out["volume_ma"] = sma(frame["volume_shares"].astype(float), volume_window)
     return out
+
+
+def pivot_points(
+    high: pd.Series, low: pd.Series, dates: pd.Series, *, left: int = 5, right: int = 5
+) -> pd.DataFrame:
+    """偵測波段高低點（pivot high/low）。
+
+    高點：該根 high 是左右各 N 根內最高；低點同理。
+    為圖表標記用途；centered window 會使用右側資料，因此不作為交易訊號。
+    """
+    if left < 1 or right < 1:
+        raise ValueError("pivot left/right 必須為正整數")
+    window = left + right + 1
+    high_series = high.astype(float)
+    low_series = low.astype(float)
+    high_window = high_series.rolling(window, center=True, min_periods=window).max()
+    low_window = low_series.rolling(window, center=True, min_periods=window).min()
+    high_mask = high_series.eq(high_window)
+    low_mask = low_series.eq(low_window)
+    rows: list[dict[str, object]] = []
+    for index in range(len(high_series)):
+        if bool(high_mask.iat[index]):
+            rows.append(
+                {
+                    "date": dates.iat[index],
+                    "type": "high",
+                    "price": float(high_series.iat[index]),
+                }
+            )
+        if bool(low_mask.iat[index]):
+            rows.append(
+                {
+                    "date": dates.iat[index],
+                    "type": "low",
+                    "price": float(low_series.iat[index]),
+                }
+            )
+    return pd.DataFrame(rows, columns=["date", "type", "price"])
