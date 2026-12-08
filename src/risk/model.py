@@ -125,7 +125,12 @@ def fit_factor_model(
     factors = pd.DataFrame(factor_returns).T.sort_index()
     specific = pd.DataFrame(specific_returns).T.sort_index()
     covariance = ewma_cov(factors, halflife=halflife)
-    specific_var = specific.var(axis=0, ddof=1).reindex(specific.columns)
+    specific_var = (
+        specific.pow(2).ewm(halflife=halflife, ignore_na=True).mean().iloc[-1]
+        if len(specific) > 1
+        else specific.var(axis=0, ddof=1)
+    )
+    specific_var = specific_var.reindex(specific.columns)
     specific_var = specific_var.fillna(specific_var.median())
     return FactorModel(
         factor_returns=factors,

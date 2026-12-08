@@ -16,6 +16,7 @@
 - Barra-style 風險模型評估：[docs/BARRA_RISK_MODEL_EVALUATION.md](docs/BARRA_RISK_MODEL_EVALUATION.md)
 - Barra-style 風險模型實作：[docs/RISK_MODEL_IMPLEMENTATION.md](docs/RISK_MODEL_IMPLEMENTATION.md)
 - 還原價與減資／分割查核：[docs/PRICE_ADJUSTMENT_REVIEW.md](docs/PRICE_ADJUSTMENT_REVIEW.md)
+- 修正前後 pilot 差異：[docs/ADJUSTMENT_IMPACT.md](docs/ADJUSTMENT_IMPACT.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)
 - 協作與硬性規則：[AGENTS.md](AGENTS.md)
 - 決策與限制：[docs/open_questions.md](docs/open_questions.md)
@@ -40,6 +41,7 @@
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
 | 交易策略庫（6 策略、regime A–E） | ✅ 組合層級 |
 | 回測引擎 Python P0 | ✅ 6 策略 18.2s → 3.97s，parity 一致 |
+| Barra-style 風險模型 | [~] reduced model 可跑；Size／公司行動資料與驗收待完成 |
 | 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（183/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 

@@ -146,8 +146,10 @@ def load_risk_data(
         raw_month = raw.groupby(["stock_id", "month"]).tail(1).pivot(
             index="month", columns="stock_id", values="close_raw"
         )
-        share_panel = shares.pivot(index="date", columns="stock_id", values="shares").sort_index()
-        share_panel.index = pd.to_datetime(share_panel.index).to_period("M")
+        shares = shares.assign(month=shares["date"].dt.to_period("M"))
+        share_panel = shares.pivot_table(
+            index="month", columns="stock_id", values="shares", aggfunc="last"
+        ).sort_index()
         share_panel = share_panel.reindex(close.index, method="ffill")
         raw_month = raw_month.reindex(close.index)
         market_cap = raw_month * share_panel

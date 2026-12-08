@@ -48,6 +48,7 @@ def walk_forward(
     months = sorted(data.monthly_returns.index)
     factor_rows: list[dict[str, Any]] = []
     lw_rows: list[dict[str, Any]] = []
+    historical_rows: list[dict[str, Any]] = []
     for position, test_month in enumerate(months):
         if position < min_train:
             continue
@@ -104,8 +105,21 @@ def walk_forward(
                     "predicted_vol": lw_vol,
                 }
             )
+        historical_returns = (
+            trailing.loc[:, common] * common_weights.reindex(common).fillna(0.0)
+        ).sum(axis=1)
+        historical_vol = float(historical_returns.std(ddof=1))
+        if np.isfinite(historical_vol) and historical_vol > 0:
+            historical_rows.append(
+                {
+                    "date": str(test_month),
+                    "realized": realized,
+                    "predicted_vol": historical_vol,
+                }
+            )
     factor_frame = pd.DataFrame(factor_rows)
     lw_frame = pd.DataFrame(lw_rows)
+    historical_frame = pd.DataFrame(historical_rows)
     result: dict[str, Any] = {
         "months": len(factor_frame),
         "factor": {},
@@ -119,6 +133,22 @@ def walk_forward(
         result["ledoit_wolf"] = bias_statistic(
             lw_frame["realized"], lw_frame["predicted_vol"]
         )
+    if not historical_frame.empty:
+        result["historical"] = bias_statistic(
+            historical_frame["realized"], historical_frame["predicted_vol"]
+        )
+    result["periods"] = {}
+    for label, start, end in (
+        ("2019–2022", "2019-01", "2022-12"),
+        ("2023–2024", "2023-01", "2024-12"),
+    ):
+        subset = factor_frame.loc[
+            (factor_frame["date"] >= start) & (factor_frame["date"] <= end)
+        ]
+        if not subset.empty:
+            result["periods"][label] = bias_statistic(
+                subset["realized"], subset["predicted_vol"]
+            )
     return result
 
 
@@ -220,13 +250,25 @@ def run(
         "| 模型 | bias statistic | 近似 95% 區間 | 月數 |",
         "|---|---:|---|---:|",
     ]
-    for key, label in (("factor", "Barra-style"), ("ledoit_wolf", "Ledoit-Wolf")):
+    for key, label in (
+        ("factor", "Barra-style"),
+        ("ledoit_wolf", "Ledoit-Wolf"),
+        ("historical", "Historical equal-weight"),
+    ):
         item = validation.get(key, {})
         lines.append(
             f"| {label} | {item.get('bias', float('nan')):.3f} | "
             f"{item.get('lower', float('nan')):.3f}–{item.get('upper', float('nan')):.3f} | "
             f"{item.get('months', 0)} |"
         )
+    if validation.get("periods"):
+        lines += ["", "### 分期 bias（僅供警示）", "", "| 期間 | bias | 區間 | 月數 |", "|---|---:|---|---:|"]
+        for period, item in validation["periods"].items():
+            lines.append(
+                f"| {period} | {item.get('bias', float('nan')):.3f} | "
+                f"{item.get('lower', float('nan')):.3f}–{item.get('upper', float('nan')):.3f} | "
+                f"{item.get('months', 0)} |"
+            )
     lines += [
         "",
         "## 限制",

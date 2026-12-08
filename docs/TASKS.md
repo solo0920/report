@@ -70,8 +70,9 @@
 - [x] Barra 多因子風險模型可行性評估（`docs/BARRA_RISK_MODEL_EVALUATION.md`）；D8 轉為原型實作
 - [x] 抽測 FinMind 發行股數（18 檔中 17 檔有資料；總市值可自算）
 - [x] 2408 減資跳空診斷（confirmed；`docs/PRICE_ADJUSTMENT_REVIEW.md`）
-- [~] 還原價減資／分割修正：公司行動事件表與 `_adjust_prices` 已加入，待抓取事件與重算
-- [ ] 以原參數重跑 `pilot_v1_adjusted`（或同等新版本），與 `pilot_v1_method` 並列比較
+- [x] 還原價減資／分割修正：Pilot 已重建；2408 修正、異常 5 筆／4 檔
+- [ ] 完整宇宙 183 檔重跑與對帳
+- [x] 以原參數重跑 `pilot_v1_adjusted`，與 `pilot_v1_method` 並列比較（結論不變）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout
