@@ -13,6 +13,7 @@ from src.risk.model import (
     fit_factor_model,
     ledoit_wolf_cov,
     portfolio_risk,
+    risk_contributions,
 )
 
 
@@ -67,7 +68,7 @@ def test_attribution_sums_to_fitted_return() -> None:
     exposures, returns = _panel()
     model = fit_factor_model(exposures, returns, min_obs=20)
     month = model.factor_returns.index[-1]
-    latest = exposures.loc[exposures["date"] == month].set_index("stock_id")
+    latest = exposures.loc[exposures["date"] == month - 1].set_index("stock_id")
     weights = pd.Series(1.0 / len(latest), index=latest.index)
     contributions = attribution(
         weights,
@@ -83,6 +84,30 @@ def test_attribution_sums_to_fitted_return() -> None:
     )
     specific = (weights * model.specific_returns.loc[month].reindex(weights.index)).sum()
     assert contributions.sum() == pytest.approx(fitted + specific, abs=1e-12)
+
+
+def test_market_factor_is_cap_weighted_return() -> None:
+    exposures, returns = _panel()
+    market_cap = pd.DataFrame(
+        np.arange(1, returns.shape[1] + 1, dtype=float)[None, :].repeat(len(returns), axis=0),
+        index=returns.index,
+        columns=returns.columns,
+    )
+    model = fit_factor_model(exposures, returns, market_cap, min_obs=20)
+    month = model.factor_returns.index[0]
+    cap = market_cap.loc[month]
+    expected = float((cap / cap.sum()) @ returns.loc[month])
+    assert model.factor_returns.loc[month, "market"] == pytest.approx(expected)
+
+
+def test_risk_contributions_sum_to_one() -> None:
+    exposures, returns = _panel()
+    model = fit_factor_model(exposures, returns, min_obs=20)
+    latest = exposures.loc[exposures["date"] == exposures["date"].max()].set_index("stock_id")
+    weights = pd.Series(1.0 / len(latest), index=latest.index)
+    shares = risk_contributions(weights, latest, model.factor_cov, model.specific_var)
+    assert shares.sum() == pytest.approx(1.0, abs=1e-12)
+    assert "specific" in shares.index
 
 
 def test_ewma_and_ledoit_wolf_are_positive_semidefinite() -> None:

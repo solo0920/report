@@ -120,7 +120,23 @@
 - 更新流程受 `history_maintenance.lock` 保護；指令走白名單，不接受任意 shell。
 - 測試：`tests/test_web.py::test_history_status_and_date_coverage`、`test_history_check_marks_stale_and_validates_update_limit`。
 
+## 3B 功能 D：風險模型頁（prototype）
+
+- 側欄「風險模型」。
+- 讀取 `reports/risk_v1/summary.json`，顯示：
+  - 因子清單
+  - 月數、平均檔數、平均 R²
+  - Barra-style（等權／市值加權／共同子集）／Ledoit-Wolf／Historical bias
+  - 隨機組合 bias 分布
+  - 分期 bias（2019–2022、2023–2024）
+  - 最近月報酬歸因與風險占比
+  - 市場因子與 TAIEX 月報酬相關
+- 明確標示 prototype、非 Barra 官方模型、未通過驗收。
+- API：`GET /api/risk`。
+- 不在頁面提供下單、最佳化或投資建議。
+
 ## 4. 研究報告頁調整（配合 SPEC v3）
+
 
 - 穩健性表 R1–R8 每列顯示狀態：已實作／待實作／N/A／**無資訊量（與主版本相同）**。
 - 新增 Holm／BH 校正後顯著性欄位。

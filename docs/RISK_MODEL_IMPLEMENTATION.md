@@ -1,7 +1,7 @@
 # Barra-style 風險模型實作（Reduced Model）
 
-> 版本：prototype v1（2026-12-09）  
-> 狀態：**架構與程式已實作；資料尚未完成公司行動修正與 Size，暫不可作正式風險預測。**  
+> 版本：prototype v2（2026-12-09）
+> 狀態：**架構、歸因與樣本外驗證已實作；驗收未通過，暫不可作正式風險預測。**
 > 這不是 Barra 官方模型，而是 Barra-style reduced model。
 
 ## 1. 模組架構
@@ -10,8 +10,8 @@
 src/risk/
 ├── data.py          # clean parquet → 月報酬、估值、ADV、總市值、產業
 ├── exposures.py     # Beta、Momentum、Residual Vol、Liquidity、Value、Size
-├── model.py         # 橫斷面回歸、factor covariance、specific risk
-├── run.py           # CLI、walk-forward 驗證、報告輸出
+├── model.py         # 橫斷面回歸、factor covariance、specific risk、風險貢獻
+├── run.py           # CLI、walk-forward 驗證、歸因、報告輸出
 └── __init__.py
 ```
 
@@ -22,46 +22,51 @@ data/clean_full
   daily_prices / daily_valuation / benchmark_index / security_master
   + config/full_universe_candidates.csv（產業）
   + data/clean/shareholding.parquet（總發行股數，Size 用）
+  + data/clean/corporate_actions.parquet（減資／分割參考價）
         ↓
 月頻報酬、月頻估值、ADV60、總市值
         ↓
 月底因子曝露（t）
         ↓
-逐月橫斷面回歸：r_{i,t} = f_market + Σ X f + Σ industry f + ε
+次月橫斷面回歸：r_{i,t+1} = f_market + Σ X_{i,t} f + Σ industry_{i,t} f + ε
         ↓
 factor covariance + specific variance
         ↓
-風險預測／歸因
+風險預測／報酬歸因／風險貢獻
 ```
+
+**Point-in-time：** 月底曝露平移一個月，才與次月報酬合併；因子報酬不會用同月收盤後才知道的曝露解釋同月報酬。
 
 ## 2. 目前因子
 
 | 因子 | 定義 | 狀態 |
 |---|---|---|
-| Market | 常數曝露 1，截距／市場因子 | 有 |
+| Market | 總市值加權市場報酬；與 TAIEX 月報酬相關 0.97 | 有 |
 | Beta | 252 日 rolling beta vs TAIEX | 有 |
 | Momentum | 12-1 月報酬 | 有 |
 | Residual Volatility | 市場回歸殘差 252 日年化波動 | 有 |
 | Liquidity | log(60 日 ADV) | 有 |
 | Value | B/P、E/P、股息率的橫斷面 z-score 平均 | 有 |
-| Size | log(總市值) | **目前缺 shares，已自動移除** |
+| Size | log(總市值) | 有（184/209 有股數） |
 | Industry | 7 個大類虛擬變數（其他為 baseline） | 有 |
 
-> 目前不是完整 Barra-style：Size 尚未納入。`data/clean/shareholding.parquet` 建立後會自動加入。
+> Size 以「總發行股數 × 未還原收盤價」計算總市值；free float 仍缺。
 
 ## 3. 估計方法
 
 - 每月橫斷面：
   - style 曝露 winsorize（3 MAD）後 z-score。
-  - 權重預設 **sqrt(總市值)**；沒有市值時用等權。
-  - 以 `np.linalg.solve` 解 weighted least squares；奇异時用 pinv。
+  - 市場因子固定為**總市值加權報酬**；style／產業因子以 sqrt(市值) WLS 回歸**超額報酬**（無截距）。
+  - 以 `np.linalg.solve` 解 weighted least squares；奇異時用 pinv。
+  - 舊的「截距估計市場因子」保留為 `market_mode="regression"` 診斷，不設為預設。
 - Factor covariance：指數加權（half-life 12 個月）＋特徵值半正定修正。
-- Specific variance：殘差變異數，缺失以中位數補。
+- Specific variance：殘差平方的 EWMA，缺失以中位數補。
 - 風險：
   \[
   \sigma_p^2 = w^\top X F X^\top w + w^\top D w
   \]
 - 歸因：`factor contribution = (w * X_k) · f_k`，specific 為 `w · ε`。
+- 風險貢獻：`(X^T w)_k (F X^T w)_k / σ_p^2`，specific 為 `w^T D w / σ_p^2`。
 - Ledoit-Wolf：`sklearn.covariance.LedoitWolf` 作風險預測與最小變異基準。
 
 ## 4. 目前 prototype 結果
@@ -70,56 +75,88 @@ factor covariance + specific variance
 
 ```bash
 uv run python -m src.risk.run \
+  --clean-dir data/clean_full \
   --start 2013-01-01 --end 2024-12-31 \
   --output reports/risk_v1
 ```
 
 目前有兩組 prototype：
 
-| 項目 | `risk_v1`（full clean） | `risk_v1_pilot`（pilot + Size） |
+| 項目 | `risk_v1`（full clean） | `risk_v1_pilot`（pilot） |
 |---|---:|---:|
-| 月數 | 132 | 132 |
-| 平均橫斷面檔數 | 128.9 | 83.6 |
-| 平均 R² | 0.204 | 0.360 |
-| specific vol 中位數 | 0.0049／月 | 0.0047／月 |
-| Size | **未納入** | **已納入** |
-| 公司行動修正 | 尚未套用 | **已套用** |
-| 樣本外驗證月數 | 83 | 83 |
-| Barra-style bias | 1.198 | **1.204**（區間 0.848–1.152） |
-| Ledoit-Wolf bias | 1.935 | 1.496 |
-| Historical equal-weight bias | — | 1.233 |
+| 月數 | 131 | 131 |
+| 平均橫斷面檔數 | 123.2 | 83.6 |
+| 平均 R² | 0.263 | 0.316 |
+| specific vol 中位數 | 0.0049／月 | 0.0049／月 |
+| Size | 有（184/209 股數） | 有（97 檔） |
+| 公司行動修正 | 有（209 檔快取） | **有（97 檔）** |
+| 樣本外驗證月數 | 108 | 108 |
+| Barra-style bias（等權，全市場） | **1.192**（區間 0.867–1.133） | **1.190**（同區間） |
+| Barra-style bias（市值加權） | 1.229 | 1.229 |
+| Barra-style bias（共同子集） | 1.269 | 1.239 |
+| Ledoit-Wolf bias（共同子集） | 1.510 | 1.496 |
+| Historical equal-weight bias | 1.210 | 1.233 |
+| 隨機組合 bias 中位數 | 1.176 | 1.167 |
+| 隨機組合 10–90 百分位 | 1.131–1.212 | 1.107–1.224 |
+| 隨機組合落在區間內比例 | 15% | 30% |
 
-分期 bias（`risk_v1_pilot`）：
+分期 bias（等權，全市場）：
 
-| 期間 | bias | 近似 95% 區間 | 月數 |
-|---|---:|---|---:|
-| 2019–2022 | 1.245 | 0.800–1.200 | 48 |
-| 2023–2024 | 0.707 | 0.717–1.283 | 24 |
+| 期間 | `risk_v1` | `risk_v1_pilot` | 近似 95% 區間 | 月數 |
+|---|---:|---:|---|---:|
+| 2019–2022 | 1.254 | 1.296 | 0.800–1.200 | 48 |
+| 2023–2024 | 0.678 | 0.701 | 0.717–1.283 | 24 |
 
-**判定：** 架構可運行，但尚未通過風險驗收；2019–2022 超出區間，2023–2024 低於區間下緣。24 個月檢定力弱。`risk_v1_pilot` 已含 Size 與公司行動修正，但仍只能作 prototype。Ledoit-Wolf 與歷史等權基準都不比 Barra-style 好，這是目前模型的警示，不是可上線的證明。
+**判定：** 架構可運行，但尚未通過風險驗收。等權全市場 bias 1.192 高於 108 個月的上緣 1.133；市值加權 1.229 更差；2019–2022 明顯低估波動（1.254），2023–2024 轉為高估（0.678）。Ledoit-Wolf 與歷史等權基準都沒有更好，代表問題不是單一估計器，而是 reduced model 少了共同風險來源（產業太粗、風格因子不足、殘差共同變異）與波動 regime 轉折。這是目前模型的警示，不是可上線的證明。
 
-> 整體 83 個月的區間是 0.848–1.152；48 個月是 0.80–1.20；24 個月是 0.71–1.29。不可把 60 個月的 0.82–1.18 直接套用。
+> 整體 108 個月的區間是 0.867–1.133；83 個月是 0.848–1.152；48 個月是 0.80–1.20；24 個月是 0.71–1.29。不可把 60 個月的 0.82–1.18 直接套用。隨機組合分布是描述性壓力檢定，不是獨立統計檢定。
+
+**產業分組敏感度（診斷，尚未採用）：** 把 7 組擴到 12 組，驗證期平均 R² 約 0.23 → 0.28，市值加權 bias 1.229 → 1.191；但等權 bias 1.192 → 1.199，2019–2022／2023–2024 分期偏誤幾乎不變。結論：細分產業能提升解釋力與市值加權表現，但不是通過驗收的萬靈丹。
+
+### 歸因與風險貢獻
+
+最近月（2024-12）等權組合：
+
+- 報酬貢獻合計與實際報酬差額：**0**（限制在回歸 panel 股票後）
+- 風險占比合計：**1.000**
+- 主要風險占比：market 約 **1.026**、specific 約 **0.045**；其餘因子合計約 -0.071（多為避險），合計 1。
 
 ## 5. 驗收標準
 
 | 階段 | 條件 | 目前 |
 |---|---|---|
-| 績效歸因 | 市場＋產業＋風格＋個股貢獻 = 組合報酬（容許 1 bp） | 尚未正式驗收 |
-| 風險控管 | 樣本外 bias 落在該月數區間；預測／實現波動誤差合理 | **未通過**（1.198） |
+| 績效歸因 | 市場＋產業＋風格＋個股貢獻 = 組合報酬（容許 1 bp） | **通過**（差額 0） |
+| 風險控管 | 樣本外 bias 落在該月數區間；預測／實現波動誤差合理 | **未通過**（1.192） |
 | 投組最佳化 | 扣除成本後，最小變異實現波動低於 Ledoit-Wolf | 尚未開始 |
 
-## 6. 使用方式
+## 6. 控制台
+
+側欄「風險模型」讀取 `reports/risk_v1/summary.json`，API 為 `GET /api/risk`。
+頁面顯示因子清單、bias（等權／市值加權／共同子集）、隨機組合分布、分期驗證、最近月報酬歸因與風險占比，並明確標示 prototype／未通過驗收。
+
+## 7. 使用方式
 
 ```bash
-# 建立公司行動事件表（額度重置後）
-uv run python -m src.ingest.corporate_actions --pilot
-uv run python -m src.ingest.shareholding --pilot
+# 建立公司行動事件表與股數（額度足夠時）
+uv run python -m src.ingest.corporate_actions --stocks 1101,2330
+uv run python -m src.ingest.shareholding --stocks 1101,2330
 
 # 重建 clean（會使用公司行動表）
 uv run python -m src.ingest.run
 
+# 用快取重建全市場 clean_full，不呼叫 API
+uv run python -m src.ingest.full_universe --rebuild-cache
+
 # 跑風險模型
-uv run python -m src.risk.run --start 2013-01-01 --end 2024-12-31
+uv run python -m src.risk.run \
+  --clean-dir data/clean_full \
+  --start 2013-01-01 --end 2024-12-31 \
+  --output reports/risk_v1
+
+# 對帳公司行動後的異常報酬
+uv run python -m src.ingest.action_quality \
+  --clean-dir data/clean_full \
+  --output reports/risk_v1/action_reconciliation.json
 ```
 
 輸出：
@@ -129,29 +166,34 @@ reports/risk_v1/
 ├── summary.json
 ├── risk_report.md
 ├── factor_returns.csv
-└── factor_cov.csv
+├── factor_cov.csv
+├── latest_exposures.csv
+├── attribution.csv
+├── risk_contributions.csv
+└── action_reconciliation.json
 ```
 
-## 7. 目前限制
+## 8. 目前限制
 
-1. `close_adj` 尚未重算；2408 等減資跳空仍在。
-2. Size 需要 `shareholding.parquet`；目前未建立。
+1. 全市場快取只有 209 檔（候選 2,218 檔）；`clean_full` 不是完整宇宙。
+2. Size 只有 184 檔有股數；free float 仍缺，不能算真正 free-float 市值。
 3. 財報 PIT 未完成，Value 只用 PBR／PER／殖利率，沒有完整 B/P、E/P 財報口徑。
-4. 產業為現行分類，非 PIT。
-5. 驗證 bias 略超出區間，不能上線。
+4. 產業為現行分類，非 PIT；只有 7 個大類，無法捕捉半導體／零組件／光電等次產業的共同變異。
+5. 樣本外 bias 未通過；2019–2022 低估、2023–2024 高估，顯示波動 regime 與共同風險仍未被模型捕捉。
 6. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
+7. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
 
-## 8. 下一步
+## 9. 下一步
 
-1. 抓 pilot 公司行動與 shares；重建 clean。
-2. 重跑 `pilot_v1_adjusted` 與事件研究，確認修正前後差異。
-3. 加入 Size、檢查 VIF 與因子報酬穩定度。
-4. 修正 walk-forward 驗證與 Ledoit-Wolf 基準。
-5. 通過歸因與風險驗收後，才做最佳化。
-6. 全市場 2,218 檔完成後再擴張模型。
+1. 擴大 `clean_full` 到完整宇宙；每次抓取後補 shares 與公司行動。
+2. 增加產業分組（12–18 組）與至少一個共同殘差因子，測試能否降低 2019–2022／2023–2024 的分期偏誤。
+3. 建立 2025–2026 最終 holdout；在此之前不得用該期間調參。
+4. 通過歸因與風險驗收後，才做最小變異／風險平價最佳化，並與 Ledoit-Wolf 比較。
+5. 完成 free float、PIT 財報與歷史產業分類。
 
-## 9. 參考
+## 10. 參考
 
 - `docs/BARRA_RISK_MODEL_EVALUATION.md`
 - `docs/PRICE_ADJUSTMENT_REVIEW.md`
+- `docs/ADJUSTMENT_IMPACT.md`
 - `src/risk/`

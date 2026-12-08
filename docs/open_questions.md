@@ -47,8 +47,8 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；7 天 session 持久化於 `.run/sessions.json`（只存 token 雜湊） |
 | Q36 | R3 1–2 月合併方法 | RESOLVED | Jan+Feb 營收合併為 2 月觀察，移除 1 月；11 期年度網格、lag=11、σ window=11、年化 11 期 |
 | Q37 | Holm／BH 檢定家族 | RESOLVED | factor（SURP、外資／投信、交乘）與 robustness（R1/R2/R4/R6）各自校正；p 值用常態近似 |
-| Q38 | 完整宇宙還原價與減資／分割 | OPEN | Pilot 已修正（2408 報酬回到 -6.7%；異常 5 筆／4 檔）；full 183 檔仍待重跑 |
-| Q39 | 歷史市值／自由流通股數來源 | DEFAULT | 總市值可用 FinMind `NumberOfSharesIssued` × 未還原收盤自算；free float 仍缺；抽測 17/18 有資料 |
+| Q38 | 完整宇宙還原價與減資／分割 | OPEN | Pilot 與 209 檔快取已套用（2408 報酬回到 -6.7%；異常 5 筆／4 檔）；2,218 檔候選仍待抓取 |
+| Q39 | 歷史市值／自由流通股數來源 | DEFAULT | 總市值用 `NumberOfSharesIssued × 未還原收盤`；209 檔中 184 檔有股數；free float 仍缺 |
 
 ## TASKS D1–D6 ↔ Open Questions 對照
 
@@ -179,7 +179,7 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - 修正前，`close_adj` 不可直接用於 Beta、動能、波動、風險歸因或 Barra-style／Ledoit-Wolf。
 - 1566 的 `TaiwanStockShareholding` 抽測為 0 筆，但行情、營收、股利、PER、法人存在；原因待查，不可推估補值。
 - 詳細清單與根因：`docs/PRICE_ADJUSTMENT_REVIEW.md`。
-- **2026-12-09 進度：** Pilot 97 檔已用公司行動事件表重建；2408 事件日報酬由 +832.10% 降為 -6.71%；Pilot >11% 異常由 28 筆／21 檔降至 5 筆／4 檔。`pilot_v1_method` 未覆寫。
+- **2026-12-09 進度：** Pilot 97 檔與 `clean_full` 209 檔已用公司行動事件表重建；2408 事件日報酬由 +832.10% 降為 -6.71%；Pilot >11% 異常由 28 筆／21 檔降至 5 筆／4 檔；29 筆減資事件 0 筆殘留 >11% 跳空。`pilot_v1_method` 未覆寫。
 
 ### Q39 歷史市值／自由流通股數（2026-12-09 修訂）
 - **總市值可自算**：FinMind `TaiwanStockShareholding` 提供逐日 `NumberOfSharesIssued`；以「未還原收盤價 × 發行股數」計算。

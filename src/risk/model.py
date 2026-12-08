@@ -57,13 +57,18 @@ def factor_panel(
     exposures: pd.DataFrame,
     returns: pd.DataFrame,
     market_cap: pd.DataFrame | None = None,
+    *,
+    lag_exposures: bool = True,
 ) -> pd.DataFrame:
+    """合併曝露與次月報酬；預設把月底曝露平移一個月，避免同月 look-ahead。"""
     monthly = _as_period(returns)
     panel = exposures.copy()
     if isinstance(panel["date"].dtype, pd.PeriodDtype):
         panel["date"] = panel["date"].dt.asfreq("M")
     else:
         panel["date"] = pd.to_datetime(panel["date"]).dt.to_period("M")
+    if lag_exposures:
+        panel["date"] = panel["date"] + 1
     ret = _stack(monthly, "ret")
     panel = panel.merge(ret, on=["date", "stock_id"], how="inner")
     if market_cap is not None and not market_cap.empty:
@@ -81,9 +86,15 @@ def fit_factor_model(
     *,
     min_obs: int = 30,
     halflife: float = 12.0,
+    lag_exposures: bool = True,
+    market_mode: str = "cap_weighted",
 ) -> FactorModel:
-    """逐月橫斷面回歸；預設 sqrt(市值) 加權，缺少市值時用等權。"""
-    panel = factor_panel(exposures, returns, market_cap)
+    """逐月橫斷面回歸；預設 sqrt(市值) 加權、曝露落後一期。
+
+    market_mode="cap_weighted" 時，市場因子固定為橫斷面市值加權報酬，
+    style／產業因子回歸超額報酬；"regression" 則保留舊的截距估計。
+    """
+    panel = factor_panel(exposures, returns, market_cap, lag_exposures=lag_exposures)
     panel = _drop_low_coverage(panel, threshold=0.35)
     factor_names = _design_columns(panel)
     # Size 覆蓋不足時直接移除，避免整個面板被 drop。
@@ -101,17 +112,35 @@ def fit_factor_model(
     for date, group in panel.groupby("date", sort=True):
         if len(group) < min_obs:
             continue
-        matrix = group.loc[:, factor_names].to_numpy(dtype=float)
         target = group["ret"].to_numpy(dtype=float)
         weights = _weights(group)
-        weighted = matrix * weights[:, None]
-        lhs = matrix.T @ weighted
-        rhs = weighted.T @ target
-        try:
-            coef = np.linalg.solve(lhs, rhs)
-        except np.linalg.LinAlgError:
-            coef = np.linalg.pinv(lhs) @ rhs
-        fitted = matrix @ coef
+        if market_mode == "cap_weighted" and "market" in factor_names:
+            market_return = float(np.sum(_market_weights(group) * target))
+            others = [name for name in factor_names if name != "market"]
+            if others:
+                matrix = group.loc[:, others].to_numpy(dtype=float)
+                weighted = matrix * weights[:, None]
+                lhs = matrix.T @ weighted
+                rhs = weighted.T @ (target - market_return)
+                try:
+                    coef_other = np.linalg.solve(lhs, rhs)
+                except np.linalg.LinAlgError:
+                    coef_other = np.linalg.pinv(lhs) @ rhs
+                fitted = market_return + matrix @ coef_other
+                coef = np.concatenate([[market_return], coef_other])
+            else:
+                fitted = np.full(len(target), market_return, dtype=float)
+                coef = np.array([market_return], dtype=float)
+        else:
+            matrix = group.loc[:, factor_names].to_numpy(dtype=float)
+            weighted = matrix * weights[:, None]
+            lhs = matrix.T @ weighted
+            rhs = weighted.T @ target
+            try:
+                coef = np.linalg.solve(lhs, rhs)
+            except np.linalg.LinAlgError:
+                coef = np.linalg.pinv(lhs) @ rhs
+            fitted = matrix @ coef
         residual = target - fitted
         total = float(np.sum(weights * (target - np.average(target, weights=weights)) ** 2))
         sse = float(np.sum(weights * residual**2))
@@ -142,6 +171,16 @@ def fit_factor_model(
         n_obs=pd.Series(n_obs).sort_index(),
         dropped=tuple(name for name in STYLE_FACTORS if name not in factor_names),
     )
+
+
+def _market_weights(group: pd.DataFrame) -> np.ndarray:
+    """市場因子用總市值權重；缺市值時退回等權。"""
+    if "market_cap" in group and group["market_cap"].notna().mean() > 0.8:
+        values = group["market_cap"].clip(lower=0).fillna(group["market_cap"].median())
+        total = float(values.sum())
+        if total > 0:
+            return (values / total).to_numpy(dtype=float)
+    return np.full(len(group), 1.0 / len(group), dtype=float)
 
 
 def _weights(group: pd.DataFrame) -> np.ndarray:
@@ -203,6 +242,32 @@ def portfolio_risk(
         "factor_vol": float(np.sqrt(max(factor_variance, 0.0))),
         "specific_vol": float(np.sqrt(max(specific, 0.0))),
     }
+
+
+def risk_contributions(
+    weights: pd.Series,
+    exposures: pd.DataFrame,
+    factor_cov: pd.DataFrame,
+    specific_var: pd.Series,
+) -> pd.Series:
+    """風險貢獻占比；因子＋specific 加總為 1（或 0 若總變異為 0）。"""
+    stocks = weights.index.intersection(exposures.index).intersection(specific_var.index)
+    w = weights.reindex(stocks).fillna(0.0).to_numpy(dtype=float)
+    factors = [name for name in factor_cov.index if name in exposures.columns]
+    matrix = exposures.loc[stocks, factors].fillna(0.0).to_numpy(dtype=float)
+    covariance = factor_cov.loc[factors, factors].to_numpy(dtype=float)
+    factor_exposure = matrix.T @ w
+    factor_variance = factor_exposure @ covariance @ factor_exposure
+    specific_contribution = (w**2) * specific_var.reindex(stocks).fillna(0.0).to_numpy()
+    total = factor_variance + float(specific_contribution.sum())
+    if total <= 0:
+        return pd.Series(dtype=float)
+    contributions = {
+        name: float(factor_exposure[index] * (covariance @ factor_exposure)[index] / total)
+        for index, name in enumerate(factors)
+    }
+    contributions["specific"] = float(specific_contribution.sum() / total)
+    return pd.Series(contributions, dtype=float)
 
 
 def attribution(

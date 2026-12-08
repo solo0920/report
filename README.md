@@ -41,7 +41,7 @@
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
 | 交易策略庫（6 策略、regime A–E） | ✅ 組合層級 |
 | 回測引擎 Python P0 | ✅ 6 策略 18.2s → 3.97s，parity 一致 |
-| Barra-style 風險模型 | [~] reduced model 可跑；Size／公司行動資料與驗收待完成 |
+| Barra-style 風險模型 | [~] reduced model 可跑；Size／公司行動／歸因已接入；驗收未通過 |
 | 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（183/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 

@@ -19,6 +19,7 @@ from src.risk.model import (
     fit_factor_model,
     ledoit_wolf_cov,
     portfolio_risk,
+    risk_contributions,
 )
 
 
@@ -43,12 +44,23 @@ def walk_forward(
     min_train: int = 36,
     min_obs: int = 30,
     halflife: float = 12.0,
+    random_portfolios: int = 20,
+    random_size: int = 30,
 ) -> dict[str, Any]:
-    """擴展窗滾動驗證；每月只用前一個月以前的資料估計。"""
+    """擴展窗滾動驗證；每月只用前一個月以前的資料估計。
+
+    - 主要檢定：全市場可用股票的等權組合。
+    - 第二檢定：市值加權組合。
+    - 壓力檢定：多組隨機等權組合，報告 bias 分布。
+    - 基準比較：另用 60 個月完整資料的子集，讓 Barra-style、Ledoit-Wolf
+      與歷史等權在同一組股票上比較。
+    """
     months = sorted(data.monthly_returns.index)
-    factor_rows: list[dict[str, Any]] = []
+    all_rows: list[dict[str, Any]] = []
+    common_rows: list[dict[str, Any]] = []
     lw_rows: list[dict[str, Any]] = []
     historical_rows: list[dict[str, Any]] = []
+    rng = np.random.default_rng(20261209)
     for position, test_month in enumerate(months):
         if position < min_train:
             continue
@@ -63,6 +75,7 @@ def walk_forward(
                 data.market_cap,
                 min_obs=min_obs,
                 halflife=halflife,
+                lag_exposures=True,
             )
         except ValueError:
             continue
@@ -72,6 +85,60 @@ def walk_forward(
         weights = _equal_weights(test_returns, latest.reset_index())
         if weights.empty:
             continue
+        realized = float((weights * test_returns.reindex(weights.index)).sum())
+        risk = portfolio_risk(weights, latest.loc[weights.index], model.factor_cov, model.specific_var)
+        all_rows.append(
+            {
+                "date": str(test_month),
+                "portfolio": "equal",
+                "realized": realized,
+                "predicted_vol": risk["total_vol"],
+                "factor_vol": risk["factor_vol"],
+                "specific_vol": risk["specific_vol"],
+            }
+        )
+        cap = data.market_cap.loc[test_month].reindex(weights.index).clip(lower=0).fillna(0.0)
+        if cap.sum() > 0:
+            cap_weights = cap / cap.sum()
+            cap_realized = float((cap_weights * test_returns.reindex(cap_weights.index)).sum())
+            cap_risk = portfolio_risk(
+                cap_weights, latest.loc[cap_weights.index], model.factor_cov, model.specific_var
+            )
+            all_rows.append(
+                {
+                    "date": str(test_month),
+                    "portfolio": "cap",
+                    "realized": cap_realized,
+                    "predicted_vol": cap_risk["total_vol"],
+                    "factor_vol": cap_risk["factor_vol"],
+                    "specific_vol": cap_risk["specific_vol"],
+                }
+            )
+        if random_portfolios > 0 and len(weights) >= 10:
+            pool = weights.index.to_numpy()
+            size = min(random_size, len(pool))
+            for draw in range(random_portfolios):
+                chosen = rng.choice(pool, size=size, replace=False)
+                random_weights = pd.Series(1.0 / size, index=chosen)
+                random_realized = float(
+                    (random_weights * test_returns.reindex(random_weights.index)).sum()
+                )
+                random_risk = portfolio_risk(
+                    random_weights,
+                    latest.loc[random_weights.index],
+                    model.factor_cov,
+                    model.specific_var,
+                )
+                all_rows.append(
+                    {
+                        "date": str(test_month),
+                        "portfolio": f"random_{draw}",
+                        "realized": random_realized,
+                        "predicted_vol": random_risk["total_vol"],
+                        "factor_vol": random_risk["factor_vol"],
+                        "specific_vol": random_risk["specific_vol"],
+                    }
+                )
         trailing = train_returns.tail(60)
         candidates = trailing.columns.intersection(weights.index)
         common = trailing.loc[:, candidates].dropna(axis=1, how="any").columns
@@ -82,16 +149,17 @@ def walk_forward(
         if total <= 0:
             continue
         common_weights = common_weights / total
-        exposure_frame = latest.loc[common]
-        risk = portfolio_risk(common_weights, exposure_frame, model.factor_cov, model.specific_var)
-        realized = float((common_weights * test_returns.reindex(common)).sum())
-        factor_rows.append(
+        common_realized = float(
+            (common_weights * test_returns.reindex(common)).sum()
+        )
+        common_risk = portfolio_risk(
+            common_weights, latest.loc[common], model.factor_cov, model.specific_var
+        )
+        common_rows.append(
             {
                 "date": str(test_month),
-                "realized": realized,
-                "predicted_vol": risk["total_vol"],
-                "factor_vol": risk["factor_vol"],
-                "specific_vol": risk["specific_vol"],
+                "realized": common_realized,
+                "predicted_vol": common_risk["total_vol"],
             }
         )
         cov = ledoit_wolf_cov(trailing.loc[:, common])
@@ -101,7 +169,7 @@ def walk_forward(
             lw_rows.append(
                 {
                     "date": str(test_month),
-                    "realized": realized,
+                    "realized": common_realized,
                     "predicted_vol": lw_vol,
                 }
             )
@@ -113,21 +181,36 @@ def walk_forward(
             historical_rows.append(
                 {
                     "date": str(test_month),
-                    "realized": realized,
+                    "realized": common_realized,
                     "predicted_vol": historical_vol,
                 }
             )
-    factor_frame = pd.DataFrame(factor_rows)
+    all_frame = pd.DataFrame(all_rows)
+    common_frame = pd.DataFrame(common_rows)
     lw_frame = pd.DataFrame(lw_rows)
     historical_frame = pd.DataFrame(historical_rows)
     result: dict[str, Any] = {
-        "months": len(factor_frame),
+        "months": int(all_frame.loc[all_frame["portfolio"] == "equal", "date"].nunique())
+        if not all_frame.empty
+        else 0,
         "factor": {},
+        "factor_common": {},
         "ledoit_wolf": {},
+        "historical": {},
     }
-    if not factor_frame.empty:
+    equal_frame = all_frame.loc[all_frame["portfolio"] == "equal"] if not all_frame.empty else all_frame
+    if not equal_frame.empty:
         result["factor"] = bias_statistic(
-            factor_frame["realized"], factor_frame["predicted_vol"]
+            equal_frame["realized"], equal_frame["predicted_vol"]
+        )
+    cap_frame = all_frame.loc[all_frame["portfolio"] == "cap"] if not all_frame.empty else all_frame
+    if not cap_frame.empty:
+        result["factor_cap"] = bias_statistic(
+            cap_frame["realized"], cap_frame["predicted_vol"]
+        )
+    if not common_frame.empty:
+        result["factor_common"] = bias_statistic(
+            common_frame["realized"], common_frame["predicted_vol"]
         )
     if not lw_frame.empty:
         result["ledoit_wolf"] = bias_statistic(
@@ -137,20 +220,42 @@ def walk_forward(
         result["historical"] = bias_statistic(
             historical_frame["realized"], historical_frame["predicted_vol"]
         )
+    if not all_frame.empty:
+        random_biases = []
+        for _, group in all_frame.loc[
+            all_frame["portfolio"].str.startswith("random_")
+        ].groupby("portfolio"):
+            item = bias_statistic(group["realized"], group["predicted_vol"])
+            if np.isfinite(item["bias"]):
+                random_biases.append(item["bias"])
+        if random_biases:
+            values = np.asarray(random_biases, dtype=float)
+            interval = bias_statistic(
+                equal_frame["realized"], equal_frame["predicted_vol"]
+            )
+            within = float(
+                np.mean((values >= interval["lower"]) & (values <= interval["upper"]))
+            ) if np.isfinite(interval["lower"]) else float("nan")
+            result["random_portfolios"] = {
+                "count": int(len(values)),
+                "median": float(np.median(values)),
+                "p10": float(np.percentile(values, 10)),
+                "p90": float(np.percentile(values, 90)),
+                "within_interval": within,
+            }
     result["periods"] = {}
     for label, start, end in (
         ("2019–2022", "2019-01", "2022-12"),
         ("2023–2024", "2023-01", "2024-12"),
     ):
-        subset = factor_frame.loc[
-            (factor_frame["date"] >= start) & (factor_frame["date"] <= end)
+        subset = equal_frame.loc[
+            (equal_frame["date"] >= start) & (equal_frame["date"] <= end)
         ]
         if not subset.empty:
             result["periods"][label] = bias_statistic(
                 subset["realized"], subset["predicted_vol"]
             )
     return result
-
 
 def run(
     clean_dir: Path,
@@ -170,6 +275,7 @@ def run(
         data.market_cap,
         min_obs=min_obs,
         halflife=halflife,
+        lag_exposures=True,
     )
     validation = walk_forward(
         data,
@@ -185,16 +291,54 @@ def run(
     latest_exposures.to_csv(output / "latest_exposures.csv")
     attribution_frame = pd.Series(dtype=float)
     attribution_month = model.factor_returns.index[-1]
-    latest = exposures.loc[exposures["date"] == attribution_month].set_index("stock_id")
+    # 因子報酬對應的是前一個月底的曝露，不是當月底。
+    latest = exposures.loc[exposures["date"] == attribution_month - 1].set_index("stock_id")
     weights = _equal_weights(data.monthly_returns.loc[attribution_month], latest.reset_index())
+    attribution_actual = float("nan")
+    attribution_diff = float("nan")
+    risk_share = pd.Series(dtype=float)
     if not weights.empty:
-        attribution_frame = attribution(
-            weights,
-            latest.loc[weights.index],
-            model.factor_returns.loc[attribution_month],
-            model.specific_returns.loc[attribution_month],
+        specific = model.specific_returns.loc[attribution_month]
+        inter = weights.index.intersection(specific.dropna().index)
+        attribution_weights = weights.reindex(inter).dropna()
+        total_weight = float(attribution_weights.sum())
+        if total_weight > 0:
+            attribution_weights = attribution_weights / total_weight
+            attribution_frame = attribution(
+                attribution_weights,
+                latest.loc[attribution_weights.index],
+                model.factor_returns.loc[attribution_month],
+                specific,
+            )
+            attribution_actual = float(
+                (
+                    attribution_weights
+                    * data.monthly_returns.loc[attribution_month].reindex(
+                        attribution_weights.index
+                    )
+                ).sum()
+            )
+            attribution_diff = float(attribution_frame.sum() - attribution_actual)
+            attribution_frame.to_csv(output / "attribution.csv")
+            risk_share = risk_contributions(
+                attribution_weights,
+                latest,
+                model.factor_cov,
+                model.specific_var,
+            )
+            risk_share.to_csv(output / "risk_contributions.csv")
+    benchmark = data.benchmark_returns.copy()
+    if not benchmark.empty:
+        benchmark.index = pd.to_datetime(benchmark.index).to_period("M")
+        market_series = model.factor_returns["market"]
+        common_months = market_series.index.intersection(benchmark.index)
+        market_correlation = (
+            float(market_series.loc[common_months].corr(benchmark.loc[common_months]))
+            if len(common_months) > 2
+            else None
         )
-        attribution_frame.to_csv(output / "attribution.csv")
+    else:
+        market_correlation = None
     summary: dict[str, Any] = {
         "generated_at": pd.Timestamp.now().isoformat(),
         "clean_dir": str(clean_dir),
@@ -202,6 +346,8 @@ def run(
         "end": end,
         "factor_names": model.factor_names,
         "dropped_style_factors": list(model.dropped),
+        "market_mode": "cap_weighted",
+        "market_factor_correlation": market_correlation,
         "months": int(len(model.factor_returns)),
         "mean_r2": float(model.r2.mean()) if len(model.r2) else None,
         "mean_obs": float(model.n_obs.mean()) if len(model.n_obs) else None,
@@ -210,7 +356,10 @@ def run(
         "attribution": {
             "date": str(attribution_month),
             "total": float(attribution_frame.sum()),
+            "actual": attribution_actual,
+            "reconciliation": attribution_diff,
             "items": {str(key): float(value) for key, value in attribution_frame.items()},
+            "risk_share": {str(key): float(value) for key, value in risk_share.items()},
         },
         "shares_available": data.shares_available,
         "corporate_actions_available": (
@@ -229,6 +378,9 @@ def run(
         "## 模型",
         "",
         f"- 因子：{', '.join(model.factor_names)}",
+        f"- 市場因子：cap-weighted（與 TAIEX 月報酬相關 {market_correlation:.3f}）"
+        if market_correlation is not None
+        else "- 市場因子：cap-weighted",
         f"- 被移除的 style：{', '.join(model.dropped) or '無'}",
         f"- 月數：{summary['months']}",
         f"- 平均橫斷面檔數：{summary['mean_obs']:.1f}",
@@ -239,11 +391,15 @@ def run(
         "",
         "## 最近月歸因",
         "",
-        f"日期：{attribution_month}；總貢獻：{float(attribution_frame.sum()):.6f}",
+        f"日期：{attribution_month}；總貢獻：{float(attribution_frame.sum()):.6f}；"
+        f"實際報酬：{attribution_actual:.6f}；差額：{attribution_diff:.2e}",
         "",
-        "| 因子／個股 | 貢獻 |",
-        "|---|---:|",
-        *[f"| {name} | {value:.6f} |" for name, value in attribution_frame.items()],
+        "| 因子／個股 | 報酬貢獻 | 風險占比 |",
+        "|---|---:|---:|",
+        *[
+            f"| {name} | {value:.6f} | {risk_share.get(name, float('nan')):.3f} |"
+            for name, value in attribution_frame.items()
+        ],
         "",
         "## 樣本外風險驗證",
         "",
@@ -251,9 +407,11 @@ def run(
         "|---|---:|---|---:|",
     ]
     for key, label in (
-        ("factor", "Barra-style"),
-        ("ledoit_wolf", "Ledoit-Wolf"),
-        ("historical", "Historical equal-weight"),
+        ("factor", "Barra-style（等權，全市場）"),
+        ("factor_cap", "Barra-style（市值加權）"),
+        ("factor_common", "Barra-style（共同子集）"),
+        ("ledoit_wolf", "Ledoit-Wolf（共同子集）"),
+        ("historical", "Historical equal-weight（共同子集）"),
     ):
         item = validation.get(key, {})
         lines.append(
@@ -261,6 +419,17 @@ def run(
             f"{item.get('lower', float('nan')):.3f}–{item.get('upper', float('nan')):.3f} | "
             f"{item.get('months', 0)} |"
         )
+    random = validation.get("random_portfolios")
+    if random:
+        lines += [
+            "",
+            "### 隨機組合壓力檢定",
+            "",
+            f"- 隨機等權組合數：{random.get('count', 0)}",
+            f"- bias 中位數：{random.get('median', float('nan')):.3f}",
+            f"- 10–90 百分位：{random.get('p10', float('nan')):.3f}–{random.get('p90', float('nan')):.3f}",
+            f"- 落在等權區間內比例：{random.get('within_interval', float('nan')):.1%}",
+        ]
     if validation.get("periods"):
         lines += ["", "### 分期 bias（僅供警示）", "", "| 期間 | bias | 區間 | 月數 |", "|---|---:|---|---:|"]
         for period, item in validation["periods"].items():
@@ -274,9 +443,11 @@ def run(
         "## 限制",
         "",
         "- 這是 reduced model，不是 Barra 官方模型。",
+        "- 曝露已落後一期，避免同月 look-ahead；因子報酬以月底曝露解釋次月報酬。",
         "- 若 `shares_available=False`，Size 被移除；不能稱為完整 Barra-style。",
-        "- `close_adj` 的公司行動修正完成前，報酬與風險數字僅供原型參考。",
+        "- 公司行動已套用到 pilot 與 209 檔快取；2,218 檔候選仍需逐檔確認。",
         "- 驗證區間依月數變動；24 個月檢定力弱。",
+        "- 隨機組合的 bias 分布是描述性壓力檢定，不是獨立統計檢定。",
     ]
     (output / "risk_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return summary

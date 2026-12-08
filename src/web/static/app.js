@@ -1352,9 +1352,9 @@
               ["月數", payload.months, "total"],
               ["平均檔數", num(payload.mean_obs, 1), "total"],
               ["平均 R²", num(payload.mean_r2, 3), "latest"],
-              ["Barra bias", num(validation.factor?.bias, 3), validation.factor?.bias >= 0.82 && validation.factor?.bias <= 1.18 ? "latest" : "stale"],
+              ["Barra bias", num(validation.factor?.bias, 3), validation.factor && validation.factor.bias >= validation.factor.lower && validation.factor.bias <= validation.factor.upper ? "latest" : "stale"],
               ["Ledoit-Wolf", num(validation.ledoit_wolf?.bias, 3), "stale"],
-              ["Size", payload.shares_available ? "有" : "無", payload.shares_available ? "latest" : "stale"],
+              ["Market corr", num(payload.market_factor_correlation, 3), payload.market_factor_correlation >= 0.9 ? "latest" : "stale"],
             ].map(([label, value, tone]) => `<div class="risk-stat ${tone}"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")}
           </div>
 
@@ -1374,13 +1374,14 @@
             </section>
 
             <section class="panel">
-              <div class="panel-head"><div><h3>最近月歸因</h3><p>${esc(attribution.date || "—")} · 因子＋個股貢獻</p></div><span class="mono">${num(attribution.total, 4)}</span></div>
+              <div class="panel-head"><div><h3>最近月歸因</h3><p>${esc(attribution.date || "—")} · 報酬貢獻與風險占比</p></div><span class="mono">${num(attribution.total, 4)}</span></div>
               <div class="table-wrap">
                 <table class="risk-table">
-                  <thead><tr><th>來源</th><th class="num">貢獻</th></tr></thead>
-                  <tbody>${Object.entries(attribution.items || {}).map(([key, value]) => `<tr><td>${esc(key)}</td><td class="num ${Number(value) >= 0 ? "pos-text" : "neg-text"}">${num(value, 4, true)}</td></tr>`).join("") || '<tr><td colspan="2" class="empty">尚無歸因</td></tr>'}</tbody>
+                  <thead><tr><th>來源</th><th class="num">報酬貢獻</th><th class="num">風險占比</th></tr></thead>
+                  <tbody>${Object.entries(attribution.items || {}).map(([key, value]) => `<tr><td>${esc(key)}</td><td class="num ${Number(value) >= 0 ? "pos-text" : "neg-text"}">${num(value, 4, true)}</td><td class="num">${num((attribution.risk_share || {})[key], 3)}</td></tr>`).join("") || '<tr><td colspan="3" class="empty">尚無歸因</td></tr>'}</tbody>
                 </table>
               </div>
+              <p class="risk-footnote">報酬貢獻合計與實際報酬差額 ${num(attribution.reconciliation, 6)}；風險占比可為負（避險效果），合計為 1。</p>
             </section>
           </div>
 

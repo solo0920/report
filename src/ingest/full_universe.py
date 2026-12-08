@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import date
 
 import pandas as pd
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.ingest.finmind import (
+    DATASETS,
     FinMindClient,
     build_benchmark_table,
     build_clean_tables,
@@ -92,6 +94,45 @@ def run_full_ingest(cfg: Config, *, limit: int | None = None) -> dict[str, pd.Da
     return tables
 
 
+def load_cached_data(cfg: Config, universe: pd.DataFrame) -> dict[str, dict[str, list[dict]]]:
+    """重建用：讀取每檔最新可用的原始快取，不呼叫 API。"""
+    raw_dir = cfg.resolve_path("data.raw_dir")
+    collected: dict[str, dict[str, list[dict]]] = {}
+    for stock_id in sorted(universe["stock_id"].astype(str).unique()):
+        stock_data: dict[str, list[dict]] = {}
+        for dataset in DATASETS:
+            files = sorted((raw_dir / dataset).glob(f"{stock_id}_*.json"))
+            if not files:
+                continue
+            try:
+                stock_data[dataset] = json.loads(files[-1].read_text(encoding="utf-8")).get("data", [])
+            except (OSError, json.JSONDecodeError):
+                continue
+        if stock_data:
+            collected[stock_id] = stock_data
+    return collected
+
+
+def run_full_rebuild(cfg: Config) -> dict[str, pd.DataFrame]:
+    """用所有現有快取重建，不新增抓取。"""
+    full_cfg = full_config(cfg)
+    universe = load_full_candidates(cfg)
+    collected = load_cached_data(full_cfg, universe)
+    print(f"rebuild from cache: {len(collected):,} stocks", flush=True)
+    tables = build_clean_tables(full_cfg, universe, collected)
+    tables["benchmark_index"] = build_benchmark_table(full_cfg, download_benchmark(full_cfg))
+    write_clean_tables(full_cfg, tables)
+    write_data_quality_report(
+        full_cfg,
+        tables,
+        {"completed": len(collected), "total": len(universe), "failed": {}, "skipped": []},
+        version="full_v1_dev",
+        scope="full",
+        universe_total=len(universe),
+    )
+    return tables
+
+
 def run_full_fetch(cfg: Config, *, limit: int) -> None:
     """只抓取並更新快取，不重建 clean tables；供每小時分批排程使用。"""
     full_cfg = full_config(cfg)
@@ -128,8 +169,32 @@ def main() -> None:
         action="store_true",
         help="只抓取並更新快取，不重建 clean tables",
     )
+    parser.add_argument(
+        "--end-date",
+        default=None,
+        help="覆寫 data.end_date（YYYY-MM-DD）；用於包含維護後的最新快取",
+    )
+    parser.add_argument(
+        "--rebuild-cache",
+        action="store_true",
+        help="用所有現有快取重建，不呼叫 API",
+    )
     args = parser.parse_args()
     cfg = load_config()
+    if args.end_date:
+        try:
+            date.fromisoformat(args.end_date)
+        except ValueError as exc:
+            raise SystemExit(f"end-date 格式錯誤：{args.end_date}") from exc
+        cfg = cfg.with_overrides({"data.end_date": args.end_date})
+    if args.rebuild_cache:
+        tables = run_full_rebuild(cfg)
+        print(
+            f"重建完成：{tables['security_master']['stock_id'].nunique():,} 檔、"
+            f"{len(tables['daily_prices']):,} 筆日行情",
+            flush=True,
+        )
+        return
     if args.fetch_only:
         run_full_fetch(cfg, limit=max(0, args.limit))
         return

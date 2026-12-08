@@ -13,7 +13,7 @@
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 | D7 | 主要資料源是否改官方 OpenAPI | **已決** | **不改**；TWSE／TAIFEX OpenAPI 無 2013–2024 歷史日資料；FinMind 維持 primary，OpenAPI 作驗證／宇宙 metadata，詳見 `docs/OPENAPI_EVALUATION.md` |
-| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model 已可跑；Size 待 shares、close_adj 待修正；目前 bias 1.198，暫不可上線 |
+| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model 已可跑；Size、公司行動與歸因已接入；等權 bias 1.192、市值加權 1.229，暫不可上線 |
 
 ## 未完成工作總覽（2026-12-08）
 
@@ -71,16 +71,16 @@
 - [x] 抽測 FinMind 發行股數（18 檔中 17 檔有資料；總市值可自算）
 - [x] 2408 減資跳空診斷（confirmed；`docs/PRICE_ADJUSTMENT_REVIEW.md`）
 - [x] 還原價減資／分割修正：Pilot 已重建；2408 修正、異常 5 筆／4 檔
-- [ ] 完整宇宙 183 檔重跑與對帳
+- [ ] 完整宇宙 209 檔重跑與對帳（快取；候選 2,218 檔）
 - [x] 以原參數重跑 `pilot_v1_adjusted`，與 `pilot_v1_method` 並列比較（結論不變）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout
 - [x] Reduced Barra-style 模型骨架（曝露、橫斷面回歸、factor covariance、specific risk、歸因、Ledoit-Wolf）
-- [~] 風險模型 prototype 驗證（目前 bias 1.198，尚未通過）
-- [ ] Size 因子接入（等 shareholding 快取）
-- [ ] 公司行動修正後重跑 pilot 與風險模型
-- [ ] Barra-style 績效歸因（第一階段；等全市場＋PIT）
+- [~] 風險模型 prototype 驗證（等權 bias 1.192、市值加權 1.229，尚未通過）
+- [x] Size 因子接入（184/209 檔有股數；free float 仍缺）
+- [x] 公司行動修正後重跑 pilot 與風險模型
+- [x] Barra-style 績效歸因（差額 0；全市場＋PIT 仍待擴大）
 - [ ] Barra-style 風險控管／最佳化（後續階段）
 - [x] TWSE／TAIFEX OpenAPI 歷史深度評估（`docs/OPENAPI_EVALUATION.md`）；D7 決議不切換主來源
 - [x] 更新 `DATA_TERMS`、Q31、`AGENTS.md` 的來源與存取規則
