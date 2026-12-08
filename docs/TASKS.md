@@ -62,7 +62,7 @@
 - [~] 完成 D2、D4、D5（D4 已完成；D2 候選清單已建立；D5 待分批抓取）
 - [x] 建立全市場候選清單：`config/full_universe_candidates.csv`（2,218 檔）
 - [~] 建立 point-in-time 宇宙：`src/universe/point_in_time.py` 已有 as-of 過濾；listing date 補齊與全市場抓取待做
-- [ ] 分批、可續傳的抓取工作（多日），含進度與失敗重試
+- [~] 分批、可續傳的抓取工作（多日），含進度與失敗重試；`src/ingest/full_universe.py` 已可分批，102/2,218 已快取
 - [ ] 下市股處理：最後行情日 + 1 近似下市日，下市前報酬不得丟棄
 - [ ] 資料品質報告：覆蓋率、缺失、極端值、還原價連續性
 - [ ] 寫入 git tag `spec-v3-freeze`（跑正式結果前）

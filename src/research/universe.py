@@ -106,6 +106,11 @@ def build_universe_tables(
 
     stats = universe.copy()
     stats["stock_id"] = stats["stock_id"].astype(str)
+    stats = stats.drop(columns=["listing_date", "delisting_date"], errors="ignore")
+    if "selection_reason" not in stats.columns:
+        stats["selection_reason"] = "full_candidate"
+    if "selected_as_of" not in stats.columns:
+        stats["selected_as_of"] = "—"
     stats = stats.merge(master_slim, on="stock_id", how="left")
     stats = stats.merge(price_stats, on="stock_id", how="left")
     stats = stats.merge(revenue_stats, on="stock_id", how="left")

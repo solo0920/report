@@ -186,11 +186,17 @@ def load_universe(path: Path) -> pd.DataFrame:
     return frame
 
 
-def download_universe(cfg: Config, universe: pd.DataFrame) -> dict[str, dict[str, list[dict[str, Any]]]]:
+def download_universe(
+    cfg: Config,
+    universe: pd.DataFrame,
+    *,
+    progress_path: Path | None = None,
+    limit: int | None = None,
+) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """抓取宇宙內每檔股票的所有資料集，並記錄進度。
 
     先抓歷史下市股，再抓現行股；若免費額度中斷，至少優先補齊最難取得的
-    下市樣本（降低生存者偏誤）。
+    下市樣本（降低生存者偏誤）。`limit` 限制本次新增抓取的股票數（已快取者不計）。
     """
     ordered = universe.copy()
     ordered["_priority"] = (ordered["group"] == "delisted").astype(int)
@@ -210,15 +216,24 @@ def download_universe(cfg: Config, universe: pd.DataFrame) -> dict[str, dict[str
         columns="_priority"
     )
     ordered = pd.concat([cached, rest], ignore_index=True)
-    progress = FetchProgress(total=len(ordered))
-    progress_path = cfg.resolve_path("data.raw_dir") / "progress.json"
-    progress_path.parent.mkdir(parents=True, exist_ok=True)
+    target_total = len(cached) + (min(len(rest), limit) if limit is not None else len(rest))
+    progress = FetchProgress(total=int(target_total))
+    progress_file = (
+        progress_path
+        if progress_path is not None
+        else cfg.resolve_path("data.raw_dir") / "progress.json"
+    )
+    progress_file.parent.mkdir(parents=True, exist_ok=True)
 
     collected: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    new_fetched = 0
     for position, row in enumerate(ordered.itertuples(index=False), start=1):
         stock_id = str(row.stock_id)
+        already_cached = stock_id in cached_ids
+        if not already_cached and limit is not None and new_fetched >= limit:
+            break
         progress.current = f"{stock_id} {row.name}"
-        print(f"[{position}/{len(universe)}] {stock_id} {row.name}", flush=True)
+        print(f"[{position}/{target_total}] {stock_id} {row.name}", flush=True)
         stock_data: dict[str, list[dict[str, Any]]] = {}
         try:
             for dataset in DATASETS:
@@ -229,6 +244,8 @@ def download_universe(cfg: Config, universe: pd.DataFrame) -> dict[str, dict[str
             else:
                 collected[stock_id] = stock_data
             progress.completed += 1
+            if not already_cached:
+                new_fetched += 1
         except RateLimitError as exc:
             progress.failed[stock_id] = str(exc)
             progress.rate_limited = True
@@ -237,13 +254,13 @@ def download_universe(cfg: Config, universe: pd.DataFrame) -> dict[str, dict[str
         except Exception as exc:  # noqa: BLE001 - 逐檔失敗不中斷整批
             progress.failed[stock_id] = str(exc)
             print(f"  FAILED {stock_id}: {exc}", flush=True)
-        progress_path.write_text(
+        progress_file.write_text(
             json.dumps(progress.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
         )
 
     progress.current = None
     progress.finished_at = datetime.now().astimezone().isoformat(timespec="seconds")
-    progress_path.write_text(
+    progress_file.write_text(
         json.dumps(progress.as_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
     )
     return collected
