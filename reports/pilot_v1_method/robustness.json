@@ -1,0 +1,92 @@
+[
+  {
+    "version": "主版本",
+    "label": "保守公告日、持有至下次再平衡日開盤、1/99 縮尾",
+    "status": "ok",
+    "ann_return": -0.0539954708,
+    "sharpe": -0.7820238613,
+    "max_drawdown": -0.5514477703,
+    "hit_rate": 0.4084507042,
+    "note": "SPEC v3 主版本（pilot 採保守公告日；多空 50/50）"
+  },
+  {
+    "version": "R5",
+    "label": "使用實際公告日進場",
+    "status": "skipped",
+    "ann_return": null,
+    "sharpe": null,
+    "max_drawdown": null,
+    "hit_rate": null,
+    "note": "資料源無逐檔公告日；N/A（Q26）"
+  },
+  {
+    "version": "R7",
+    "label": "流動性門檻加倍",
+    "status": "skipped",
+    "ann_return": null,
+    "sharpe": null,
+    "max_drawdown": null,
+    "hit_rate": null,
+    "note": "尚未實作；不得以主版本充數"
+  },
+  {
+    "version": "R3",
+    "label": "1–2 月合併計算 YoY",
+    "status": "skipped",
+    "ann_return": null,
+    "sharpe": null,
+    "max_drawdown": null,
+    "hit_rate": null,
+    "note": "pilot 未實作 11 期年度網格，報告列為限制"
+  },
+  {
+    "version": "R1",
+    "label": "預期值改 12 個月 YoY 平均",
+    "status": "ok",
+    "ann_return": -0.0370461626,
+    "sharpe": -0.4368368289,
+    "max_drawdown": -0.4444045125,
+    "hit_rate": 0.4507042254,
+    "note": ""
+  },
+  {
+    "version": "R2",
+    "label": "累計營收 YoY 取代單月",
+    "status": "ok",
+    "ann_return": -0.0308806387,
+    "sharpe": -0.3844262114,
+    "max_drawdown": -0.4374083765,
+    "hit_rate": 0.4366197183,
+    "note": ""
+  },
+  {
+    "version": "R4",
+    "label": "σ 計算排除 1–2 月",
+    "status": "ok",
+    "ann_return": -0.0591807723,
+    "sharpe": -0.8528644082,
+    "max_drawdown": -0.5806804371,
+    "hit_rate": 0.4154929577,
+    "note": ""
+  },
+  {
+    "version": "R6",
+    "label": "持有期改 60 個交易日（重疊）",
+    "status": "ok",
+    "ann_return": 0.0009621417,
+    "sharpe": 0.0692638778,
+    "max_drawdown": -0.4693667242,
+    "hit_rate": 0.4857142857,
+    "note": ""
+  },
+  {
+    "version": "R8",
+    "label": "縮尾改 5%／95%",
+    "status": "same",
+    "ann_return": -0.0539954708,
+    "sharpe": -0.7820238613,
+    "max_drawdown": -0.5514477703,
+    "hit_rate": 0.4084507042,
+    "note": "與主版本完全相同（無資訊量）"
+  }
+]
