@@ -479,11 +479,25 @@
       path: item.chart,
     }));
     const allFigures = [...figures, ...caseFigures];
+    const tableNames = [
+      "performance",
+      "quintiles",
+      "ic",
+      "fama_macbeth",
+      "environments",
+      "robustness",
+      "capacity",
+      "monthly_portfolios",
+    ];
+    if (summary.multiple_testing) tableNames.push("multiple_testing");
+    if (summary.concentration) {
+      tableNames.push("concentration_stocks", "concentration_industries");
+    }
     const reportHtml = String(payload.report_html || "").replace(/<img[^>]*>/g, "");
     const qualityHtml = payload.data_quality_html || "";
 
     root.innerHTML = `
-      ${payload.frozen ? `<div class="config-banner"><span style="font-size:16px">◈</span><div><strong>此版本已凍結（${esc(version)}）。</strong> 報告忠實保留產生時的內容；SPEC v3 的 R5（實際公告日）與 R7（流動性門檻加倍）尚未套用，R3 也尚未實作。請以新版本結果作方法比較。</div></div>` : ""}
+      ${payload.frozen ? `<div class="config-banner"><span style="font-size:16px">◈</span><div><strong>此版本已凍結（${esc(version)}）。</strong> 報告忠實保留產生時的內容；${version === "pilot_v0" ? "pilot_v0 仍是固定 20 日持有與樣本等權基準。" : "請以版本選擇器比較其他方法版本。"}</div></div>` : ""}
       <section class="research-hero">
         <span class="stage-badge done">PILOT REPORT · ${esc(pilot.universe)} STOCKS · ${esc(version)}</span>
         <h2>營收驚喜 × 法人籌碼：<br>扣成本後還剩下什麼？</h2>
@@ -512,7 +526,7 @@
           <a class="btn ghost" href="${base}/research_summary.json" target="_blank" rel="noreferrer">下載 Summary JSON</a>
         </div>
         <div class="research-meta" style="margin-top:12px">
-          ${["performance", "quintiles", "ic", "fama_macbeth", "environments", "robustness", "capacity", "monthly_portfolios"].map((name) => `<a class="pill" href="${base}/tables/${name}.csv" target="_blank" rel="noreferrer">${name}.csv ↗</a>`).join("")}
+          ${tableNames.map((name) => `<a class="pill" href="${base}/tables/${name}.csv" target="_blank" rel="noreferrer">${name}.csv ↗</a>`).join("")}
         </div>
       </section>
 

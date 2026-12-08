@@ -36,6 +36,35 @@ def test_yoy_expectation_and_sigma(make_revenue, surp_config: Config) -> None:
     assert january["expected_yoy"] == pytest.approx(1.10)  # 100%, 110%, 120%
 
 
+def test_combine_jan_feb_uses_11_period_grid(make_revenue, config_factory) -> None:
+    revenues_2019 = [100.0 + i for i in range(12)]
+    revenues_2020 = [200.0 + i for i in range(12)]
+    revenues_2021 = [300.0 + i for i in range(12)]
+    frame = make_revenue(
+        "1101",
+        "2019-01",
+        revenues_2019 + revenues_2020 + revenues_2021,
+    )
+    cfg = config_factory(
+        {
+            "surp.combine_jan_feb": True,
+            "surp.yoy_lag_months": 11,
+            "surp.sigma_window": 11,
+            "surp.sigma_floor": 0.001,
+            "surp.min_base_revenue_twd": 0.0,
+        }
+    )
+    result = compute_surp(frame, cfg).set_index("revenue_month")
+
+    assert not (result.index.month == 1).any()
+    february = result.loc[pd.Timestamp("2021-02-01")]
+    assert february["revenue"] == pytest.approx(300.0 + 301.0)
+    expected_yoy = (300.0 + 301.0) / (200.0 + 201.0) - 1.0
+    assert february["yoy"] == pytest.approx(expected_yoy)
+    march = result.loc[pd.Timestamp("2021-03-01")]
+    assert march["yoy"] == pytest.approx(302.0 / 202.0 - 1.0)
+
+
 def test_yoy_uses_calendar_lag_not_row_shift(make_revenue, surp_config: Config) -> None:
     revenues_2019 = [100.0] * 12
     revenues_2020 = [

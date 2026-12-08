@@ -18,10 +18,12 @@ from src.report import versions
 from src.research import charts
 from src.research.metrics import (
     alpha_beta,
+    concentration_table,
     double_sort,
     environment_table,
     fama_macbeth,
     ic_table,
+    multiple_testing_table,
     performance_stats,
 )
 from src.research.returns import attach_forward_returns, monthly_portfolios
@@ -85,6 +87,7 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     )
     universe_stats.to_parquet(feature_dir / "universe_stats.parquet", index=False)
     q5_contributions.to_parquet(feature_dir / "q5_contributions.parquet", index=False)
+    concentration = concentration_table(q5_contributions, universe)
 
     print("[3/8] 績效與 IC", flush=True)
     performance = {
@@ -177,6 +180,7 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     event_time = _event_time_paths(panel, prices)
     robustness = robustness_table(cfg, prices=prices, benchmark=benchmark, base_monthly=monthly)
     capacity = capacity_table(cfg, event_returns, base_monthly=monthly)
+    multiple = multiple_testing_table(fm_all, robustness)
 
     print("[6/8] 個股覆盤", flush=True)
     cases = _case_studies(panel, prices, master, cfg, figure_dir)
@@ -221,6 +225,8 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
     summary["result_version"] = reports_dir.name
     summary["spec_version"] = "v3"
     summary["comparison"] = _comparison_payload(cfg, summary)
+    summary["multiple_testing"] = _json_records(multiple)
+    summary["concentration"] = _json_clean(concentration)
     _save_tables(
         table_dir,
         {
@@ -231,6 +237,9 @@ def run_main(cfg: Config | None = None, version: str | None = None) -> dict[str,
             "environments": env,
             "robustness": robustness,
             "capacity": capacity,
+            "multiple_testing": multiple,
+            "concentration_stocks": pd.DataFrame(concentration["top_stocks"]),
+            "concentration_industries": pd.DataFrame(concentration["top_industries"]),
             "monthly_portfolios": monthly,
         },
     )
@@ -282,8 +291,9 @@ def robustness_table(
     benchmark: pd.DataFrame,
     base_monthly: pd.DataFrame,
 ) -> pd.DataFrame:
-    """執行預先登記的 R1–R8；R3 未實作、R5/R7 與主版本相同。"""
+    """執行預先登記的 R1–R8；R5 因無公告日標 N/A。"""
     rows: list[dict[str, Any]] = []
+    min_adv = float(cfg.require("liquidity.min_adv_twd"))
 
     def add(version: str, label: str, status: str, stats: dict[str, float], note: str) -> None:
         rows.append(
@@ -295,6 +305,7 @@ def robustness_table(
                 "sharpe": stats.get("sharpe", np.nan),
                 "max_drawdown": stats.get("max_drawdown", np.nan),
                 "hit_rate": stats.get("hit_rate", np.nan),
+                "t_stat": stats.get("t_stat", np.nan),
                 "note": note,
             }
         )
@@ -308,14 +319,29 @@ def robustness_table(
         "SPEC v3 主版本（pilot 採保守公告日；多空 50/50）",
     )
     add("R5", "使用實際公告日進場", "skipped", {}, "資料源無逐檔公告日；N/A（Q26）")
-    add("R7", "流動性門檻加倍", "skipped", {}, "尚未實作；不得以主版本充數")
-    add("R3", "1–2 月合併計算 YoY", "skipped", {}, "pilot 未實作 11 期年度網格，報告列為限制")
 
     variants = [
         ("R1", "預期值改 12 個月 YoY 平均", {"surp.expectation_months": 12}, None),
         ("R2", "累計營收 YoY 取代單月", {"surp.revenue_basis": "cumulative"}, None),
+        (
+            "R3",
+            "1–2 月合併計算 YoY（11 期網格）",
+            {
+                "surp.combine_jan_feb": True,
+                "surp.yoy_lag_months": 11,
+                "surp.sigma_window": 11,
+                "research.periods_per_year": 11,
+            },
+            None,
+        ),
         ("R4", "σ 計算排除 1–2 月", {"surp.sigma_exclude_jan_feb": True}, None),
         ("R6", "持有期改 60 個交易日（重疊）", {}, 60),
+        (
+            "R7",
+            "流動性門檻加倍",
+            {"liquidity.min_adv_twd": min_adv * 2.0},
+            None,
+        ),
         ("R8", "縮尾改 5%／95%", {"surp.winsor_quantiles": [0.05, 0.95]}, None),
     ]
     for version, label, overrides, holding in variants:
@@ -328,7 +354,10 @@ def robustness_table(
             monthly, _ = monthly_portfolios(returns, variant_cfg)
             if monthly.empty or "long_short_net_50" not in monthly:
                 raise RuntimeError("樣本不足")
-            stats = performance_stats(monthly["long_short_net_50"])
+            periods = int(variant_cfg.get("research.periods_per_year", 12))
+            stats = performance_stats(
+                monthly["long_short_net_50"], periods_per_year=periods
+            )
             if _same_stats(stats, base_stats):
                 add(version, label, "same", stats, "與主版本完全相同（無資訊量）")
             else:
@@ -601,7 +630,7 @@ def _build_summary(
             "橫斷面縮尾使用當月全體樣本，月初公告者可能有輕微前視（Q21）。",
             "持有窗若含 >11% 的還原價單日跳空，該事件剔除，避免未處理企業行動扭曲報酬。",
             "多空結果假設可放空且可借券；台股放空限制多，純多 Q5 較接近可執行版本。",
-            "R3（1–2 月合併）未實作；R5/R7 與主版本相同。",
+            "R3 已以 11 期網格實作；R5 因無逐檔公告日標 N/A；R7 為流動性門檻加倍。",
             "個股覆盤僅根據量化資料，未引入新聞或法說會文字。",
         ],
     }
@@ -903,6 +932,71 @@ def _render_report(
         "",
         "![穩健性](figures/robustness.png)",
         "",
+        "## 多重檢定（Holm／BH）",
+        "",
+        "p 值以常態近似計算；Holm 與 BH 分別在 factor／robustness 家族內校正。",
+        "",
+        _markdown_table(
+            ["家族", "檢定", "估計值", "t", "p", "Holm p", "BH p", "Holm 顯著", "BH 顯著"],
+            [
+                [
+                    row["family"],
+                    row["test"],
+                    (
+                        _pct(row.get("estimate"))
+                        if row.get("estimate_type") == "annualized_return"
+                        else _num(row.get("estimate"), 4)
+                    ),
+                    _num(row.get("t_stat")),
+                    f"{float(row['p_value']):.3f}" if _finite(row.get("p_value")) else "—",
+                    f"{float(row['holm_p']):.3f}" if _finite(row.get("holm_p")) else "—",
+                    f"{float(row['bh_p']):.3f}" if _finite(row.get("bh_p")) else "—",
+                    "是" if row.get("holm_significant") else "—",
+                    "是" if row.get("bh_significant") else "—",
+                ]
+                for row in summary.get("multiple_testing", [])
+            ],
+        ),
+        "",
+        "## Q5 集中度",
+        "",
+        (
+            f"Q5 毛貢獻前 5 大個股占正貢獻 "
+            f"{_pct(summary['concentration'].get('top5_positive_share'), 0, signed=False)}；"
+            f"前 5 大絕對貢獻占總絕對貢獻 "
+            f"{_pct(summary['concentration'].get('top5_abs_share'), 0, signed=False)}；"
+            f"絕對貢獻 HHI {float(summary['concentration'].get('hhi_abs', float('nan'))):.3f}；"
+            f"月內最大個股絕對貢獻占比平均 "
+            f"{_pct(summary['concentration'].get('avg_max_stock_share'), 0, signed=False)}。"
+            if summary.get("concentration")
+            else "集中度資料不足。"
+        ),
+        "",
+        _markdown_table(
+            ["個股", "產業", "累計貢獻", "絕對貢獻占比"],
+            [
+                [
+                    f"{row['stock_id']} {row.get('name', '')}",
+                    row.get("industry", "—"),
+                    _pct(row.get("contribution")),
+                    _pct(row.get("abs_share"), 0, signed=False),
+                ]
+                for row in (summary.get("concentration") or {}).get("top_stocks", [])[:5]
+            ],
+        ),
+        "",
+        _markdown_table(
+            ["產業", "累計貢獻", "絕對貢獻占比"],
+            [
+                [
+                    row.get("industry", "—"),
+                    _pct(row.get("contribution")),
+                    _pct(row.get("abs_share"), 0, signed=False),
+                ]
+                for row in (summary.get("concentration") or {}).get("top_industries", [])[:5]
+            ],
+        ),
+        "",
         "## 容量與成本",
         "",
         _markdown_table(
@@ -970,9 +1064,9 @@ def _render_report(
         "- 持有窗若含 >11% 的還原價單日跳空，該事件剔除；這會減少少量樣本，但避免未處理企業行動扭曲報酬。",
         "- 多空結果假設可放空與借券；台股放空限制多，可執行性應以 Q5 相對 TAIEX 的 alpha 判斷，目前接近 0。",
         "- 樣本等權基準保留作對照，但不再是 alpha 的唯一基準（Q25）。",
-        "- R3（1–2 月合併）尚未實作；R5/R7 與主版本相同。",
+        "- R3 已以 11 期網格實作；R5 因無逐檔公告日標 N/A；R7 為流動性門檻加倍。",
         "- 未使用歷史市值，滑價改以 ADV 分級；成本假設需在正式報告揭露與壓力測試。",
-        "- 尚未處理多重檢定與 multiple testing 的完整校正；後續應加入 bootstrap / White reality check。",
+        "- 已加 Holm／BH 校正；更嚴格的推論仍需 bootstrap 或 White reality check。",
         "- 個股覆盤未接入新聞與法說會，不宣稱基本面因果。",
         "",
         "## 附件",

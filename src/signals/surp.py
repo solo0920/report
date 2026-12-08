@@ -90,6 +90,11 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
         frame["announce_date"] = pd.NaT
 
     revenue_basis = str(cfg.get("surp.revenue_basis", "monthly"))
+    combine_jan_feb = bool(cfg.get("surp.combine_jan_feb", False))
+    if combine_jan_feb:
+        if revenue_basis != "monthly":
+            raise ValueError("surp.combine_jan_feb 只支援 revenue_basis=monthly")
+        frame = _combine_jan_feb(frame)
     if revenue_basis == "cumulative":
         frame = frame.sort_values(["stock_id", "revenue_month"])
         frame["revenue"] = frame.groupby(
@@ -100,6 +105,10 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
 
     wide = frame.pivot(index="revenue_month", columns="stock_id", values="revenue")
     full_months = pd.period_range(wide.index.min(), wide.index.max(), freq="M")
+    if combine_jan_feb:
+        # R3：1–2 月合併成一個 11 期年度網格；rolling/shift 以「期」為單位，
+        # 因此 R3 同時把 yoy_lag_months 與 sigma_window 設為 11。
+        full_months = full_months[full_months.month != 1]
     wide = wide.reindex(full_months)
 
     base = wide.shift(lag)
@@ -150,6 +159,32 @@ def compute_surp(revenue: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     return result.loc[:, list(_OUTPUT_COLUMNS)]
 
 
+def _combine_jan_feb(frame: pd.DataFrame) -> pd.DataFrame:
+    """將 1 月與 2 月營收合併為單一 2 月觀察（R3）。
+
+    輸入：已轉為 PeriodIndex 的月營收長表。
+    輸出：移除 1 月列，2 月列改為 Jan+Feb 合計；`announce_date` 取兩者較晚者。
+    時點：合併營收只有在 2 月營收公告後才可得，因此訊號月維持 2 月，進場為 3 月 11 日後。
+    """
+    months = frame["revenue_month"].dt.month
+    winter = frame.loc[months.isin([1, 2])].copy()
+    rest = frame.loc[~months.isin([1, 2])].copy()
+    if winter.empty:
+        return frame
+    winter["_year"] = winter["revenue_month"].dt.year
+    combined = winter.groupby(["stock_id", "_year"], as_index=False).agg(
+        revenue=("revenue", "sum"),
+        announce_date=("announce_date", "max"),
+    )
+    combined["revenue_month"] = pd.to_datetime(
+        combined["_year"].astype(str) + "-02-01"
+    ).dt.to_period("M")
+    combined = combined.drop(columns="_year")
+    return pd.concat([rest, combined], ignore_index=True).sort_values(
+        ["stock_id", "revenue_month"]
+    ).reset_index(drop=True)
+
+
 def _known_by_uniform_entry(
     frame: pd.DataFrame, surp_raw: pd.DataFrame, cfg: Config
 ) -> pd.DataFrame | None:
@@ -171,7 +206,7 @@ def _known_by_uniform_entry(
         frame.pivot(index="revenue_month", columns="stock_id", values="announce_date")
         .reindex(index=months, columns=surp_raw.columns)
     )
-    return announce.isna() | announce.lt(cutoffs, axis=0)
+    return announce.isna() | announce.le(cutoffs, axis=0)
 
 
 def winsorize_by_month(

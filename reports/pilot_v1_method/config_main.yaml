@@ -1,0 +1,197 @@
+# 所有研究參數集中於此檔。程式內不得寫死參數（AGENTS.md 硬性規則 4）。
+# 值為 null 者代表「尚未決策」，對應問題見 docs/open_questions.md。
+# 主版本只有一組參數；robustness 為預先登記的 R1–R8，不得新增（SPEC.md 第 6 節）。
+
+project:
+  name: tw-surp-flow
+  seed: 42
+
+paths:
+  raw_dir: data/raw
+  clean_dir: data/clean
+  feature_dir: data/features
+  reports_dir: reports
+
+auth:
+  # v3.1：本機 8787 管理員 Google 登入 allowlist（只有這些帳號可看完整資料）
+  # Demo 8788 不使用此設定；Demo 只讀已凍結、無授權問題的報告 bundle。
+  admin_emails:
+    - solo4study@gmail.com
+  session_cookie: "surp_console_session"
+  state_cookie: "surp_oauth_state"
+  session_max_age_seconds: 28800
+  login_state_max_age_seconds: 600
+  # 本機 http://127.0.0.1 不適合 Secure cookie；若未來有 TLS 反向代理再開。
+  cookie_secure: false
+  google:
+    # client id／secret 只從環境變數讀取，不進 git。
+    client_id_env: "GOOGLE_OAUTH_CLIENT_ID"
+    client_secret_env: "GOOGLE_OAUTH_CLIENT_SECRET"
+    redirect_uri: "http://127.0.0.1:8787/auth/callback"
+    authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth"
+    token_endpoint: "https://oauth2.googleapis.com/token"
+    userinfo_endpoint: "https://openidconnect.googleapis.com/v1/userinfo"
+    scopes: ["openid", "email", "profile"]
+    timeout_seconds: 15
+
+sample:
+  in_sample_start: "2013-01-01"
+  in_sample_end: "2019-12-31"
+  out_sample_start: "2020-01-01"
+  out_sample_end: "2024-12-31"
+
+data:
+  provider: finmind
+  universe_file: config/pilot_universe.csv
+  raw_dir: data/raw/finmind
+  start_date: "2011-01-01"
+  end_date: "2025-01-01"
+  request_interval_seconds: 0.35
+  max_retries: 4
+  benchmark:
+    dataset: "TaiwanStockTotalReturnIndex"
+    data_id: "TAIEX"
+    index_id: "TAIEX_TR"
+
+surp:
+  # YoY_t = Rev_t / Rev_{t-12} - 1
+  yoy_lag_months: 12
+  # 主版本：單月營收；R2 可改 cumulative（累計營收 YoY）
+  revenue_basis: monthly
+  # E[YoY_t] = 過去 3 個月 YoY 平均（不含當月）
+  expectation_months: 3
+  # σ_12m = 過去 12 個月 YoY 標準差（不含當月，見 docs/open_questions.md Q7）
+  sigma_window: 12
+  sigma_ddof: 1
+  # R4：σ 計算排除 1–2 月
+  sigma_exclude_jan_feb: false
+  # R3：1–2 月合併（pilot 尚未實作，報告會標記）
+  combine_jan_feb: false
+  # 分母下限：10 個百分點（2026-12-08 決策，Q5）
+  sigma_floor: 0.10
+  # 基期營收低於 5,000 萬 TWD 或為負者剔除（Q6）
+  min_base_revenue_twd: 50000000
+  # 橫斷面縮尾（每月）
+  winsor_quantiles: [0.01, 0.99]
+
+events:
+  # 資料源無可驗證的逐檔公告日 → 主版本退為保守版本（SPEC 第 4 節、Q1）
+  announcement_date_policy: conservative
+  conservative_entry_day: 11
+  entry: next_trading_day_open
+  skip_if_open_limit_up: true
+
+universe:
+  require_listed: true
+  include_delisted: true
+
+liquidity:
+  adv_window_days: 60
+  # D2：60 日均成交金額門檻（TWD）（Q2）
+  min_adv_twd: 30000000
+  # SPEC 第 2 節：單檔部位上限為 60 日均成交金額的 5%
+  position_cap_pct_of_adv: 0.05
+
+costs:
+  # 券商手續費 0.1425%，雙邊（Q3）
+  fee_rate: 0.001425
+  fee_discount: 0.6
+  min_fee_twd: 20
+  # 證交稅 0.3%，僅賣出
+  tax_rate: 0.003
+  slippage:
+    # 市值級距（若有市值資料時使用）
+    tiers: []
+    # Pilot 使用 60 日均成交金額（ADV）分級；單位 TWD，bps 為單邊
+    # 這是資料限制下的替代假設，報告需揭露（Q3）
+    adv_tiers:
+      - {max_adv_twd: 50000000, bps: 45}
+      - {max_adv_twd: 500000000, bps: 30}
+      - {max_adv_twd: 2000000000, bps: 20}
+      - {max_adv_twd: null, bps: 10}
+
+chips:
+  investors: ["foreign", "trust"]
+  # 買超佔成交量比時窗（交易日）；SPEC 第 6 節
+  pre_windows_trading_days:
+    pre20: 20
+    pre5: 5
+  post_entry_day: true
+
+backtest:
+  # 主版本：持有至下次再平衡日開盤（Q11）；R6 以 holding_days 覆寫為固定持有
+  holding_policy: next_rebalance
+  holding_days: 20
+  rebalance: monthly_non_overlapping
+  weighting: equal
+
+research:
+  portfolio_value_twd: 100000000
+  annualization_days: 252
+  periods_per_year: 12
+  n_quantile_groups: 5
+  min_names_per_month: 20
+  # 研究輸出寫入 reports/<output_version>；不得寫入凍結的 pilot_v0
+  output_version: "dev"
+  # 網站與 API 預設讀取的版本
+  default_result_version: "pilot_v1_method"
+
+inference:
+  n_quantile_groups: 5
+  # 每月橫斷面最少檔數（統計穩健性下限，見 docs/open_questions.md Q17）
+  min_names_per_month: 20
+  # Fama-MacBeth 同時報告 lag 0、3、6（SPEC 第 7 節）
+  newey_west_lags: [0, 3, 6]
+
+inference:
+  n_quantile_groups: 5
+  # 每月橫斷面最少檔數（統計穩健性下限，見 docs/open_questions.md Q17）
+  min_names_per_month: 20
+  # Fama-MacBeth 同時報告 lag 0、3、6（SPEC 第 7 節）
+  newey_west_lags: [0, 3, 6]
+
+data_quality:
+  # 還原價連續性檢查：單日報酬絕對值超過此門檻即標記（台股漲跌幅限制 ±10%）
+  max_abs_daily_return: 0.11
+
+environments:
+  # 精確事件窗待確認（Q14），目前暫以年度為單位
+  correction_2018:
+    label: "2018 修正"
+    start: "2018-01-01"
+    end: "2018-12-31"
+  covid_2020:
+    label: "2020 疫情與反彈"
+    start: "2020-01-01"
+    end: "2020-12-31"
+  bear_2022:
+    label: "2022 空頭"
+    start: "2022-01-01"
+    end: "2022-12-31"
+
+# 本機研究控制台（只允許 loopback）
+web:
+  host: "127.0.0.1"
+  port: 8787
+  refresh_seconds: 2
+
+# 預先登記的穩健性版本（固定 8 項，不得新增或事後調整）
+robustness:
+  R1:
+    expectation_months: 12
+  R2:
+    revenue_basis: cumulative
+  R3:
+    combine_jan_feb: true
+  R4:
+    sigma_exclude_jan_feb: true
+  R5:
+    announcement_date_policy: conservative
+  R6:
+    holding_days: 60
+    holding_policy: fixed
+    overlapping: true
+  R7:
+    cross_sectional_regression: true
+  R8:
+    winsor_quantiles: [0.05, 0.95]

@@ -9,10 +9,10 @@ from src.report import versions
 
 
 def test_default_and_output_versions(base_config: Config) -> None:
-    assert versions.default_version(base_config) == "pilot_v0"
+    assert versions.default_version(base_config) == "pilot_v1_method"
     assert versions.output_version(base_config) == "dev"
     version, path = versions.resolve_for_read(base_config)
-    assert version == "pilot_v0"
+    assert version == "pilot_v1_method"
     assert (path / "research_summary.json").is_file()
     assert (path / "MANIFEST.md").is_file()
 

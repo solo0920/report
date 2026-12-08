@@ -6,7 +6,7 @@
 | 目錄 | 內容 |
 |---|---|
 | `pilot_v0/` | **已凍結**的 Pilot v0（97 檔、SPEC v2 方法）；不得覆寫 |
-| `pilot_v1_method/` | Stage 2 方法修正：持有至下次再平衡日開盤、TAIEX 報酬指數基準；**尚未凍結** |
+| `pilot_v1_method/` | **已凍結**的方法修正版：持有至下次再平衡日開盤、TAIEX 報酬指數基準；tag `pilot-v1-method` |
 | `dev/` | 預設開發輸出（`research.output_version = dev`） |
 | 其他版本 | 例如後續完整宇宙版本 |
 
@@ -49,7 +49,7 @@ uv run python -m src.web.app
 ```
 
 研究報告頁與宇宙頁都有版本選擇器；預設讀取 `research.default_result_version`
-（`pilot_v0`）。
+（`pilot_v1_method`）。
 
 ## 注意
 

@@ -24,19 +24,20 @@
 | SURP、保守進場日、法人籌碼時窗、控制變數 | ✅ |
 | 月度分組、IC、Fama-MacBeth、雙重排序 | ✅ |
 | 交易成本、ADV 部位上限、容量敏感度 | ✅ |
-| R1–R8 穩健性 | [~] R1/R2/R4/R6/R8 已實作；R3 未實作；R5 無公告日標 N/A；R7 待重定義 |
+| R1–R8 穩健性 | ✅ R1–R4、R6–R8 已實作；R5 無公告日標 N/A；R8 與主版本相同（無資訊量） |
 | 報告、圖表、summary JSON | ✅ |
 | 本機網站控制台（FastAPI + 無 build 前端） | ✅ |
 | 宇宙瀏覽頁（版本化、Q5 貢獻、CSV 匯出） | ✅ |
 | Pilot v0 凍結 | ✅ `reports/pilot_v0/` + `MANIFEST.md` + tag `pilot-v0` |
+| 方法修正版 pilot_v1_method | ✅ `reports/pilot_v1_method/` + `MANIFEST.md` + tag `pilot-v1-method` |
 | 完整上市櫃＋歷史下市宇宙 | ⛔ pilot 只有 97 檔 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 
 **Pilot 範圍與判讀限制：** 固定 97 檔 TWSE 樣本（84 檔現行 + 13 檔歷史下市），
 2013–2024，無逐檔公告日，滑價以 60 日 ADV 分級替代歷史市值分級。
-這是方法與系統的驗證，不應外推為完整台股結論。Pilot v0 已凍結；
-方法修正與正式版結果會寫入新的 `reports/<version>/`，不得覆寫 `pilot_v0`。
-詳細決策見 `docs/open_questions.md`。
+這是方法與系統的驗證，不應外推為完整台股結論。Pilot v0 與方法修正版
+`pilot_v1_method` 均已凍結；正式版完整宇宙結果會寫入新的 `reports/<version>/`，
+不得覆寫已凍結版本。詳細決策見 `docs/open_questions.md`。
 
 ## 啟動研究控制台
 
@@ -116,6 +117,24 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 
 > 註：表格是 Pilot v0 的數字，之後的方法修正會寫入新版本；請以
 > `reports/<version>/research_report.md` 為準。
+
+### 方法修正版 `pilot_v1_method`（已凍結）
+
+同一 97 檔宇宙，但主版本改為 **持有至下次再平衡日開盤**，並以 **TAIEX 報酬指數**作 alpha 基準：
+
+| 指標 | pilot_v0 | pilot_v1_method |
+|---|---:|---:|
+| 多空 50/50 淨年化 | -5.6% | -5.4% |
+| 多空 50/50 Sharpe | -0.87 | -0.78 |
+| Q5 純多淨年化 | +11.1% | +12.3% |
+| Q5 超額 vs 樣本等權 | +9.0% | +9.3% |
+| Q5 超額 vs TAIEX | — | **-1.1%** |
+| Q5 alpha vs 樣本等權（t） | +8.6%（3.85） | +8.7%（3.73） |
+| Q5 alpha vs TAIEX（t） | — | **+0.2%（0.05）** |
+
+**重點：** 改用 TAIEX 後，Q5 的 alpha 幾乎消失（t = 0.05），beta 約 0.95；
+Q5 的報酬大部分可由市場 beta 解釋。先前看似很強的正 alpha，主要是相對樣本等權，
+而不是相對大盤。這是方法修正後更誠實的結果，也是後續完整宇宙研究的基準。
 
 ## 快速開始
 

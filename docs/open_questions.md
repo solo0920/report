@@ -21,7 +21,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q9 | 標準差自由度 | DEFAULT | `ddof=1` |
 | Q10 | Pilot 實際公告日缺漏 | RESOLVED | 資料源無公告日，主版本直接採保守版本；不混用兩種日期 |
 | Q11 | 固定 20 日持有與 cohort 重疊 | RESOLVED | `pilot_v1_method` 改為持有至下次再平衡日開盤；相鄰 cohort 不重疊；R6 保留固定 60 日 |
-| Q12 | R7 定義 | DEFAULT | SPEC v3 改為「流動性門檻加倍」；Pilot 尚未實作（階段 2） |
+| Q12 | R7 定義 | RESOLVED | SPEC v3 定義為「流動性門檻加倍」；`pilot_v1_method` 已實作（60M TWD） |
 | Q13 | `delisting_date` 語意 | DEFAULT | 下市日（當日起不可交易）；pilot 以最後行情日 +1 近似 |
 | Q14 | 分環境精確起訖 | DEFAULT | 暫以 2018／2020／2022 全年為窗 |
 | Q15 | 開盤鎖漲停判定 | DEFAULT | 以開盤價 ≥ 前一日收盤 × 1.095 近似；正式版需用資料源旗標 |
@@ -45,6 +45,8 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q33 | Named Tunnel 所需網域（第二階段） | OPEN | 選做；Quick Tunnel 訪客用 allowed-mail |
 | Q34 | Demo 報告可公開欄位白名單 | DEFAULT | 只放 Tier 1／已授權來源的處理後資訊；原始序列與金額留在本機 |
 | Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；8 小時記憶體 session |
+| Q36 | R3 1–2 月合併方法 | RESOLVED | Jan+Feb 營收合併為 2 月觀察，移除 1 月；11 期年度網格、lag=11、σ window=11、年化 11 期 |
+| Q37 | Holm／BH 檢定家族 | RESOLVED | factor（SURP、外資／投信、交乘）與 robustness（R1/R2/R4/R6）各自校正；p 值用常態近似 |
 
 ## TASKS D1–D6 ↔ Open Questions 對照
 
@@ -145,6 +147,18 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - 未登入者不得取得完整資料；Demo 8788 仍只讀 Tier 1 報告，兩者分開。
 - 待辦：Demo 限時 lease（不是本項）。
 
+### Q36 R3 1–2 月合併（2026-12-08）
+- 將每年 1 月與 2 月營收合併為單一「2 月」觀察，移除 1 月列。
+- 合併營收只有在 2 月營收公告後才可得，因此訊號月為 2 月，進場為 3 月 11 日後的下一個交易日。
+- 為維持年度對齊，R3 使用 11 期年度網格：`yoy_lag_months=11`、`sigma_window=11`、年化期數 11。
+- `announce_date` 取 1、2 月較晚者；主版本仍無逐檔公告日，R5 另標 N/A。
+
+### Q37 Holm／BH 檢定家族（2026-12-08）
+- factor 家族：SURP（+ controls）、外資 pre20、投信 pre20、SURP × 外資、SURP × 投信。
+- robustness 家族：R1、R2、R4、R6、R8；R5 為 N/A、R7 另列、R8 若與主版本相同則排除。
+- p 值以常態近似（雙尾）；Holm 與 BH 分別在家族內校正，並同時輸出兩者。
+- 這是保守但可重現的設計；更嚴格的推論仍需 bootstrap／White reality check。
+
 ### Q11 持有期與重疊（階段 2）
 `pilot_v1_method` 已改為「持有至下次再平衡日開盤」：
 - M 月訊號在 M+1 月 11 日後進場，持有至 M+2 月 11 日後的下一次再平衡開盤。
@@ -153,7 +167,7 @@ FinMind 免費層有 requests/hour 限制。需決定：
 
 ### Q12 R7 重定義（階段 2）
 SPEC v3 的 R7 為「流動性門檻加倍」，不是舊版的「不重疊報酬」。
-Pilot 目前 R7 仍與主版本相同，屬無資訊量，需在階段 2 重定義或標 N/A。
+`pilot_v1_method` 已將 60 日均 ADV 門檻由 30M 提高到 60M TWD 並列為 R7。
 
 ### Q21 縮尾 PIT（已加測試，仍需正式資料）
 - 實作：`src/signals/surp.py` 的 `_known_by_uniform_entry` 與 `winsorize_by_month`。

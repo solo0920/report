@@ -7,7 +7,13 @@ import pandas as pd
 import pytest
 
 from src.config import Config
-from src.research.metrics import double_sort, fama_macbeth, performance_stats
+from src.research.metrics import (
+    concentration_table,
+    double_sort,
+    fama_macbeth,
+    multiple_testing_table,
+    performance_stats,
+)
 from src.research.returns import attach_forward_returns
 
 
@@ -146,6 +152,98 @@ def test_attach_forward_returns_flags_adjustment_jump(base_config: Config) -> No
     result = attach_forward_returns(events, prices, base_config, holding_days=20).iloc[0]
     assert bool(result["data_issue"]) is True
     assert np.isnan(result["gross_return"])
+
+
+def test_multiple_testing_table_applies_holm_and_bh() -> None:
+    fm = pd.DataFrame(
+        [
+            {"model": "SURP + controls", "variable": "surp", "mean": 0.01, "t_lag3": 5.0},
+            {
+                "model": "Full + interactions",
+                "variable": "foreign_pre20",
+                "mean": 0.001,
+                "t_lag3": 0.5,
+            },
+            {
+                "model": "Full + interactions",
+                "variable": "trust_pre20",
+                "mean": 0.002,
+                "t_lag3": 1.8,
+            },
+            {
+                "model": "Full + interactions",
+                "variable": "surp_x_foreign",
+                "mean": 0.0005,
+                "t_lag3": 0.6,
+            },
+            {
+                "model": "Full + interactions",
+                "variable": "surp_x_trust",
+                "mean": 0.0008,
+                "t_lag3": 0.9,
+            },
+        ]
+    )
+    robustness = pd.DataFrame(
+        [
+            {
+                "version": "R1",
+                "label": "R1",
+                "status": "ok",
+                "ann_return": -0.03,
+                "t_stat": -1.0,
+            },
+            {
+                "version": "R2",
+                "label": "R2",
+                "status": "ok",
+                "ann_return": -0.02,
+                "t_stat": -2.5,
+            },
+            {
+                "version": "R8",
+                "label": "R8",
+                "status": "same",
+                "ann_return": -0.05,
+                "t_stat": -3.0,
+            },
+        ]
+    )
+    table = multiple_testing_table(fm, robustness)
+
+    assert set(table["family"]) == {"factor", "robustness"}
+    assert not table["test"].str.contains("R8").any()
+    assert (table["holm_p"] >= table["p_value"] - 1e-12).all()
+    assert (table["bh_p"] >= table["p_value"] - 1e-12).all()
+    assert table["holm_significant"].dtype == bool
+    assert table["bh_significant"].dtype == bool
+
+
+def test_concentration_table_reports_top_contributors() -> None:
+    contributions = pd.DataFrame(
+        {
+            "revenue_month": pd.to_datetime(
+                ["2020-01-01"] * 4 + ["2020-02-01"] * 4
+            ),
+            "stock_id": pd.Series(["A", "B", "C", "D"] * 2, dtype="string"),
+            "contribution": [0.03, 0.02, -0.01, 0.01, 0.04, 0.01, -0.02, 0.0],
+        }
+    )
+    universe = pd.DataFrame(
+        {
+            "stock_id": pd.Series(["A", "B", "C", "D"], dtype="string"),
+            "name": ["A", "B", "C", "D"],
+            "industry": ["Tech", "Tech", "Finance", "Finance"],
+        }
+    )
+    result = concentration_table(contributions, universe)
+
+    assert result["n_stocks"] == 4
+    assert result["top_stocks"][0]["stock_id"] == "A"
+    assert result["top_stocks"][0]["contribution"] == pytest.approx(0.07)
+    assert result["top_industries"][0]["industry"] == "Tech"
+    assert 0.0 <= result["top5_abs_share"] <= 1.0
+    assert 0.0 <= result["avg_max_stock_share"] <= 1.0
 
 
 def test_performance_stats() -> None:

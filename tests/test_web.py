@@ -245,8 +245,9 @@ def test_research_payload(client: TestClient) -> None:
 
 def test_versions_and_universe_payload(client: TestClient) -> None:
     versions = client.get("/api/versions").json()
-    assert versions["default"] == "pilot_v0"
+    assert versions["default"] == "pilot_v1_method"
     assert any(item["version"] == "pilot_v0" and item["frozen"] for item in versions["items"])
+    assert any(item["version"] == "pilot_v1_method" and item["frozen"] for item in versions["items"])
 
     response = client.get("/api/universe?version=pilot_v0")
     assert response.status_code == 200

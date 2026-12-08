@@ -128,12 +128,13 @@ backtest:
 research:
   portfolio_value_twd: 100000000
   annualization_days: 252
+  periods_per_year: 12
   n_quantile_groups: 5
   min_names_per_month: 20
   # 研究輸出寫入 reports/<output_version>；不得寫入凍結的 pilot_v0
   output_version: "dev"
   # 網站與 API 預設讀取的版本
-  default_result_version: "pilot_v0"
+  default_result_version: "pilot_v1_method"
 
 inference:
   n_quantile_groups: 5

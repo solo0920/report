@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
+from typing import Any
 
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from statsmodels.stats.multitest import multipletests
 
 from src.config import Config
 from src.inference.ic import cross_sectional_ic, ic_summary
@@ -290,3 +293,160 @@ def environment_table(
                 }
             )
     return pd.DataFrame(rows)
+
+
+def multiple_testing_table(
+    fm: pd.DataFrame,
+    robustness: pd.DataFrame,
+    *,
+    fm_model: str = "SURP + controls",
+    interaction_model: str = "Full + interactions",
+    t_column: str = "t_lag3",
+) -> pd.DataFrame:
+    """對預先登記的因子與穩健性檢定做 Holm／BH 校正。
+
+    家族一（factor）：SURP 主效果，以及外資／投信與交乘項的增量檢定。
+    家族二（robustness）：已實作且非「無資訊量」的 R1、R2、R4、R6、R8。
+    p 值以常態近似計算（雙尾）；Newey-West t 值來自月頻係數。
+    """
+    rows: list[dict[str, Any]] = []
+    if fm is not None and not fm.empty:
+        factor_specs = [
+            ("SURP（+ controls）", fm_model, "surp"),
+            ("外資 pre20", interaction_model, "foreign_pre20"),
+            ("投信 pre20", interaction_model, "trust_pre20"),
+            ("SURP × 外資", interaction_model, "surp_x_foreign"),
+            ("SURP × 投信", interaction_model, "surp_x_trust"),
+        ]
+        for label, model, variable in factor_specs:
+            match = fm.loc[(fm["model"] == model) & (fm["variable"] == variable)]
+            if match.empty:
+                continue
+            record = match.iloc[0]
+            t_value = record.get(t_column, record.get("t_lag0", np.nan))
+            rows.append(
+                {
+                    "family": "factor",
+                    "test": label,
+                    "estimate": float(record.get("mean", np.nan)),
+                    "estimate_type": "coefficient",
+                    "t_stat": float(t_value),
+                }
+            )
+    if robustness is not None and not robustness.empty:
+        candidates = robustness.loc[
+            robustness["version"].isin(["R1", "R2", "R4", "R6", "R8"])
+            & (robustness["status"] == "ok")
+        ]
+        for record in candidates.itertuples(index=False):
+            rows.append(
+                {
+                    "family": "robustness",
+                    "test": f"{record.version}：{record.label}",
+                    "estimate": float(record.ann_return),
+                    "estimate_type": "annualized_return",
+                    "t_stat": float(record.t_stat),
+                }
+            )
+    table = pd.DataFrame(rows)
+    if table.empty:
+        return table
+    table["p_value"] = [
+        math.erfc(abs(value) / math.sqrt(2.0)) if np.isfinite(value) else np.nan
+        for value in table["t_stat"]
+    ]
+    for _family, group in table.groupby("family", sort=False):
+        valid = group["p_value"].dropna()
+        if len(valid) < 2:
+            table.loc[group.index, "holm_p"] = group["p_value"]
+            table.loc[group.index, "bh_p"] = group["p_value"]
+            continue
+        holm = multipletests(valid.to_numpy(), alpha=0.05, method="holm")[1]
+        bh = multipletests(valid.to_numpy(), alpha=0.05, method="fdr_bh")[1]
+        table.loc[valid.index, "holm_p"] = holm
+        table.loc[valid.index, "bh_p"] = bh
+    table["holm_significant"] = table["holm_p"] < 0.05
+    table["bh_significant"] = table["bh_p"] < 0.05
+    table["n_tests"] = table.groupby("family")["test"].transform("count")
+    return table
+
+
+def concentration_table(
+    contributions: pd.DataFrame, universe: pd.DataFrame
+) -> dict[str, Any]:
+    """Q5 毛報酬貢獻的個股與產業集中度。
+
+    輸入：`q5_contributions`（revenue_month、stock_id、contribution）與宇宙清單
+          （stock_id、name、industry）。貢獻為毛報酬，未扣交易成本。
+    輸出：top stocks／industries、top5 佔比、絕對貢獻 HHI、月內最大個股佔比。
+    """
+    frame = contributions.merge(
+        universe.loc[:, ["stock_id", "name", "industry"]],
+        on="stock_id",
+        how="left",
+    )
+    frame["name"] = frame["name"].fillna(frame["stock_id"])
+    frame["industry"] = frame["industry"].fillna("未知")
+    stock = (
+        frame.groupby(["stock_id", "name", "industry"], dropna=False)["contribution"]
+        .sum()
+        .reset_index()
+    )
+    positive_total = float(stock.loc[stock["contribution"] > 0, "contribution"].sum())
+    negative_total = float(stock.loc[stock["contribution"] < 0, "contribution"].sum())
+    absolute_total = float(stock["contribution"].abs().sum())
+    stock["abs_share"] = (
+        stock["contribution"].abs() / absolute_total if absolute_total > 0 else np.nan
+    )
+    stock["positive_share"] = (
+        stock["contribution"] / positive_total if positive_total > 0 else np.nan
+    )
+    stock = stock.sort_values("contribution", ascending=False)
+    top_stocks = stock.head(10)
+    top5_positive = float(top_stocks.head(5)["contribution"].clip(lower=0).sum())
+    top5_abs = float(stock.nlargest(5, "abs_share")["abs_share"].sum())
+
+    industry = (
+        frame.groupby("industry", dropna=False)["contribution"].sum().reset_index()
+    )
+    industry["abs_share"] = (
+        industry["contribution"].abs() / absolute_total if absolute_total > 0 else np.nan
+    )
+    industry = industry.sort_values("contribution", ascending=False)
+    top_industries = industry.head(10)
+
+    monthly = frame.groupby("revenue_month")["contribution"].apply(
+        lambda values: (
+            float(values.abs().max() / values.abs().sum())
+            if values.abs().sum() > 0
+            else np.nan
+        )
+    )
+    return {
+        "n_stocks": int(stock["stock_id"].nunique()),
+        "n_industries": int(industry["industry"].nunique()),
+        "positive_total": positive_total,
+        "negative_total": negative_total,
+        "top5_positive_share": (
+            top5_positive / positive_total if positive_total > 0 else np.nan
+        ),
+        "top5_abs_share": top5_abs,
+        "top3_industry_share": (
+            float(top_industries.head(3)["contribution"].sum() / positive_total)
+            if positive_total > 0
+            else np.nan
+        ),
+        "hhi_abs": float((stock["abs_share"].dropna() ** 2).sum()),
+        "avg_max_stock_share": float(monthly.mean()) if len(monthly) else np.nan,
+        "max_month_stock_share": float(monthly.max()) if len(monthly) else np.nan,
+        "top_stocks": _records(top_stocks),
+        "top_industries": _records(top_industries),
+    }
+
+
+def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
+    """轉為可 JSON 序列化的 records。"""
+    return [
+        {key: (value.item() if isinstance(value, np.generic) else value) for key, value in row.items()}
+        for row in frame.to_dict(orient="records")
+    ]

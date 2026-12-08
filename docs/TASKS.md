@@ -49,14 +49,14 @@
 - [x] **基準改 TAIEX 報酬指數**（Q25；FinMind `TaiwanStockTotalReturnIndex`，2013–2024 完整），樣本等權保留作對照
 - [x] Q25 資料源實測：FinMind TAIEX 報酬指數 2013-01-02–2024-12-31 共 2,933 筆
 - [x] `benchmark_index.parquet` 接入 ingest 與 `pilot_v1_method` 的 alpha／beta
-- [ ] **R3 實作：** 1–2 月合併 YoY
+- [x] **R3 實作：** 1–2 月合併 YoY（11 期年度網格）
 - [x] **R5 重定義：** 實測 FinMind 無可用公告時間；Pilot／目前資料源標 N/A（Q26）
-- [ ] **R7 重定義：** 流動性門檻加倍
+- [x] **R7 重定義：** 流動性門檻加倍
 - [x] 穩健性表加上「無資訊量」偵測（結果與主版本相同則標示）
-- [ ] 多重檢定：Holm／BH 校正
-- [ ] 集中度檢查：Q5 個股與產業貢獻
+- [x] 多重檢定：Holm／BH 校正
+- [x] 集中度檢查：Q5 個股與產業貢獻
 - [x] 重跑 Pilot，新結果寫入 `reports/pilot_v1_method/`，與 `pilot_v0` 並列比較
-- [ ] 檢查 `pilot_v1_method` 並凍結（MANIFEST + tag）
+- [x] 檢查 `pilot_v1_method` 並凍結（MANIFEST + tag `pilot-v1-method`）
 
 ## 階段 3（P1）：完整宇宙正式版 v1
 - [ ] 完成 D2、D4、D5

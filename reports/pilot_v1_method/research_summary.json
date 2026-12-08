@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-08T13:57:43+08:00",
+  "generated_at": "2026-12-08T14:13:53+08:00",
   "pilot": {
     "universe": 97,
     "current": 84,
@@ -2059,6 +2059,7 @@
       "sharpe": -0.7820238613,
       "max_drawdown": -0.5514477703,
       "hit_rate": 0.4084507042,
+      "t_stat": -2.6901317716,
       "note": "SPEC v3 主版本（pilot 採保守公告日；多空 50/50）"
     },
     {
@@ -2069,27 +2070,8 @@
       "sharpe": null,
       "max_drawdown": null,
       "hit_rate": null,
+      "t_stat": null,
       "note": "資料源無逐檔公告日；N/A（Q26）"
-    },
-    {
-      "version": "R7",
-      "label": "流動性門檻加倍",
-      "status": "skipped",
-      "ann_return": null,
-      "sharpe": null,
-      "max_drawdown": null,
-      "hit_rate": null,
-      "note": "尚未實作；不得以主版本充數"
-    },
-    {
-      "version": "R3",
-      "label": "1–2 月合併計算 YoY",
-      "status": "skipped",
-      "ann_return": null,
-      "sharpe": null,
-      "max_drawdown": null,
-      "hit_rate": null,
-      "note": "pilot 未實作 11 期年度網格，報告列為限制"
     },
     {
       "version": "R1",
@@ -2099,6 +2081,7 @@
       "sharpe": -0.4368368289,
       "max_drawdown": -0.4444045125,
       "hit_rate": 0.4507042254,
+      "t_stat": -1.5027017598,
       "note": ""
     },
     {
@@ -2109,6 +2092,18 @@
       "sharpe": -0.3844262114,
       "max_drawdown": -0.4374083765,
       "hit_rate": 0.4366197183,
+      "t_stat": -1.3224112669,
+      "note": ""
+    },
+    {
+      "version": "R3",
+      "label": "1–2 月合併計算 YoY（11 期網格）",
+      "status": "ok",
+      "ann_return": -0.0379484016,
+      "sharpe": -0.5131681447,
+      "max_drawdown": -0.4821118007,
+      "hit_rate": 0.4230769231,
+      "t_stat": -1.7641480255,
       "note": ""
     },
     {
@@ -2119,6 +2114,7 @@
       "sharpe": -0.8528644082,
       "max_drawdown": -0.5806804371,
       "hit_rate": 0.4154929577,
+      "t_stat": -2.9338205073,
       "note": ""
     },
     {
@@ -2129,6 +2125,18 @@
       "sharpe": 0.0692638778,
       "max_drawdown": -0.4693667242,
       "hit_rate": 0.4857142857,
+      "t_stat": 0.2365811817,
+      "note": ""
+    },
+    {
+      "version": "R7",
+      "label": "流動性門檻加倍",
+      "status": "ok",
+      "ann_return": -0.0523314674,
+      "sharpe": -0.7649272501,
+      "max_drawdown": -0.5300795542,
+      "hit_rate": 0.3943661972,
+      "t_stat": -2.6313200919,
       "note": ""
     },
     {
@@ -2139,6 +2147,7 @@
       "sharpe": -0.7820238613,
       "max_drawdown": -0.5514477703,
       "hit_rate": 0.4084507042,
+      "t_stat": -2.6901317716,
       "note": "與主版本完全相同（無資訊量）"
     }
   ],
@@ -2269,7 +2278,7 @@
     "橫斷面縮尾使用當月全體樣本，月初公告者可能有輕微前視（Q21）。",
     "持有窗若含 >11% 的還原價單日跳空，該事件剔除，避免未處理企業行動扭曲報酬。",
     "多空結果假設可放空且可借券；台股放空限制多，純多 Q5 較接近可執行版本。",
-    "R3（1–2 月合併）未實作；R5/R7 與主版本相同。",
+    "R3 已以 11 期網格實作；R5 因無逐檔公告日標 N/A；R7 為流動性門檻加倍。",
     "個股覆盤僅根據量化資料，未引入新聞或法說會文字。"
   ],
   "result_version": "pilot_v1_method",
@@ -2307,5 +2316,270 @@
       "q5_alpha_vs_universe_t": 3.7313805493940664,
       "benchmark_ann": 0.13409946950122587
     }
+  },
+  "multiple_testing": [
+    {
+      "family": "factor",
+      "test": "SURP（+ controls）",
+      "estimate": 0.0039450276,
+      "estimate_type": "coefficient",
+      "t_stat": 5.0694264081,
+      "p_value": 3.99e-07,
+      "holm_p": 1.9951e-06,
+      "bh_p": 1.9951e-06,
+      "holm_significant": true,
+      "bh_significant": true,
+      "n_tests": 5
+    },
+    {
+      "family": "factor",
+      "test": "外資 pre20",
+      "estimate": 0.0006931425,
+      "estimate_type": "coefficient",
+      "t_stat": 0.720508164,
+      "p_value": 0.4712121749,
+      "holm_p": 1.0,
+      "bh_p": 0.5862634217,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 5
+    },
+    {
+      "family": "factor",
+      "test": "投信 pre20",
+      "estimate": 0.0019218349,
+      "estimate_type": "coefficient",
+      "t_stat": 1.8657144049,
+      "p_value": 0.0620813332,
+      "holm_p": 0.2483253329,
+      "bh_p": 0.1552033331,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 5
+    },
+    {
+      "family": "factor",
+      "test": "SURP × 外資",
+      "estimate": 0.0005117815,
+      "estimate_type": "coefficient",
+      "t_stat": 0.54425876,
+      "p_value": 0.5862634217,
+      "holm_p": 1.0,
+      "bh_p": 0.5862634217,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 5
+    },
+    {
+      "family": "factor",
+      "test": "SURP × 投信",
+      "estimate": 0.0007922293,
+      "estimate_type": "coefficient",
+      "t_stat": 0.866355467,
+      "p_value": 0.3862952574,
+      "holm_p": 1.0,
+      "bh_p": 0.5862634217,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 5
+    },
+    {
+      "family": "robustness",
+      "test": "R1：預期值改 12 個月 YoY 平均",
+      "estimate": -0.0370461626,
+      "estimate_type": "annualized_return",
+      "t_stat": -1.5027017598,
+      "p_value": 0.1329159687,
+      "holm_p": 0.3987479062,
+      "bh_p": 0.2480416521,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 4
+    },
+    {
+      "family": "robustness",
+      "test": "R2：累計營收 YoY 取代單月",
+      "estimate": -0.0308806387,
+      "estimate_type": "annualized_return",
+      "t_stat": -1.3224112669,
+      "p_value": 0.1860312391,
+      "holm_p": 0.3987479062,
+      "bh_p": 0.2480416521,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 4
+    },
+    {
+      "family": "robustness",
+      "test": "R4：σ 計算排除 1–2 月",
+      "estimate": -0.0591807723,
+      "estimate_type": "annualized_return",
+      "t_stat": -2.9338205073,
+      "p_value": 0.0033481777,
+      "holm_p": 0.0133927108,
+      "bh_p": 0.0133927108,
+      "holm_significant": true,
+      "bh_significant": true,
+      "n_tests": 4
+    },
+    {
+      "family": "robustness",
+      "test": "R6：持有期改 60 個交易日（重疊）",
+      "estimate": 0.0009621417,
+      "estimate_type": "annualized_return",
+      "t_stat": 0.2365811817,
+      "p_value": 0.8129817206,
+      "holm_p": 0.8129817206,
+      "bh_p": 0.8129817206,
+      "holm_significant": false,
+      "bh_significant": false,
+      "n_tests": 4
+    }
+  ],
+  "concentration": {
+    "n_stocks": 93,
+    "n_industries": 31,
+    "positive_total": 3.098401716181746,
+    "negative_total": -0.1654796540594561,
+    "top5_positive_share": 0.21589047663474437,
+    "top5_abs_share": 0.20494477201631686,
+    "top3_industry_share": 0.46177191844338317,
+    "hhi_abs": 0.023650573728485873,
+    "avg_max_stock_share": 0.26125764134601004,
+    "max_month_stock_share": 0.7844772542405252,
+    "top_stocks": [
+      {
+        "stock_id": "2382",
+        "name": "廣達",
+        "industry": "電子工業",
+        "contribution": 0.1597245911800877,
+        "abs_share": 0.04893700875172556,
+        "positive_share": 0.0515506399140913
+      },
+      {
+        "stock_id": "2383",
+        "name": "台光電",
+        "industry": "電子工業",
+        "contribution": 0.13402281215269318,
+        "abs_share": 0.0410624029949927,
+        "positive_share": 0.04325546666616669
+      },
+      {
+        "stock_id": "3481",
+        "name": "群創",
+        "industry": "光電業",
+        "contribution": 0.12941190270299352,
+        "abs_share": 0.03964969556887723,
+        "positive_share": 0.04176730926371669
+      },
+      {
+        "stock_id": "3008",
+        "name": "大立光",
+        "industry": "光電業",
+        "contribution": 0.1266247652496826,
+        "abs_share": 0.038795762126711424,
+        "positive_share": 0.04086776888496116
+      },
+      {
+        "stock_id": "3017",
+        "name": "奇鋐",
+        "industry": "電子工業",
+        "contribution": 0.11913135202692998,
+        "abs_share": 0.03649990257400996,
+        "positive_share": 0.03844929190580851
+      },
+      {
+        "stock_id": "3653",
+        "name": "健策",
+        "industry": "電子工業",
+        "contribution": 0.1177780816480141,
+        "abs_share": 0.03608528260918695,
+        "positive_share": 0.038012527889106515
+      },
+      {
+        "stock_id": "2317",
+        "name": "鴻海",
+        "industry": "其他電子業",
+        "contribution": 0.11559622766911337,
+        "abs_share": 0.0354167981480806,
+        "positive_share": 0.037308340963471354
+      },
+      {
+        "stock_id": "2454",
+        "name": "聯發科",
+        "industry": "半導體業",
+        "contribution": 0.11138693827284268,
+        "abs_share": 0.03412714055370559,
+        "positive_share": 0.03594980524672191
+      },
+      {
+        "stock_id": "1519",
+        "name": "華城",
+        "industry": "電機機械",
+        "contribution": 0.11045023467315682,
+        "abs_share": 0.033840149853545234,
+        "positive_share": 0.035647486927314245
+      },
+      {
+        "stock_id": "1590",
+        "name": "亞德客-KY",
+        "industry": "電機機械",
+        "contribution": 0.10547350493589862,
+        "abs_share": 0.032315361059861096,
+        "positive_share": 0.03404126210783178
+      }
+    ],
+    "top_industries": [
+      {
+        "industry": "電子工業",
+        "contribution": 0.8607713776270688,
+        "abs_share": 0.2637263061933705
+      },
+      {
+        "industry": "金融保險",
+        "contribution": 0.2927283818272604,
+        "abs_share": 0.0896872001832676
+      },
+      {
+        "industry": "光電業",
+        "contribution": 0.27725514513518645,
+        "abs_share": 0.0849464529143402
+      },
+      {
+        "industry": "電機機械",
+        "contribution": 0.21816875426950946,
+        "abs_share": 0.0668433467768428
+      },
+      {
+        "industry": "航運業",
+        "contribution": 0.20445515861635072,
+        "abs_share": 0.06264172481282353
+      },
+      {
+        "industry": "電子零組件業",
+        "contribution": 0.17459947748731505,
+        "abs_share": 0.053494431225118974
+      },
+      {
+        "industry": "半導體業",
+        "contribution": 0.16556190686956507,
+        "abs_share": 0.05072546704028339
+      },
+      {
+        "industry": "其他電子業",
+        "contribution": 0.1458191848804934,
+        "abs_share": 0.044676619135124176
+      },
+      {
+        "industry": "汽車工業",
+        "contribution": 0.07905811159200357,
+        "abs_share": 0.024222115519523663
+      },
+      {
+        "industry": "資訊服務業",
+        "contribution": 0.07695508299425013,
+        "abs_share": 0.023577781869125694
+      }
+    ]
   }
 }
