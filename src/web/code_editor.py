@@ -21,7 +21,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from src.indicators.technical import bollinger, kd, macd, pivot_points, rsi, sma
+from src.indicators.technical import bollinger, ema_clouds, kd, macd, pivot_points, rsi, sma
 from src.strategies.library import generate_signals, strategy_specs
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +43,7 @@ router = APIRouter()
 INDICATOR_SOURCES: dict[str, tuple[str, Callable[..., Any], str]] = {
     "sma": ("SMA 簡單移動平均", sma, "src/indicators/technical.py"),
     "bollinger": ("布林通道", bollinger, "src/indicators/technical.py"),
+    "ema_clouds": ("Ripster EMA Clouds", ema_clouds, "src/indicators/technical.py"),
     "kd": ("KD 隨機指標", kd, "src/indicators/technical.py"),
     "rsi": ("RSI 相對強弱指標", rsi, "src/indicators/technical.py"),
     "macd": ("MACD", macd, "src/indicators/technical.py"),

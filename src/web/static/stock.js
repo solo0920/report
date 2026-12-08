@@ -21,11 +21,16 @@
     markerPrimitive: null,
     pivotPrimitive: null,
     pivots: true,
+    emaLines: false,
+    emaCloudCleanup: null,
   };
   const DEFAULT_PARAMS = {
     sma: [5, 20, 60, 120, 240],
     bollWindow: 20,
     bollStd: 2,
+    emaPairs: [[8, 9], [5, 12], [34, 50]],
+    emaSource: "hl2",
+    emaType: "ema",
     kdWindow: 9,
     kdK: 3,
     kdD: 3,
@@ -39,6 +44,14 @@
 
   const DEFAULT_WATCHLIST = ["2330", "2317", "2454", "2412", "2308"];
   const WATCHLIST_KEY = "surp_watchlist";
+
+  const EMA_CLOUD_STYLES = [
+    { up: "#22c55e", down: "#be185d", short: "#86efac", long: "#166534", fill: 0.28 },
+    { up: "#4ade80", down: "#f87171", short: "#86efac", long: "#166534", fill: 0.22 },
+    { up: "#60a5fa", down: "#fbbf24", short: "#93c5fd", long: "#1d4ed8", fill: 0.20 },
+    { up: "#2dd4bf", down: "#f472b6", short: "#5eead4", long: "#0f766e", fill: 0.18 },
+    { up: "#22d3ee", down: "#fb923c", short: "#67e8f9", long: "#0e7490", fill: 0.18 },
+  ];
 
   const $ = (selector) => document.querySelector(selector);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -337,6 +350,10 @@
   }
 
   function destroyCharts() {
+    if (state.emaCloudCleanup) {
+      state.emaCloudCleanup();
+      state.emaCloudCleanup = null;
+    }
     for (const key of Object.keys(state.charts)) {
       if (state.charts[key]) {
         state.charts[key].remove();
@@ -368,6 +385,95 @@
     return chart.addSeries(LightweightCharts.LineSeries, {
       color, lineWidth: width, priceLineVisible: false, lastValueVisible: false,
     });
+  }
+
+  function emaCloudPairs(params) {
+    const pairs = params?.emaPairs || DEFAULT_PARAMS.emaPairs;
+    return pairs.slice(0, EMA_CLOUD_STYLES.length);
+  }
+
+  function drawEmaClouds(priceChart, candle, rows, indicatorByDate, params) {
+    const container = $("#stock-chart");
+    if (!container) return null;
+    container.querySelector(".ema-cloud-layer")?.remove();
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("ema-cloud-layer");
+    svg.setAttribute("aria-hidden", "true");
+    container.appendChild(svg);
+
+    const pairs = emaCloudPairs(params);
+    const series = [];
+    const pairPoints = pairs.map(([shortWindow, longWindow], index) => {
+      const style = EMA_CLOUD_STYLES[index % EMA_CLOUD_STYLES.length];
+      const shortKey = `ema_cloud_${index + 1}_short`;
+      const longKey = `ema_cloud_${index + 1}_long`;
+      const points = rows.map((row) => {
+        const values = indicatorByDate.get(iso(row.date));
+        const shortValue = values?.[shortKey];
+        const longValue = values?.[longKey];
+        if (shortValue === null || shortValue === undefined || longValue === null || longValue === undefined) {
+          return null;
+        }
+        return { time: iso(row.date), short: Number(shortValue), long: Number(longValue) };
+      }).filter(Boolean);
+      if (!points.length) return null;
+      const shortLine = lineSeries(priceChart, state.emaLines ? style.short : "rgba(0,0,0,0)", 1);
+      shortLine.setData(points.map((point) => ({ time: point.time, value: point.short })));
+      const longLine = lineSeries(priceChart, state.emaLines ? style.long : "rgba(0,0,0,0)", 2);
+      longLine.setData(points.map((point) => ({ time: point.time, value: point.long })));
+      series.push(shortLine, longLine);
+      return { points, style, shortWindow, longWindow };
+    }).filter(Boolean);
+
+    const redraw = () => {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (!width || !height) return;
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.setAttribute("width", String(width));
+      svg.setAttribute("height", String(height));
+      svg.innerHTML = "";
+      const timeScale = priceChart.timeScale();
+      for (const pair of pairPoints) {
+        const coords = pair.points.map((point) => {
+          const x = timeScale.timeToCoordinate(point.time);
+          const yShort = candle.priceToCoordinate(point.short);
+          const yLong = candle.priceToCoordinate(point.long);
+          if (x === null || yShort === null || yLong === null) return null;
+          return { x, yShort, yLong, up: point.short >= point.long };
+        }).filter(Boolean);
+        if (coords.length < 2) continue;
+        const runs = [];
+        let run = null;
+        for (let index = 0; index < coords.length - 1; index += 1) {
+          const relation = coords[index].up;
+          if (!run || run.relation !== relation) {
+            run = { relation, points: [coords[index]] };
+            runs.push(run);
+          }
+          run.points.push(coords[index + 1]);
+        }
+        for (const segment of runs) {
+          const top = segment.points.map((point) => `L ${point.x} ${point.yShort}`).join(" ");
+          const bottom = [...segment.points].reverse().map((point) => `L ${point.x} ${point.yLong}`).join(" ");
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("d", `M ${segment.points[0].x} ${segment.points[0].yShort} ${top} ${bottom} Z`);
+          path.setAttribute("fill", segment.relation ? pair.style.up : pair.style.down);
+          path.setAttribute("fill-opacity", String(pair.style.fill));
+          svg.appendChild(path);
+        }
+      }
+    };
+
+    priceChart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
+    window.addEventListener("resize", redraw);
+    window.requestAnimationFrame(redraw);
+
+    return () => {
+      priceChart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
+      window.removeEventListener("resize", redraw);
+      svg.remove();
+    };
   }
 
   function drawTechnicals(rows, indicators, pivots = []) {
@@ -423,6 +529,9 @@
         }).filter(Boolean));
         overlaySeries.push(line);
       }
+    }
+    if (state.overlays.has("ema_clouds")) {
+      state.emaCloudCleanup = drawEmaClouds(priceChart, candle, rows, indicatorByDate, state.params);
     }
     state.charts.price = priceChart;
 
@@ -488,6 +597,12 @@
     if (state.overlays.has("bollinger")) {
       legend.push(["#94a3b8", "布林上／下"], ["#64748b", "布林中"]);
     }
+    if (state.overlays.has("ema_clouds")) {
+      emaCloudPairs(state.params).forEach(([shortWindow, longWindow], index) => {
+        const style = EMA_CLOUD_STYLES[index % EMA_CLOUD_STYLES.length];
+        legend.push([style.up, `EMA 雲 ${shortWindow}/${longWindow}`]);
+      });
+    }
     if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`], ["#60a5fa", `D${state.params?.kdD || ""}`]);
     if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`]);
     if (state.osc === "macd") legend.push(["#5eead4", "MACD"], ["#fbbf24", "Signal"], ["#64748b", "Histogram"]);
@@ -502,6 +617,21 @@
     if (state.strategyKey) loadStrategySignals();
   }
 
+  function parseEmaPairs(value) {
+    const pairs = String(value || "").split(",").map((item) => {
+      const parts = item.trim().replace(/x/gi, ":").split(":");
+      if (parts.length !== 2) return null;
+      const short = Number(parts[0]);
+      const long = Number(parts[1]);
+      return Number.isInteger(short) && Number.isInteger(long) ? [short, long] : null;
+    }).filter(Boolean);
+    if (!pairs.length || pairs.length > 5) throw new Error("EMA 雲需 1–5 組週期");
+    if (pairs.some(([short, long]) => short < 2 || long > 500 || short >= long)) {
+      throw new Error("EMA 雲週期需 2–500，且 short < long");
+    }
+    return pairs;
+  }
+
   function readParams() {
     const smaInput = $("#param-sma");
     if (!smaInput) return { ...DEFAULT_PARAMS, sma: [...DEFAULT_PARAMS.sma] };
@@ -513,6 +643,9 @@
       sma: [...new Set(sma)].sort((a, b) => a - b),
       bollWindow: Number($("#param-boll-window").value),
       bollStd: Number($("#param-boll-std").value),
+      emaPairs: parseEmaPairs($("#param-ema-pairs")?.value),
+      emaSource: $("#param-ema-source")?.value || "hl2",
+      emaType: $("#param-ema-type")?.value || "ema",
       kdWindow: Number($("#param-kd-window").value),
       kdK: Number($("#param-kd-k").value),
       kdD: Number($("#param-kd-d").value),
@@ -539,6 +672,9 @@
       sma_windows: params.sma.join(","),
       boll_window: String(params.bollWindow),
       boll_std: String(params.bollStd),
+      ema_pairs: params.emaPairs.map((pair) => pair.join(":")).join(","),
+      ema_source: params.emaSource,
+      ema_type: params.emaType,
       kd_window: String(params.kdWindow),
       kd_k: String(params.kdK),
       kd_d: String(params.kdD),
@@ -555,6 +691,9 @@
     $("#param-sma").value = DEFAULT_PARAMS.sma.join(",");
     $("#param-boll-window").value = DEFAULT_PARAMS.bollWindow;
     $("#param-boll-std").value = DEFAULT_PARAMS.bollStd;
+    if ($("#param-ema-pairs")) $("#param-ema-pairs").value = DEFAULT_PARAMS.emaPairs.map((pair) => pair.join(":")).join(",");
+    if ($("#param-ema-source")) $("#param-ema-source").value = DEFAULT_PARAMS.emaSource;
+    if ($("#param-ema-type")) $("#param-ema-type").value = DEFAULT_PARAMS.emaType;
     $("#param-kd-window").value = DEFAULT_PARAMS.kdWindow;
     $("#param-kd-k").value = DEFAULT_PARAMS.kdK;
     $("#param-kd-d").value = DEFAULT_PARAMS.kdD;
@@ -950,6 +1089,14 @@
       button.addEventListener("click", () => {
         state.osc = button.dataset.stockOsc;
         document.querySelectorAll("[data-stock-osc]").forEach((item) => item.classList.toggle("active", item === button));
+        state.technicalLoaded = true;
+        loadTechnical();
+      });
+    });
+    document.querySelectorAll("[data-stock-ema-lines]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.emaLines = !state.emaLines;
+        button.classList.toggle("active", state.emaLines);
         state.technicalLoaded = true;
         loadTechnical();
       });

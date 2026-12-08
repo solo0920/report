@@ -323,7 +323,11 @@ def build_clean_tables(
             continue
         price_frames.append(prices)
 
-        revenue = _clean_revenue(stock_id, stock_data.get("TaiwanStockMonthRevenue", []))
+        revenue = _clean_revenue(
+            stock_id,
+            stock_data.get("TaiwanStockMonthRevenue", []),
+            end_date=str(cfg.get("data.end_date", "")) or None,
+        )
         if not revenue.empty:
             revenue_frames.append(revenue)
 
@@ -471,7 +475,12 @@ def _adjust_prices(frame: pd.DataFrame, dividends: list[dict[str, Any]]) -> pd.D
     return frame
 
 
-def _clean_revenue(stock_id: str, rows: list[dict[str, Any]]) -> pd.DataFrame:
+def _clean_revenue(
+    stock_id: str,
+    rows: list[dict[str, Any]],
+    *,
+    end_date: str | None = None,
+) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
     frame = pd.DataFrame(rows)
@@ -484,9 +493,14 @@ def _clean_revenue(stock_id: str, rows: list[dict[str, Any]]) -> pd.DataFrame:
         }
     )
     frame = frame.dropna(subset=["revenue_month", "revenue"])
+    limit = pd.Timestamp("2024-12-01")
+    if end_date:
+        end_timestamp = pd.Timestamp(end_date)
+        if end_timestamp > pd.Timestamp("2025-01-01"):
+            limit = end_timestamp.to_period("M").to_timestamp()
     frame = frame.loc[
         (frame["revenue_month"] >= pd.Timestamp("2010-01-01"))
-        & (frame["revenue_month"] <= pd.Timestamp("2024-12-01"))
+        & (frame["revenue_month"] <= limit)
     ]
     frame = frame.drop_duplicates(subset=["revenue_month"], keep="last")
     frame["stock_id"] = stock_id

@@ -1,0 +1,61 @@
+//@version=4
+// Ripster EMA Clouds（對照範本；本機不執行 Pine，實際計算用 Python ema_clouds）
+study("Ripster EMA Clouds", "Ripster EMA Clouds", overlay=true)
+matype = input(title="MA Type", type=input.string, defval="EMA", options=["EMA", "SMA"])
+
+ma_len1 = input(title="Short EMA1 Length", type=input.integer, defval=8)
+ma_len2 = input(title="Long EMA1 Length", type=input.integer, defval=9)
+ma_len3 = input(title="Short EMA2 Length", type=input.integer, defval=5)
+ma_len4 = input(title="Long EMA2 Length", type=input.integer, defval=12)
+ma_len5 = input(title="Short EMA3 Length", type=input.integer, defval=34)
+ma_len6 = input(title="Long EMA3 Length", type=input.integer, defval=50)
+ma_len7 = input(title="Short EMA4 Length", type=input.integer, defval=72)
+ma_len8 = input(title="Long EMA4 Length", type=input.integer, defval=89)
+ma_len9 = input(title="Short EMA5 Length", type=input.integer, defval=180)
+ma_len10 = input(title="Long EMA5 Length", type=input.integer, defval=200)
+
+src = input(title="Source", type=input.source, defval=hl2)
+emacloudleading = input(0, minval=0, title="Leading Period For EMA Cloud")
+showLine = input(false, title="Display EMA Line")
+ema1 = input(true, title="Show EMA Cloud-1")
+ema2 = input(true, title="Show EMA Cloud-2")
+ema3 = input(true, title="Show EMA Cloud-3")
+ema4 = input(false, title="Show EMA Cloud-4")
+ema5 = input(false, title="Show EMA Cloud-5")
+
+f_ma(malen) =>
+    matype == "EMA" ? ema(src, malen) : sma(src, malen)
+
+mashort1 = f_ma(ma_len1)
+malong1 = f_ma(ma_len2)
+mashort2 = f_ma(ma_len3)
+malong2 = f_ma(ma_len4)
+mashort3 = f_ma(ma_len5)
+malong3 = f_ma(ma_len6)
+mashort4 = f_ma(ma_len7)
+malong4 = f_ma(ma_len8)
+mashort5 = f_ma(ma_len9)
+malong5 = f_ma(ma_len10)
+
+cloudcolour1 = mashort1 >= malong1 ? #036103 : #880e4f
+cloudcolour2 = mashort2 >= malong2 ? #4caf50 : #f44336
+cloudcolour3 = mashort3 >= malong3 ? #2196f3 : #ffb74d
+cloudcolour4 = mashort4 >= malong4 ? #009688 : #f06292
+cloudcolour5 = mashort5 >= malong5 ? #05bed5 : #e65100
+
+plot1s = plot(ema1 ? mashort1 : na, color=showLine ? color.olive : na, linewidth=1, offset=emacloudleading)
+plot1l = plot(ema1 ? malong1 : na, color=showLine ? color.blue : na, linewidth=3, offset=emacloudleading)
+plot2s = plot(ema2 ? mashort2 : na, color=showLine ? color.olive : na, linewidth=1, offset=emacloudleading)
+plot2l = plot(ema2 ? malong2 : na, color=showLine ? color.blue : na, linewidth=3, offset=emacloudleading)
+plot3s = plot(ema3 ? mashort3 : na, color=showLine ? color.olive : na, linewidth=1, offset=emacloudleading)
+plot3l = plot(ema3 ? malong3 : na, color=showLine ? color.blue : na, linewidth=3, offset=emacloudleading)
+plot4s = plot(ema4 ? mashort4 : na, color=showLine ? color.olive : na, linewidth=1, offset=emacloudleading)
+plot4l = plot(ema4 ? malong4 : na, color=showLine ? color.blue : na, linewidth=3, offset=emacloudleading)
+plot5s = plot(ema5 ? mashort5 : na, color=showLine ? color.olive : na, linewidth=1, offset=emacloudleading)
+plot5l = plot(ema5 ? malong5 : na, color=showLine ? color.blue : na, linewidth=3, offset=emacloudleading)
+
+fill(plot1s, plot1l, color=color.new(cloudcolour1, 45))
+fill(plot2s, plot2l, color=color.new(cloudcolour2, 65))
+fill(plot3s, plot3l, color=color.new(cloudcolour3, 70))
+fill(plot4s, plot4l, color=color.new(cloudcolour4, 65))
+fill(plot5s, plot5l, color=color.new(cloudcolour5, 65))

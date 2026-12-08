@@ -117,6 +117,14 @@ indicators:
   bollinger:
     window: 20
     std: 2
+  ema_clouds:
+    # Ripster EMA Clouds（Pine 範本在 config/pine_templates/）
+    source: hl2
+    ma_type: ema
+    pairs:
+      - [8, 9]
+      - [5, 12]
+      - [34, 50]
   kd:
     window: 9
     k_smooth: 3

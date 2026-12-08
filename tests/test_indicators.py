@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from src.config import Config
-from src.indicators.technical import bollinger, indicator_frame, rsi, sma
+from src.indicators.technical import bollinger, ema_clouds, indicator_frame, rsi, sma
 
 
 def test_sma_and_bollinger() -> None:
@@ -81,3 +81,25 @@ def test_indicator_frame_has_expected_columns(base_config: Config) -> None:
         "volume_ma",
     }
     assert expected <= set(frame.columns)
+
+
+def test_ema_clouds_columns_and_shape() -> None:
+    values = pd.Series(np.linspace(10.0, 30.0, 60))
+    clouds = ema_clouds(
+        values + 1.0,
+        values - 1.0,
+        values,
+        pairs=[[5, 12], [8, 9]],
+        source="hl2",
+        ma_type="ema",
+    )
+    assert list(clouds.columns) == [
+        "ema_cloud_1_short",
+        "ema_cloud_1_long",
+        "ema_cloud_2_short",
+        "ema_cloud_2_long",
+    ]
+    assert clouds["ema_cloud_1_short"].iloc[-1] > clouds["ema_cloud_1_long"].iloc[-1]
+    assert clouds["ema_cloud_1_short"].isna().iloc[:4].all()
+    with pytest.raises(ValueError):
+        ema_clouds(values, values, values, pairs=[[20, 10]])

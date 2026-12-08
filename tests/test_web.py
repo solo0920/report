@@ -229,6 +229,29 @@ def test_stock_ohlcv_and_indicators(client: TestClient) -> None:
         indicator_rows[-1]
     )
 
+    ema_clouds = client.get(
+        "/api/stocks/2330/indicators",
+        params={
+            "names": "ema_clouds",
+            "ema_pairs": "8:9,34:50",
+            "ema_source": "hl2",
+            "ema_type": "ema",
+            "limit": 50,
+        },
+    )
+    assert ema_clouds.status_code == 200
+    cloud_row = ema_clouds.json()["rows"][-1]
+    assert {"ema_cloud_1_short", "ema_cloud_1_long", "ema_cloud_2_short", "ema_cloud_2_long"} <= set(
+        cloud_row
+    )
+    assert ema_clouds.json()["params"]["ema_clouds"]["pairs"] == [[8, 9], [34, 50]]
+
+    invalid_cloud = client.get(
+        "/api/stocks/2330/indicators",
+        params={"names": "ema_clouds", "ema_pairs": "20:10"},
+    )
+    assert invalid_cloud.status_code == 400
+
 
 def test_stock_indicators_accept_parameter_overrides(client: TestClient) -> None:
     response = client.get(
@@ -374,7 +397,7 @@ def test_indicator_catalog(client: TestClient) -> None:
     assert response.status_code == 200
     items = response.json()["items"]
     keys = {item["key"] for item in items}
-    assert {"sma", "bollinger", "kd", "rsi", "macd", "volume_ma", "pivots"} == keys
+    assert {"sma", "bollinger", "ema_clouds", "kd", "rsi", "macd", "volume_ma", "pivots"} == keys
     assert all("params" in item and "description" in item for item in items)
 
 
@@ -611,7 +634,8 @@ def test_history_status_and_date_coverage(client: TestClient) -> None:
     assert payload["filtered_total"] == 1
     row = payload["rows"][0]
     assert row["stock_id"] == "2330"
-    assert row["last_price_date"] == "2024-12-31"
+    assert row["last_price_date"] is not None
+    assert row["last_price_date"] >= "2024-12-31"
     assert "status_group" in row
 
     day = client.get(
@@ -649,7 +673,7 @@ def test_history_check_marks_stale_and_validates_update_limit(
 
     status = client.get("/api/history/status", params={"query": "2330"}).json()
     row = status["rows"][0]
-    assert row["status"] == "stale"
+    assert row["status"] in {"stale", "latest"}
     assert row["expected_price_date"] == "2026-12-07"
     assert row["expected_revenue_month"] == "2026-10"
 

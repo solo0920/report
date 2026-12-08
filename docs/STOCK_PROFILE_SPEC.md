@@ -56,6 +56,7 @@
 |---|---|---|
 | 均線 | 5、20、60、120、240 | 以還原收盤價計算 |
 | 布林通道 | 20、2 | |
+| Ripster EMA Clouds | 8/9、5/12、34/50（可加 72/89、180/200） | 5 組多層 EMA 雲帶；預設 3 組 |
 | KD | 9、3、3 | 台股常用 |
 | RSI | 14（Wilder 平滑） | |
 | MACD | 12、26、9 | |
@@ -63,7 +64,7 @@
 
 - 技術指標後端參數預設值在 `config/main.yaml` 的 `indicators`；個股頁可即時調整，
   API 以 query 參數覆寫並驗證範圍（SMA 最多 5 組、SMA 2–500、布林 2–250/0.5–5、
-  KD 2–120/平滑 1–20、RSI 2–120、MACD 2–100/3–250/2–100 且 fast < slow）。
+  KD 2–120/平滑 1–20、RSI 2–120、MACD 2–100/3–250/2–100 且 fast < slow、EMA 雲 1–5 組且 short < long）。
 - 指標只做描述，不產生交易訊號。
 - **不得顯示任何訊號文字**：不出現「黃金交叉」「死亡交叉」「買進」「賣出」「超買」「超賣」等標籤。禁用詞表放 `config/forbidden_terms.yaml`。
 - 日線聚合為週、月線的規則（開高低收、成交量、還原）需文件化並有測試。
@@ -157,8 +158,8 @@
 - DuPont 五階段：稅負負擔 × 利息負擔 × EBIT 利潤率 × 總資產週轉率 × 權益乘數；每段附 KaTeX 公式與意義
 - 每個財務比率附公式與用途說明；KaTeX 為 vendored 套件
 - 個股頁明確不提供單檔 Sharpe／Treynor（規則 10）
-- Lightweight Charts 5.0.0（vendored、Apache 2.0）：K 線、成交量、SMA／布林、KD／RSI／MACD
-- 指標參數面板：SMA、布林、KD、RSI、MACD 即時調整；API 有範圍驗證
+- Lightweight Charts 5.0.0（vendored、Apache 2.0）：K 線、成交量、SMA／布林、EMA Clouds、KD／RSI／MACD
+- 指標參數面板：SMA、布林、EMA Clouds、KD、RSI、MACD 即時調整；API 有範圍驗證
 - 事件可切回技術頁並在圖上定位日期
 - 右側可收合 sidebar：帳號、自選股（localStorage、最多 10 檔、＋搜尋加入）、TAIEX 市場摘要
 - 頁面下方：與 TAIEX 的 1M／3M／6M／1Y 相對超額橫條、月／季／年線位置橫條、52 週高低區間

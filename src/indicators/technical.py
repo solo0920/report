@@ -80,6 +80,45 @@ def bollinger(
     )
 
 
+def ema_clouds(
+    high: pd.Series,
+    low: pd.Series,
+    close: pd.Series,
+    *,
+    pairs: list[list[int]] | list[tuple[int, int]],
+    source: str = "hl2",
+    ma_type: str = "ema",
+) -> pd.DataFrame:
+    """Ripster EMA Clouds 的 Python 等價計算。
+
+    輸入：OHLC 序列；`pairs` 為 (short, long) 週期清單。
+    輸出：`ema_cloud_{i}_short`／`ema_cloud_{i}_long`。
+    預設來源 hl2、EMA；SMA 僅作為 Pine 範本的替代選項。
+    """
+    if source == "hl2":
+        values = (high.astype(float) + low.astype(float)) / 2.0
+    elif source == "close":
+        values = close.astype(float)
+    else:
+        raise ValueError("ema_clouds source 必須是 hl2 或 close")
+    if ma_type not in {"ema", "sma"}:
+        raise ValueError("ema_clouds ma_type 必須是 ema 或 sma")
+    if not 1 <= len(pairs) <= 5:
+        raise ValueError("ema_clouds 需要 1–5 組週期")
+    output = pd.DataFrame(index=values.index)
+    for index, pair in enumerate(pairs, start=1):
+        if len(pair) != 2:
+            raise ValueError("每個 EMA cloud 週期必須是 (short, long)")
+        short, long = int(pair[0]), int(pair[1])
+        if short < 2 or long > 500 or short >= long:
+            raise ValueError("EMA cloud 週期需 2–500，且 short < long")
+        short_ma = ema(values, short) if ma_type == "ema" else sma(values, short)
+        long_ma = ema(values, long) if ma_type == "ema" else sma(values, long)
+        output[f"ema_cloud_{index}_short"] = short_ma
+        output[f"ema_cloud_{index}_long"] = long_ma
+    return output
+
+
 def indicator_frame(
     prices: pd.DataFrame, cfg: Config, names: set[str] | None = None
 ) -> pd.DataFrame:
@@ -93,6 +132,14 @@ def indicator_frame(
     out = pd.DataFrame({"date": frame["date"]})
     windows = tuple(int(value) for value in cfg.get("indicators.sma_windows", [5, 20, 60, 120, 240]))
     boll = cfg.get("indicators.bollinger", {"window": 20, "std": 2})
+    ema_cloud_cfg = cfg.get(
+        "indicators.ema_clouds",
+        {
+            "source": "hl2",
+            "ma_type": "ema",
+            "pairs": [[8, 9], [5, 12], [34, 50]],
+        },
+    )
     kd_cfg = cfg.get("indicators.kd", {"window": 9, "k_smooth": 3, "d_smooth": 3})
     macd_cfg = cfg.get("indicators.macd", {"fast": 12, "slow": 26, "signal": 9})
     rsi_window = int(cfg.get("indicators.rsi_window", 14))
@@ -108,6 +155,18 @@ def indicator_frame(
             num_std=float(boll.get("std", 2)),
         )
         out = pd.concat([out, bands.add_prefix("boll_")], axis=1)
+    if names is None or "ema_clouds" in names:
+        clouds = ema_clouds(
+            frame["high_adj"],
+            frame["low_adj"],
+            close,
+            pairs=ema_cloud_cfg.get(
+                "pairs", [[8, 9], [5, 12], [34, 50]]
+            ),
+            source=str(ema_cloud_cfg.get("source", "hl2")),
+            ma_type=str(ema_cloud_cfg.get("ma_type", "ema")),
+        )
+        out = pd.concat([out, clouds], axis=1)
     if names is None or "kd" in names:
         kd_frame = kd(
             frame["high_adj"].astype(float),

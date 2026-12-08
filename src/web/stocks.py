@@ -109,6 +109,7 @@ def indicator_catalog() -> dict[str, Any]:
     cfg = _data()["cfg"]
     windows = [int(value) for value in cfg.get("indicators.sma_windows", [])]
     boll = cfg.get("indicators.bollinger", {})
+    ema_cfg = cfg.get("indicators.ema_clouds", {})
     kd_cfg = cfg.get("indicators.kd", {})
     macd_cfg = cfg.get("indicators.macd", {})
     pivots = cfg.get("indicators.pivots", {})
@@ -128,6 +129,20 @@ def indicator_catalog() -> dict[str, Any]:
             "params": {"window": int(boll.get("window", 20)), "std": float(boll.get("std", 2))},
             "description": "以移動平均與標準差構成上下軌，描述價格波動區間。",
             "usage": "價格主圖；可切換顯示。",
+        },
+        {
+            "key": "ema_clouds",
+            "label": "Ripster EMA Clouds",
+            "type": "overlay",
+            "params": {
+                "pairs": ema_cfg.get(
+                    "pairs", [[8, 9], [5, 12], [34, 50]]
+                ),
+                "source": ema_cfg.get("source", "hl2"),
+                "ma_type": ema_cfg.get("ma_type", "ema"),
+            },
+            "description": "以多組短／長 EMA 構成多層雲帶（預設 3 組，最多 5 組）；短在長之上為多頭雲，反之為空頭雲。",
+            "usage": "價格主圖；可搭配均線或布林切換。",
         },
         {
             "key": "kd",
@@ -621,6 +636,9 @@ def indicators(
     sma_windows: str | None = None,
     boll_window: int | None = None,
     boll_std: float | None = None,
+    ema_pairs: str | None = None,
+    ema_source: str | None = None,
+    ema_type: str | None = None,
     kd_window: int | None = None,
     kd_k: int | None = None,
     kd_d: int | None = None,
@@ -642,6 +660,9 @@ def indicators(
             sma_windows=sma_windows,
             boll_window=boll_window,
             boll_std=boll_std,
+            ema_pairs=ema_pairs,
+            ema_source=ema_source,
+            ema_type=ema_type,
             kd_window=kd_window,
             kd_k=kd_k,
             kd_d=kd_d,
@@ -670,6 +691,9 @@ def _indicator_overrides(
     sma_windows: str | None,
     boll_window: int | None,
     boll_std: float | None,
+    ema_pairs: str | None,
+    ema_source: str | None,
+    ema_type: str | None,
     kd_window: int | None,
     kd_k: int | None,
     kd_d: int | None,
@@ -698,6 +722,36 @@ def _indicator_overrides(
     if boll_std is not None:
         _check_range("boll_std", boll_std, 0.5, 5.0)
         overrides["indicators.bollinger.std"] = float(boll_std)
+    if ema_pairs is not None:
+        pairs: list[list[int]] = []
+        for item in ema_pairs.split(","):
+            text = item.strip()
+            if not text:
+                continue
+            parts = text.replace("x", ":").split(":")
+            if len(parts) != 2:
+                raise HTTPException(status_code=400, detail="ema_pairs 格式需為 short:long")
+            try:
+                short, long = int(parts[0]), int(parts[1])
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="ema_pairs 需為整數") from exc
+            if short < 2 or long > 500 or short >= long:
+                raise HTTPException(
+                    status_code=400,
+                    detail="ema_pairs 每個週期需 2–500，且 short < long",
+                )
+            pairs.append([short, long])
+        if not 1 <= len(pairs) <= 5:
+            raise HTTPException(status_code=400, detail="ema_pairs 需 1–5 組")
+        overrides["indicators.ema_clouds.pairs"] = pairs
+    if ema_source is not None:
+        if ema_source not in {"hl2", "close"}:
+            raise HTTPException(status_code=400, detail="ema_source 必須是 hl2 或 close")
+        overrides["indicators.ema_clouds.source"] = ema_source
+    if ema_type is not None:
+        if ema_type not in {"ema", "sma"}:
+            raise HTTPException(status_code=400, detail="ema_type 必須是 ema 或 sma")
+        overrides["indicators.ema_clouds.ma_type"] = ema_type
     if kd_window is not None:
         _check_range("kd_window", kd_window, 2, 120)
         overrides["indicators.kd.window"] = int(kd_window)
@@ -741,6 +795,17 @@ def _indicator_params(cfg: Any) -> dict[str, Any]:
         "bollinger": {
             "window": int(cfg.get("indicators.bollinger.window", 20)),
             "std": float(cfg.get("indicators.bollinger.std", 2)),
+        },
+        "ema_clouds": {
+            "pairs": [
+                [int(pair[0]), int(pair[1])]
+                for pair in cfg.get(
+                    "indicators.ema_clouds.pairs",
+                    [[8, 9], [5, 12], [34, 50]],
+                )
+            ],
+            "source": str(cfg.get("indicators.ema_clouds.source", "hl2")),
+            "ma_type": str(cfg.get("indicators.ema_clouds.ma_type", "ema")),
         },
         "kd": {
             "window": int(cfg.get("indicators.kd.window", 9)),
@@ -1021,6 +1086,8 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <span>指標</span>
         <button type="button" data-stock-overlay="sma" class="active">均線</button>
         <button type="button" data-stock-overlay="bollinger">布林</button>
+        <button type="button" data-stock-overlay="ema_clouds">EMA 雲</button>
+        <button type="button" data-stock-ema-lines>EMA 線</button>
         <button type="button" data-stock-osc="kd" class="active">KD</button>
         <button type="button" data-stock-osc="rsi">RSI</button>
         <button type="button" data-stock-osc="macd">MACD</button>
@@ -1040,6 +1107,19 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
           <label>SMA 週期 <input id="param-sma" type="text" value="5,20,60,120,240" /></label>
           <label>布林週期 <input id="param-boll-window" type="number" min="2" max="250" value="20" /></label>
           <label>布林倍數 <input id="param-boll-std" type="number" min="0.5" max="5" step="0.1" value="2" /></label>
+          <label>EMA 雲週期 <input id="param-ema-pairs" type="text" value="8:9,5:12,34:50" /></label>
+          <label>EMA 雲來源
+            <select id="param-ema-source">
+              <option value="hl2" selected>HL2</option>
+              <option value="close">Close</option>
+            </select>
+          </label>
+          <label>EMA 雲類型
+            <select id="param-ema-type">
+              <option value="ema" selected>EMA</option>
+              <option value="sma">SMA</option>
+            </select>
+          </label>
           <label>KD 週期 <input id="param-kd-window" type="number" min="2" max="120" value="9" /></label>
           <label>KD K 平滑 <input id="param-kd-k" type="number" min="1" max="20" value="3" /></label>
           <label>KD D 平滑 <input id="param-kd-d" type="number" min="1" max="20" value="3" /></label>
