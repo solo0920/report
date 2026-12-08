@@ -12,6 +12,7 @@
 | D4 | 基準：TAIEX 報酬指數或 0050 還原價 | **已決** | 使用 FinMind `TaiwanStockTotalReturnIndex`（TAIEX）；`pilot_v1_method` 已實作 |
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
+| D7 | 主要資料源是否改官方 OpenAPI | **已決** | **不改**；TWSE／TAIFEX OpenAPI 無 2013–2024 歷史日資料；FinMind 維持 primary，OpenAPI 作驗證／宇宙 metadata，詳見 `docs/OPENAPI_EVALUATION.md` |
 
 ## 未完成工作總覽（2026-12-08）
 
@@ -65,6 +66,7 @@
 
 ## 資料源與存取政策（2026-12-08）
 - [x] 官方資料授權與歷史涵蓋 spike（`docs/OFFICIAL_DATA_SPIKE.md`）
+- [x] TWSE／TAIFEX OpenAPI 歷史深度評估（`docs/OPENAPI_EVALUATION.md`）；D7 決議不切換主來源
 - [x] 更新 `DATA_TERMS`、Q31、`AGENTS.md` 的來源與存取規則
 - [x] 管理者本機完整資料、Demo 只放無授權問題報告寫入規格
 - [x] 公開 GitHub repo 改 private（2026-12-08）
@@ -76,6 +78,9 @@
 - [ ] Demo 限時 lease 實作
 - [x] 財務報表 ingest（三大報表）與個股財務分析 API／頁面
 - [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）
+- [ ] 官方 OpenAPI 最新快照驗證 adapter（P2）
+- [ ] 以 TWSE 上市日／下市日補強 PIT 宇宙（P1；TPEx 需另尋官方清單）
+- [ ] TAIFEX 期貨 regime 模組（P2；需先取得可授權每日歷史 bulk）
 
 ## 階段 2（P1）：方法修正（已完成；`pilot_v1_method` 凍結）
 - [x] **主版本改為「持有至下次再平衡日」**，消除 cohort 重疊（Q11）；確認 Newey-West 與 alpha t 值設定

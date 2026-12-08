@@ -90,8 +90,9 @@ Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照�
 ## 4.1 官方資料源與 Demo 限制
 
 - TWSE／TPEx OpenAPI、data.gov.tw 資源為 OGDL 1.0，可用於本機與合規 demo，需顯名。
-- 但 OpenAPI／data.gov.tw 多為最新快照；實測無法單獨回補 2013–2024 歷史（見 `docs/OFFICIAL_DATA_SPIKE.md`）。
-- TWSE／TPEx／MOPS 網站查詢頁不得自動化 bulk 抓取；只能人工核對或使用已確認授權管道。
+- 但 OpenAPI／data.gov.tw 多為最新快照；實測無法單獨回補 2013–2024 歷史（見 `docs/OFFICIAL_DATA_SPIKE.md`、`docs/OPENAPI_EVALUATION.md`）。
+- TAIFEX OpenAPI 同樣沒有 2013–2024 每日歷史；期貨日行情、三大法人、大額交易人只有最新交易日，僅有 3 日 tick、21 日 Put/Call、26 日匯率與月／年聚合。
+- TWSE／TPEx／TAIFEX／MOPS 網站查詢頁不得自動化 bulk 抓取；只能人工核對或使用已確認授權管道。
 - `twstock`／`tw_stocker` 的程式碼授權不等於資料授權；不得作為 demo/public 資料源。
 - MBP 本機完整資料（含原始線圖、技術／基本面明細）只可在管理者 Google 登入後顯示；Demo 只放已生成、已凍結、無授權問題的報告。
 - 詳細存取政策：`docs/DATA_TERMS.md`、`docs/DEMO_MODE_SPEC.md`。

@@ -73,14 +73,14 @@
 
 ## 資料來源與 Demo 存取（v3.1 前置；編號待 PATCH 合併）
 
-- **官方來源：** 只可使用 TWSE／TPEx OpenAPI、data.gov.tw 的 OGDL 資料集，或 FinMind 與已書面授權來源；使用時依條款顯名。不得自動化抓取 TWSE／TPEx／MOPS 的網站查詢頁或歷史頁。
+- **官方來源：** 只可使用 TWSE／TPEx OpenAPI、TAIFEX OpenAPI（需逐端點確認授權）、data.gov.tw 的 OGDL 資料集，或 FinMind 與已書面授權來源；使用時依條款顯名。不得自動化抓取 TWSE／TPEx／TAIFEX／MOPS 的網站查詢頁或歷史頁。
 - **第三方工具：** `twstock`、`tw_stocker` 等開源專案的程式碼授權不等於資料授權；不得把它們當成 demo／public 的資料授權來源。`stock-strategies-only` 不是資料源。
 - **本機完整資料：** 原始資料、原始線圖、技術分析、基本面明細與完整報告只可在 MBP 本機 8787 顯示；必須通過 Google 登入，allowlist 預設只有 `solo4study@gmail.com`。
 - **Demo 只放無授權問題報告：** 8788 demo 只讀取已生成、已凍結、已通過授權檢查的報告 bundle；不得讀 `data/clean`、不得生成／寫入、不得載入外部 API 金鑰、不得外呼。
 - **來源與日期：** 每份 demo 報告需標示資料來源、授權、資料日期／as-of 與非投資建議；有授權疑問的資料一律留在本機。
 - **Tunnel：** 8787 永遠不得被 cloudflared 指向；只有 8788 demo 可在管理者開啟限時 lease 後對外。
-- **官方歷史限制：** 目前 TWSE／TPEx OpenAPI 多為最新快照，不足以單獨重建 2013–2024 歷史；未確認新來源前，主研究仍用已凍結的 FinMind pilot／已授權資料。
-- 詳細查核：`docs/OFFICIAL_DATA_SPIKE.md`、`docs/DATA_TERMS.md`。
+- **官方歷史限制：** 目前 TWSE／TPEx／TAIFEX OpenAPI 多為最新快照或短期滾動窗口，不足以單獨重建 2013–2024 歷史；D7 已決不切換主來源，主研究仍用已凍結的 FinMind pilot／已授權資料。
+- 詳細查核：`docs/OFFICIAL_DATA_SPIKE.md`、`docs/OPENAPI_EVALUATION.md`、`docs/DATA_TERMS.md`。
 
 ## 程式規範
 - 型別註記必填；函式 docstring 說明輸入時點與輸出時點。

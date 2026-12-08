@@ -40,7 +40,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q28 | 新聞與公開資訊觀測站重大訊息可得性 | OPEN | 先實測 FinMind 免費層與官方合法管道，再決定是否做 UI；不得爬網站 |
 | Q29 | 財報資料是否有可驗證公告日 | OPEN | FinMind 三大報表可用但只有期別；個股頁財務分析僅描述、標示公告日未確認，不用於回測 |
 | Q30 | FinMind 贊助頁條款核對與展示範圍詢問 | OPEN | 使用者處理；見 DATA_TERMS 第 7、8 節 |
-| Q31 | TWSE／TPEx／MOPS 官方資料管道與條款 | OPEN | OpenAPI／data.gov.tw 為 OGDL 1.0；網站查詢頁禁止自動化；歷史 bulk 不足，詳見 OFFICIAL_DATA_SPIKE |
+| Q31 | TWSE／TPEx／TAIFEX OpenAPI 與 MOPS 官方資料管道與條款 | OPEN | TWSE／TPEx OpenAPI 與 data.gov.tw 為 OGDL 1.0；TAIFEX OpenAPI 需逐端點核對；網站查詢頁禁止自動化；歷史 bulk 不足，詳見 `docs/OPENAPI_EVALUATION.md` |
 | Q32 | FinMind 維護時段（週日 00:00–03:00）時區 | OPEN | 確認前抓取排程避開兩個時區 |
 | Q33 | Named Tunnel 所需網域（第二階段） | OPEN | 選做；Quick Tunnel 訪客用 allowed-mail |
 | Q34 | Demo 報告可公開欄位白名單 | DEFAULT | 只放 Tier 1／已授權來源的處理後資訊；原始序列與金額留在本機 |
@@ -129,9 +129,12 @@ FinMind 免費層有 requests/hour 限制。需決定：
 ### Q31 官方資料查核（2026-12-08）
 - TWSE／TPEx OpenAPI、data.gov.tw 資料集為 **OGDL 1.0**，可使用與改作，需依條款顯名。
 - 實測 OpenAPI／data.gov.tw 多為**最新快照**：日行情、估值、大盤、月營收、TAIEX 報酬指數都沒有 2013–2024 完整歷史。
-- TWSE／TPEx／MOPS **網站查詢頁**受網站條款限制，不得自動化 bulk 抓取；只能作人工核對。
+- **TAIFEX OpenAPI**：135 個路徑、0 個參數；期貨／選擇權日行情、三大法人、大額交易人都只有最新交易日；Put/Call 21 日、tick 3 日、匯率 26 日；年成交量 1998–2025、月平均成交金額 2018-08–2026-11（聚合）。**不能回補 2013–2024 日期貨日序列。**
+- TAIFEX OpenAPI 入口只連結期交所網站使用條款；部分資料集在 data.gov.tw 以 OGDL 1.0 釋出並標示同一 OAS 端點。使用前需逐端點核對，未確認前只放本機。
+- TWSE／TPEx／TAIFEX／MOPS **網站查詢頁**受網站條款限制，不得自動化 bulk 抓取；只能作人工核對。
 - `twstock`、`tw_stocker` 的程式碼授權不等於資料授權；不得作為 demo/public 來源。
-- 詳細實測：`docs/OFFICIAL_DATA_SPIKE.md`。
+- 決策 D7：**不切換主要資料源**；FinMind 維持 2013–2024 主線，OpenAPI 只作最新快照驗證、TWSE 上市／下市 metadata 補強與未來期貨 regime。
+- 詳細實測：`docs/OFFICIAL_DATA_SPIKE.md`、`docs/OPENAPI_EVALUATION.md`。
 - 結論：官方資料可用於 demo 的合規來源與本機核對，但**不足以單獨重建歷史回測**；正式版仍需 FinMind 或已授權歷史 bulk 資料。
 
 ### Q34 Demo 報告欄位白名單

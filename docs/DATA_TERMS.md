@@ -36,13 +36,14 @@
   - `STOCK_DAY_ALL`、`MI_INDEX`、`BWIBBU_ALL` 回傳當日資料。
   - 月營收 CSV（資料集 18420）只有最新月份，且沒有逐檔公告日。
   - TAIEX 報酬指數 CSV（資料集 11871）只有近期交易日。
-- **TWSE／TPEx 網站查詢頁、歷史頁與 MOPS 網站頁不屬於 OpenAPI 授權範圍**；網站條款限制未經同意的自動化擷取，不能作為 bulk 歷史資料源。
+- **TAIFEX OpenAPI** 同樣沒有 2013–2024 每日歷史：期貨／選擇權日行情、三大法人、大額交易人只有最新交易日；僅有 3 日 tick、21 日 Put/Call、26 日匯率與月／年聚合。入口只連結期交所網站使用條款，部分資料集在 data.gov.tw 以 OGDL 1.0 釋出並標示同一 OAS 端點，使用前需逐端點核對。
+- **TWSE／TPEx／TAIFEX 網站查詢頁、歷史頁與 MOPS 網站頁不屬於 OpenAPI 授權範圍**；網站條款限制未經同意的自動化擷取，不能作為 bulk 歷史資料源。
 - `twstock`、`tw_stocker` 等第三方／開源專案的**程式碼授權不等於資料授權**；其抓取來源仍受上游網站條款限制。
 - `stock-strategies-only` 是策略研究專案，不是資料源。
 - **FinMind 對照：** `TaiwanStockTotalReturnIndex`（`TAIEX`）實測 2013-01-02–2024-12-31 共 2,933 筆，可作為 D4 市場基準；依 FinMind 條款使用並顯名。
-- 詳細實測與命令見 `docs/OFFICIAL_DATA_SPIKE.md`。
+- 詳細實測與命令見 `docs/OFFICIAL_DATA_SPIKE.md`、`docs/OPENAPI_EVALUATION.md`。
 
-**結論：** 官方 OGDL 資料可作為 demo 的合規來源與本機核對，但**不足**以單獨重建 2013–2024 歷史回測；正式版仍需 FinMind 或已授權的歷史 bulk 資料。
+**結論：** 官方 OGDL 資料可作為 demo 的合規來源與本機核對，但**不足**以單獨重建 2013–2024 歷史回測；D7 已決不切換主來源，正式版仍需 FinMind 或已授權的歷史 bulk 資料。
 
 ## 3. 風險重新評估
 

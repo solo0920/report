@@ -7,7 +7,7 @@
 ## 1. 結論
 
 1. **TWSE／TPEx OpenAPI 與 data.gov.tw 資源屬 OGDL 1.0 授權範圍**，可在遵守顯名義務下重製、散布、改作與再授權。
-2. **但 OpenAPI 多數是「最新快照」**；本次實測的日行情、估值、指數、月營收等資源都沒有 2013–2024 的完整歷史 bulk archive。
+2. **但 OpenAPI 多數是「最新快照」**；本次實測的日行情、估值、指數、月營收等資源都沒有 2013–2024 的完整歷史 bulk archive。TAIFEX OpenAPI 的期貨日行情、三大法人與大額交易人同樣只有最新交易日，不能回補 2013–2024 日期貨序列。
 3. **TWSE／TPEx 網站查詢頁、歷史頁與 MOPS 網站頁不屬於 OpenAPI 授權範圍**；網站條款限制未經同意的自動化擷取，不能當 bulk 歷史資料源。
 4. `twstock`、`tw_stocker` 等開源專案的**程式碼授權不等於資料授權**；其抓取來源仍是網站頁面者，不應作為 demo/public 的資料來源。
 5. `stock-strategies-only` 是策略研究專案，不是資料源。
@@ -59,6 +59,19 @@
 - Swagger 共 225 個路徑。
 - `tpex_mainboard_daily_close_quotes` 回傳 13,734 筆當日行情：`Date=1151207`。
 - 同樣是每日快照，不能直接回補歷史。
+
+### TAIFEX OpenAPI
+
+- 入口：https://openapi.taifex.com.tw/
+- OAS：https://openapi.taifex.com.tw/swagger.json
+- 共 135 個路徑、0 個參數。
+- `DailyMarketReportFut` 只回 `20261207` 單日；`MarketDataOfMajorInstitutionalTradersGeneralBytheDate` 只有 3 列當日資料；`OpenInterestOfLargeTradersFutures` 只有當日。
+- 滾動窗口：`PutCallRatio` 21 日、`TimeAndSalesData` 3 日、`DailyForeignExchangeRates` 26 日。
+- 聚合資料：`AnnualTradingVolume` 1998–2025、`va04` 2018-08–2026-11。
+- 實測 `?date=`、`?start_date=`、`?year=` 等參數都被忽略，回傳最新資料。
+- 因此不能回補 2013–2024 日期貨日行情、每日法人部位或每日 regime。
+- 授權：入口只連結期交所網站使用條款；部分資料集在 data.gov.tw 以 OGDL 1.0 釋出並標示同一 OAS 端點，使用前需逐端點核對。
+- 完整評估：`docs/OPENAPI_EVALUATION.md`。
 
 ### data.gov.tw 個股日成交（資料集 11549）
 
@@ -127,7 +140,7 @@
 
 ## 6. 後續動作
 
-1. 以本文件更新 `docs/DATA_TERMS.md`、`docs/open_questions.md` Q31、`AGENTS.md`。
+1. 以本文件更新 `docs/DATA_TERMS.md`、`docs/open_questions.md` Q31、`AGENTS.md`；完整歷史深度評估見 `docs/OPENAPI_EVALUATION.md`。
 2. 建立 `config/data_sources.yaml` 與來源 whitelist，將官方 OpenAPI、data.gov.tw、FinMind 分開記錄。
 3. 查核 D2、Q28、Q29、Q31 的歷史深度與公告日；未確認前不替換主研究資料源。D4 已確認可用 FinMind 報酬指數。
 4. Formal v1 若要純官方歷史資料，先取得可驗證的歷史 bulk 授權；否則保留 FinMind／已授權資料。
