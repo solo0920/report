@@ -172,6 +172,17 @@ button:disabled { cursor: not-allowed; }
 .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 rgba(52,211,153,.5); animation: pulse 2.4s infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(52,211,153,.45); } 70% { box-shadow: 0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow: 0 0 0 0 rgba(52,211,153,0); } }
 .side-footer p { margin: 10px 0 0; color: var(--faint); font-size: 10px; line-height: 1.5; }
+.admin-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.admin-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.admin-id span { color: var(--faint); font-size: 9px; letter-spacing: .12em; }
+.admin-id strong {
+  color: var(--text); font-size: 10px; font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 132px;
+}
+
 
 /* Main */
 .main { min-width: 0; padding: 30px 38px 26px; max-width: 1540px; width: 100%; margin: 0 auto; }

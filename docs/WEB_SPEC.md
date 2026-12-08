@@ -124,3 +124,20 @@
   - 不讀 `data/clean`、不生成／寫入、不載入外部 API 金鑰、不對外抓取。
 - **分級：** Tier 0 本機完整；Tier 1 對外衍生；Tier 2 對外原始序列需授權。詳見 `docs/DATA_TERMS.md`、`docs/DEMO_MODE_SPEC.md`。
 - **測試：** 需有測試證明未登入時本機完整資料路由回 401／403，且 Demo 回應不含 `config/demo_forbidden_fields.yaml` 的欄位。
+
+### 6.1 實作（2026-12-08）
+
+- **模組：** `src/web/auth.py`，使用標準函式庫實作 Google OAuth 2.0 Authorization Code + PKCE + state。
+- **路由：**
+  - `GET /login`：登入頁（公開）。
+  - `GET /auth/login`：建立 state／PKCE，導向 Google。
+  - `GET /auth/callback`：驗證 state cookie、換 token、檢查 `email_verified` 與 allowlist，建立 session。
+  - `POST /auth/logout`：刪除伺服器端 session 與 cookie。
+  - `GET /api/auth/me`：只回傳登入狀態與 email。
+- **門禁：** middleware 對所有非公開路徑要求有效 session；`/api/*` 未登入回 401 JSON，頁面與 `/reports/*` 導向 `/login`。
+- **Cookie：** session 只放隨機 token，`HttpOnly`、`SameSite=Lax`、`Path=/`；state cookie 限制在 `/auth` 且 10 分鐘過期。
+- **Session：** 伺服器端記憶體保存，預設 8 小時；重新啟動即失效。
+- **Fail closed：** 缺少 `GOOGLE_OAUTH_CLIENT_ID`／`GOOGLE_OAUTH_CLIENT_SECRET` 時，`/login` 只顯示設定說明，不提供任何資料或測試用繞過。
+- **設定：** `config/main.yaml` 的 `auth` 區段；secret 只從環境變數讀取，不進 git。
+- **Origin 檢查：** 非 GET 請求若帶 `Origin` 且與目前 host 不符，回 403，降低 CSRF 風險。
+- **測試：** `tests/test_auth.py` 覆蓋 PKCE、state 單次使用、過期、allowlist、未驗證 email、無設定 fail closed；`tests/test_web.py` 覆蓋未登入 401／導向、OAuth callback、重放、登出與 cross-origin POST。

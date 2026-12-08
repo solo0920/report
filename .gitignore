@@ -24,6 +24,10 @@ data/*.json
 # 探索用 notebook 輸出
 notebooks/**/*.ipynb_checkpoints/
 
+# Secrets（Google OAuth client id／secret 只從環境變數讀取）
+.env
+.env.*
+
 # 編輯器
 .vscode/
 .idea/

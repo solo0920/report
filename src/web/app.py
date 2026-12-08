@@ -9,10 +9,13 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import threading
+import urllib.parse
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -21,13 +24,20 @@ from typing import Any
 import markdown
 import pandas as pd
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.report import versions
+from src.web.auth import (
+    AdminAuth,
+    OAuthError,
+    is_public_path,
+    render_login_page,
+    safe_next_path,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -598,6 +608,7 @@ def _load_config_or_500() -> Config:
 
 
 app = FastAPI(title="SURP × Flow Research Console", version="0.1.0")
+app.state.auth = AdminAuth(load_config())
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _reports_dir = PROJECT_ROOT / "reports"
 _reports_dir.mkdir(parents=True, exist_ok=True)
@@ -605,13 +616,158 @@ app.mount("/reports", StaticFiles(directory=_reports_dir), name="reports")
 manager = JobManager(PROJECT_ROOT)
 
 
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
+def _hardened(response: Response) -> Response:
+    """所有回應共用的安全標頭。"""
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
+
+
+def _same_origin(request: Request, origin: str) -> bool:
+    """檢查 state-changing 請求的 Origin；沒有 Origin 的 CLI 請求不在此限。"""
+    parsed = urllib.parse.urlsplit(origin)
+    expected = f"{request.url.scheme}://{request.url.netloc}"
+    return f"{parsed.scheme}://{parsed.netloc}" == expected
+
+
+@app.middleware("http")
+async def admin_guard(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """未登入者不得取得任何完整資料；API 回 401，頁面導向登入頁。"""
+    auth: AdminAuth = request.app.state.auth
+    token = request.cookies.get(auth.cookie_name)
+    session = auth.get_session(token)
+    request.state.admin_email = session.email if session else None
+
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        if origin and not _same_origin(request, origin):
+            return _hardened(JSONResponse({"detail": "Origin 不符"}, status_code=403))
+
+    if session is None and not is_public_path(request.url.path):
+        if request.url.path.startswith("/api/"):
+            return _hardened(JSONResponse({"detail": "需要管理者登入"}, status_code=401))
+        target = request.url.path
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        location = f"/login?next={urllib.parse.quote(target, safe='/')}"
+        return _hardened(RedirectResponse(location, status_code=303))
+
+    response = await call_next(request)
+    return _hardened(response)
+
+
+@app.get("/login", include_in_schema=False)
+def login_page(request: Request, next: str | None = None, error: str | None = None) -> Any:
+    """顯示管理者登入頁；已登入者直接回首頁。"""
+    auth: AdminAuth = request.app.state.auth
+    if auth.get_session(request.cookies.get(auth.cookie_name)):
+        return RedirectResponse("/", status_code=303)
+    page = render_login_page(auth, error=error, next_path=safe_next_path(next))
+    response = HTMLResponse(page)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        "form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'"
+    )
+    return response
+
+
+@app.get("/auth/login", include_in_schema=False)
+def auth_login(request: Request, next: str | None = None) -> Any:
+    """開始 Google OAuth；設定短期 state cookie 後導向 Google。"""
+    auth: AdminAuth = request.app.state.auth
+    if auth.get_session(request.cookies.get(auth.cookie_name)):
+        return RedirectResponse("/", status_code=303)
+    try:
+        state, url = auth.start_login(next)
+    except OAuthError:
+        return HTMLResponse(
+            render_login_page(auth, error="config", next_path=safe_next_path(next)),
+            status_code=503,
+        )
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(
+        auth.state_cookie_name,
+        state,
+        max_age=auth.state_max_age,
+        httponly=True,
+        samesite="lax",
+        secure=auth.cookie_secure,
+        path="/auth",
+    )
+    return response
+
+
+def _login_error(auth: AdminAuth, code: str) -> RedirectResponse:
+    response = RedirectResponse(f"/login?error={urllib.parse.quote(code)}", status_code=303)
+    response.delete_cookie(auth.state_cookie_name, path="/auth")
+    return response
+
+
+@app.get("/auth/callback", include_in_schema=False)
+def auth_callback(
+    request: Request,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> Any:
+    """Google OAuth callback：驗證 state、換 token、檢查 allowlist、建立 session。"""
+    auth: AdminAuth = request.app.state.auth
+    if error:
+        return _login_error(auth, "denied")
+    cookie_state = request.cookies.get(auth.state_cookie_name) or ""
+    if (
+        not code
+        or not state
+        or not cookie_state
+        or not secrets.compare_digest(cookie_state.encode("utf-8"), state.encode("utf-8"))
+    ):
+        return _login_error(auth, "state")
+    pending = auth.consume_pending(state)
+    if pending is None:
+        return _login_error(auth, "state")
+    try:
+        profile = auth.complete_login(code, pending.code_verifier)
+    except OAuthError as exc:
+        return _login_error(auth, exc.code)
+    token = auth.create_session(profile.email)
+    response = RedirectResponse(safe_next_path(pending.next_path), status_code=303)
+    response.set_cookie(
+        auth.cookie_name,
+        token,
+        max_age=auth.session_max_age,
+        httponly=True,
+        samesite="lax",
+        secure=auth.cookie_secure,
+        path="/",
+    )
+    response.delete_cookie(auth.state_cookie_name, path="/auth")
+    return response
+
+
+@app.post("/auth/logout")
+def auth_logout(request: Request) -> RedirectResponse:
+    """登出並刪除伺服器端 session。"""
+    auth: AdminAuth = request.app.state.auth
+    auth.destroy_session(request.cookies.get(auth.cookie_name))
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(auth.cookie_name, path="/")
+    return response
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request) -> dict[str, Any]:
+    """回傳目前登入狀態；不提供任何完整資料。"""
+    auth: AdminAuth = request.app.state.auth
+    session = auth.get_session(request.cookies.get(auth.cookie_name))
+    return {
+        "authenticated": session is not None,
+        "email": session.email if session else None,
+    }
 
 
 @app.get("/", include_in_schema=False)
@@ -891,7 +1047,20 @@ def run() -> None:
             "控制台只允許綁定 loopback（127.0.0.1／localhost）；"
             "需要遠端存取請使用 SSH tunnel。"
         )
+    auth: AdminAuth = app.state.auth
+    redirect = urllib.parse.urlsplit(auth.redirect_uri)
+    if auth.configured and (redirect.hostname != host or redirect.port != port):
+        raise SystemExit(
+            "auth.google.redirect_uri 必須與 web.host／web.port 完全一致"
+            f"（目前為 {auth.redirect_uri}，預期 http://{host}:{port}/auth/callback）；"
+            "否則 Google callback 與 session cookie 會失效。"
+        )
     print(f"SURP × Flow Research Console → http://{host}:{port}")
+    print(
+        "Google OAuth："
+        + ("已設定" if auth.configured else "未設定（只會顯示登入設定頁，不提供資料）")
+    )
+    print(f"管理者 allowlist：{len(auth.admin_emails)} 個帳號；session 儲存在本機記憶體")
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 

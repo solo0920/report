@@ -40,11 +40,23 @@
 
 ## 啟動研究控制台
 
+控制台需要管理者 Google 登入；未設定 OAuth 時只會顯示設定頁，不提供任何資料。
+
+一次性設定（Google Cloud Console → OAuth 用戶端 → Web application）：
+
+- 授權重新導向 URI：`http://127.0.0.1:8787/auth/callback`
+- 只允許 `config/main.yaml` 的 `auth.admin_emails`（預設 `solo4study@gmail.com`）
+
 ```bash
 uv sync
+export GOOGLE_OAUTH_CLIENT_ID="..."
+export GOOGLE_OAUTH_CLIENT_SECRET="..."
 uv run python -m src.web.app
-# 開啟 http://127.0.0.1:8787
+# 開啟 http://127.0.0.1:8787，以管理者 Google 帳號登入
 ```
+
+Session 儲存在本機記憶體，預設 8 小時；重新啟動控制台後需重新登入。
+Client secret 只從環境變數讀取，不寫入 git。
 
 控制台功能：
 

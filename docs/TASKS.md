@@ -39,7 +39,8 @@
 - [ ] 公開 GitHub repo 改 private 或清理 Tier 0 artifacts（q5_contributions、case 價格圖、case 價格欄位、報告歷史）
 - [ ] 來源 adapter 與 `config/data_sources.yaml` provenance
 - [ ] Tier 1 demo report projection
-- [ ] 管理者 Google OAuth 與 demo lease 實作
+- [x] 管理者 Google OAuth（allowlist、PKCE、state、session、登入／登出）
+- [ ] Demo 限時 lease 實作
 - [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）
 
 ## 階段 2（P1）：方法修正（在 Pilot 上先做，再套用正式版）

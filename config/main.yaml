@@ -17,6 +17,22 @@ auth:
   # Demo 8788 不使用此設定；Demo 只讀已凍結、無授權問題的報告 bundle。
   admin_emails:
     - solo4study@gmail.com
+  session_cookie: "surp_console_session"
+  state_cookie: "surp_oauth_state"
+  session_max_age_seconds: 28800
+  login_state_max_age_seconds: 600
+  # 本機 http://127.0.0.1 不適合 Secure cookie；若未來有 TLS 反向代理再開。
+  cookie_secure: false
+  google:
+    # client id／secret 只從環境變數讀取，不進 git。
+    client_id_env: "GOOGLE_OAUTH_CLIENT_ID"
+    client_secret_env: "GOOGLE_OAUTH_CLIENT_SECRET"
+    redirect_uri: "http://127.0.0.1:8787/auth/callback"
+    authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth"
+    token_endpoint: "https://oauth2.googleapis.com/token"
+    userinfo_endpoint: "https://openidconnect.googleapis.com/v1/userinfo"
+    scopes: ["openid", "email", "profile"]
+    timeout_seconds: 15
 
 sample:
   in_sample_start: "2013-01-01"

@@ -68,6 +68,15 @@
       <div class="side-footer">
         <span class="local-pill"><span class="pulse"></span>LOCAL ONLY</span>
         <p>只綁定 127.0.0.1。所有指令都在這台機器上執行。</p>
+        <div class="admin-box">
+          <div class="admin-id">
+            <span>ADMIN</span>
+            <strong id="admin-email">已登入</strong>
+          </div>
+          <form method="post" action="/auth/logout">
+            <button class="btn ghost small" type="submit">登出</button>
+          </form>
+        </div>
       </div>
     </aside>
 

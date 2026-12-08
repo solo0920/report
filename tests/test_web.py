@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import time
+import urllib.parse
 
 import pandas as pd
 import pytest
@@ -11,11 +12,132 @@ from fastapi.testclient import TestClient
 
 from src.config import PROJECT_ROOT, load_config
 from src.web.app import ActionSpec, JobManager, app, pending_config_paths
+from src.web.auth import AdminAuth
 
 
 @pytest.fixture(scope="module")
-def client() -> TestClient:
-    return TestClient(app)
+def admin_auth(base_config, fake_oauth_client_class) -> AdminAuth:
+    """測試用管理者認證：fake OAuth client，不連 Google。"""
+    auth = AdminAuth(base_config, client=fake_oauth_client_class())
+    app.state.auth = auth
+    return auth
+
+
+@pytest.fixture(scope="module")
+def client(admin_auth: AdminAuth) -> TestClient:
+    token = admin_auth.create_session("solo4study@gmail.com")
+    test_client = TestClient(app)
+    test_client.cookies.set(admin_auth.cookie_name, token)
+    return test_client
+
+
+def test_unauthenticated_requests_are_blocked(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/overview").status_code == 401
+    assert anonymous.get("/api/config").status_code == 401
+    response = anonymous.get("/", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login?next=/")
+    response = anonymous.get("/reports/pilot_v0/research_report.md", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login?next=")
+    assert response.headers["cache-control"] == "no-store"
+    response = anonymous.get("/docs?x=1&y=2", follow_redirects=False)
+    assert response.status_code == 303
+    assert "x%3D1%26y%3D2" in response.headers["location"]
+
+
+def test_auth_me_public(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/auth/me").json() == {"authenticated": False, "email": None}
+    assert client_me(admin_auth) == "solo4study@gmail.com"
+
+
+def client_me(auth: AdminAuth) -> str | None:
+    """建立一個獨立 client，檢查 /api/auth/me 的登入 email。"""
+    test_client = TestClient(app)
+    test_client.cookies.set(auth.cookie_name, auth.create_session("solo4study@gmail.com"))
+    payload = test_client.get("/api/auth/me").json()
+    assert payload["authenticated"] is True
+    return payload["email"]
+
+
+def test_login_page_and_oauth_redirect(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    page = anonymous.get("/login")
+    assert page.status_code == 200
+    assert "/auth/login" in page.text
+
+    response = anonymous.get("/auth/login?next=/api/overview", follow_redirects=False)
+    assert response.status_code == 303
+    location = response.headers["location"]
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["state"][0]
+    assert "code_challenge" in query
+    assert admin_auth.state_cookie_name in anonymous.cookies
+
+
+def test_oauth_callback_creates_admin_session(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    login = anonymous.get("/auth/login?next=/api/overview", follow_redirects=False)
+    location = login.headers["location"]
+    state = urllib.parse.parse_qs(urllib.parse.urlsplit(location).query)["state"][0]
+
+    callback = anonymous.get(
+        f"/auth/callback?code=test-code&state={state}",
+        follow_redirects=False,
+    )
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/api/overview"
+    assert admin_auth.cookie_name in anonymous.cookies
+    assert anonymous.get("/api/overview").status_code == 200
+
+
+def test_oauth_state_cannot_be_replayed(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    login = anonymous.get("/auth/login", follow_redirects=False)
+    state = urllib.parse.parse_qs(urllib.parse.urlsplit(login.headers["location"]).query)["state"][0]
+    callback = f"/auth/callback?code=test-code&state={state}"
+    assert anonymous.get(callback, follow_redirects=False).status_code == 303
+    replay = anonymous.get(callback, follow_redirects=False)
+    assert replay.status_code == 303
+    assert replay.headers["location"] == "/login?error=state"
+
+
+def test_oauth_callback_rejects_bad_state(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    response = anonymous.get("/auth/callback?code=test-code&state=forged", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login?error=state"
+
+
+def test_logout_destroys_session(admin_auth: AdminAuth) -> None:
+    test_client = TestClient(app)
+    test_client.cookies.set(admin_auth.cookie_name, admin_auth.create_session("solo4study@gmail.com"))
+    assert test_client.get("/api/overview").status_code == 200
+    response = test_client.post("/auth/logout", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+    assert test_client.get("/api/overview").status_code == 401
+
+
+def test_logout_without_session_redirects(admin_auth: AdminAuth) -> None:
+    anonymous = TestClient(app)
+    response = anonymous.post("/auth/logout", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+def test_cross_origin_post_is_rejected(admin_auth: AdminAuth) -> None:
+    test_client = TestClient(app)
+    test_client.cookies.set(admin_auth.cookie_name, admin_auth.create_session("solo4study@gmail.com"))
+    response = test_client.post(
+        "/api/runs",
+        json={"action": "tests"},
+        headers={"origin": "https://evil.example"},
+    )
+    assert response.status_code == 403
 
 
 def test_index_serves_shell(client: TestClient) -> None:
@@ -23,6 +145,12 @@ def test_index_serves_shell(client: TestClient) -> None:
     assert response.status_code == 200
     assert "SURP × Flow" in response.text
     assert "/static/app.js" in response.text
+
+
+def test_authenticated_reports_static(client: TestClient) -> None:
+    response = client.get("/reports/pilot_v0/research_report.md")
+    assert response.status_code == 200
+    assert "月營收" in response.text
 
 
 def test_overview_payload(client: TestClient) -> None:

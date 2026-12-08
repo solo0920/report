@@ -57,6 +57,7 @@
     environments: "分環境",
     robustness: "穩健性 R1–R8",
     web: "控制台",
+    auth: "管理者認證",
   };
 
   const state = {
@@ -165,6 +166,11 @@
     });
     let payload = null;
     try { payload = await response.json(); } catch (_) { /* ignore */ }
+    if (response.status === 401) {
+      const next = `${window.location.pathname}${window.location.hash || ""}`;
+      window.location.href = `/login?next=${encodeURIComponent(next)}`;
+      throw new Error("需要管理者登入");
+    }
     if (!response.ok) {
       throw new Error(payload?.detail || payload?.message || `HTTP ${response.status}`);
     }
@@ -1304,8 +1310,21 @@
     });
   }
 
+  async function loadAuth() {
+    try {
+      const response = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const email = $("#admin-email");
+      if (email && payload.email) email.textContent = payload.email;
+    } catch (error) {
+      // 登入狀態不影響主要研究頁；失敗時保留「已登入」佔位文字。
+    }
+  }
+
   async function boot() {
     bindEvents();
+    await loadAuth();
     const page = currentPage();
     await showPage(page);
     if (state.runs?.active) startPolling(state.runs.active.id, false);

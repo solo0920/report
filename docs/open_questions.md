@@ -44,6 +44,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q32 | FinMind 維護時段（週日 00:00–03:00）時區 | OPEN | 確認前抓取排程避開兩個時區 |
 | Q33 | Named Tunnel 所需網域（第二階段） | OPEN | 選做；Quick Tunnel 訪客用 allowed-mail |
 | Q34 | Demo 報告可公開欄位白名單 | DEFAULT | 只放 Tier 1／已授權來源的處理後資訊；原始序列與金額留在本機 |
+| Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；8 小時記憶體 session |
 
 ## TASKS D1–D6 ↔ Open Questions 對照
 
@@ -133,6 +134,16 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - 月營收金額、PBR/PER 序列、法人張數
 - 進出場價格、ADV 等原始數值
 此白名單需經 `docs/DATA_TERMS.md` Tier 1 與 `docs/DEMO_MODE_SPEC.md` 測試確認。
+
+### Q35 管理者 Google OAuth（2026-12-08）
+- 實作：`src/web/auth.py`，標準函式庫，不新增第三方認證套件。
+- 流程：Authorization Code + PKCE（S256）+ state；state 同時存在伺服器記憶體與 HttpOnly cookie。
+- Allowlist：`config/main.yaml` 的 `auth.admin_emails`，預設只有 `solo4study@gmail.com`。
+- Session：伺服器端隨機 token，cookie `HttpOnly`、`SameSite=Lax`；預設 8 小時，重啟即失效。
+- Fail closed：缺少 `GOOGLE_OAUTH_CLIENT_ID`／`GOOGLE_OAUTH_CLIENT_SECRET` 時只顯示設定頁，不提供繞過。
+- 門禁：未登入的 `/api/*` 回 401；頁面與 `/reports/*` 導向 `/login`。
+- 未登入者不得取得完整資料；Demo 8788 仍只讀 Tier 1 報告，兩者分開。
+- 待辦：Demo 限時 lease（不是本項）。
 
 ### Q11 持有期與重疊（階段 2）
 Pilot 固定 20 日，SPEC v3 正式版改為「持有至下次再平衡日開盤」。
