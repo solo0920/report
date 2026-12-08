@@ -510,7 +510,7 @@ def fundamentals(
 
 
 @router.get("/stocks/{code}", response_class=HTMLResponse)
-def stock_page(code: str, version: str | None = None) -> HTMLResponse:
+def stock_page(code: str, version: str | None = None, embed: bool = False) -> HTMLResponse:
     """個股頁 HTML shell；資料由同源 API 載入。"""
     stock = _require_code(code)
     resolved = _resolve_version(version)
@@ -526,7 +526,7 @@ def stock_page(code: str, version: str | None = None) -> HTMLResponse:
   <link rel="stylesheet" href="/static/styles.css" />
   <link rel="stylesheet" href="/static/stock.css?v=20261208b" />
 </head>
-<body data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
+<body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
   <main class="stock-shell">
     <header class="stock-head">
       <a href="/#/universe" class="back-link">← 宇宙</a>

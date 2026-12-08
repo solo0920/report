@@ -172,6 +172,9 @@ def test_index_serves_shell(client: TestClient) -> None:
     assert response.status_code == 200
     assert "SURP × Flow" in response.text
     assert "/static/app.js" in response.text
+    assert "個股分析" in response.text
+    assert "#/stock" in response.text
+    assert 'id="page-stock"' in response.text
 
 
 def test_authenticated_reports_static(client: TestClient) -> None:
@@ -259,6 +262,10 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
         assert label in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text
+    embedded = client.get(
+        "/stocks/2330", params={"version": "pilot_v1_method", "embed": 1}
+    )
+    assert 'class="embed"' in embedded.text
     payload = yaml.safe_load(
         (PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8")
     )

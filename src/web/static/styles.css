@@ -650,3 +650,31 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* 個股分析（TradingView-like layout） */
+.stock-tv-shell { display: flex; flex-direction: column; gap: 14px; }
+.stock-tv-searchbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.stock-tv-search { position: relative; flex: 1 1 360px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.stock-tv-search svg { width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.8; }
+.stock-tv-search input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--text); font: inherit; }
+.stock-tv-results { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 320px; overflow-y: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+.stock-tv-results button { width: 100%; display: flex; justify-content: space-between; gap: 10px; background: transparent; border: 0; color: var(--text); text-align: left; padding: 9px 10px; border-radius: 7px; cursor: pointer; font: inherit; }
+.stock-tv-results button:hover { background: rgba(255,255,255,.05); }
+.stock-tv-results span { color: var(--muted); font-size: 11px; }
+.stock-tv-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.stock-tv-chips button { background: transparent; color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 11px; cursor: pointer; }
+.stock-tv-chips button:hover { color: var(--teal); border-color: rgba(94,234,212,.35); }
+.stock-tv-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 20px; border: 1px solid var(--border); border-radius: 14px; background: linear-gradient(135deg, rgba(94,234,212,.06), rgba(255,255,255,.015)); }
+.stock-tv-id { display: flex; align-items: center; gap: 14px; }
+.stock-tv-badge { width: 62px; height: 62px; border-radius: 14px; display: grid; place-items: center; background: rgba(94,234,212,.12); border: 1px solid rgba(94,234,212,.28); color: var(--teal); font-weight: 700; letter-spacing: .03em; }
+.stock-tv-id h2 { margin: 0; font-size: 24px; }
+.stock-tv-id p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+.stock-tv-quote { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.stock-tv-quote strong { font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stock-tv-quote span { font-size: 14px; font-variant-numeric: tabular-nums; }
+.stock-tv-quote small { color: var(--muted); font-size: 10px; }
+.stock-tv-quote .pos { color: var(--teal); }
+.stock-tv-quote .neg { color: var(--red); }
+.stock-tv-frame-wrap { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: #070b10; }
+.stock-tv-frame { display: block; width: 100%; height: 980px; border: 0; }
+.stock-tv-note { margin: 0 2px; font-size: 10px; }

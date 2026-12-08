@@ -13,6 +13,10 @@
       title: "研究報告",
       eyebrow: "PILOT RESULTS · 2013–2024",
     },
+    stock: {
+      title: "個股分析",
+      eyebrow: "STOCK ANALYSIS · LOCAL TIER 0",
+    },
     universe: {
       title: "宇宙",
       eyebrow: "UNIVERSE / PILOT V0",
@@ -66,6 +70,10 @@
     overview: null,
     research: null,
     researchVersion: null,
+    stockCode: "2330",
+    stockProfile: null,
+    stockQuote: null,
+    stockSearch: null,
     universe: null,
     universeVersion: null,
     universeQuery: "",
@@ -250,6 +258,8 @@
           state.researchVersion = state.research.version || state.researchVersion;
         }
         renderResearch();
+      } else if (page === "stock") {
+        await renderStock();
       } else if (page === "universe") {
         if (!state.universe || force) {
           const query = state.universeVersion ? `?version=${encodeURIComponent(state.universeVersion)}` : "";
@@ -574,6 +584,100 @@
     random_mid: "中型股隨機",
     delisted: "下市樣本",
   };
+
+  async function renderStock() {
+    const root = pageRoot("stock");
+    root.innerHTML = `
+      <section class="stock-tv-shell">
+        <div class="stock-tv-searchbar">
+          <div class="stock-tv-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>
+            <input id="stock-tv-search" type="search" autocomplete="off" placeholder="搜尋代號、名稱、產業…" />
+            <div id="stock-tv-results" class="stock-tv-results" hidden></div>
+          </div>
+          <div class="stock-tv-chips">
+            <button type="button" data-stock-pick="2330">2330 台積電</button>
+            <button type="button" data-stock-pick="2615">2615 萬海</button>
+            <button type="button" data-stock-pick="3443">3443 創意</button>
+          </div>
+        </div>
+        <div id="stock-tv-summary" class="stock-tv-summary"></div>
+        <div class="stock-tv-frame-wrap">
+          <iframe id="stock-tv-frame" class="stock-tv-frame" title="個股分析" loading="lazy"></iframe>
+        </div>
+        <p class="faint stock-tv-note">本頁為描述性分析，不構成投資建議；價格為歷史還原價，非即時行情。</p>
+      </section>`;
+
+    const search = $("#stock-tv-search");
+    search.addEventListener("input", async () => {
+      const query = search.value.trim();
+      if (!query) {
+        $("#stock-tv-results").hidden = true;
+        return;
+      }
+      try {
+        const payload = await api(`/api/stocks/search?q=${encodeURIComponent(query)}&limit=8`);
+        const results = $("#stock-tv-results");
+        results.innerHTML = (payload.items || []).map((item) => `
+          <button type="button" data-stock-pick="${esc(item.stock_id)}">
+            <strong>${esc(item.stock_id)} ${esc(item.name || "")}</strong>
+            <span>${esc(item.industry || "")} · ${item.group === "delisted" ? "下市" : "現行"}</span>
+          </button>`).join("") || '<div class="empty">沒有符合的股票</div>';
+        results.hidden = false;
+      } catch (error) {
+        $("#stock-tv-results").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+        $("#stock-tv-results").hidden = false;
+      }
+    });
+    root.addEventListener("click", (event) => {
+      const pick = event.target.closest("[data-stock-pick]");
+      if (!pick) return;
+      state.stockCode = pick.dataset.stockPick;
+      $("#stock-tv-results").hidden = true;
+      $("#stock-tv-search").value = "";
+      loadStockPage(state.stockCode);
+    });
+    await loadStockPage(state.stockCode);
+  }
+
+  async function loadStockPage(code) {
+    const summary = $("#stock-tv-summary");
+    summary.innerHTML = '<div class="empty">載入中…</div>';
+    try {
+      const [profile, prices] = await Promise.all([
+        api(`/api/stocks/${encodeURIComponent(code)}/profile`),
+        api(`/api/stocks/${encodeURIComponent(code)}/ohlcv?limit=2`),
+      ]);
+      state.stockProfile = profile;
+      state.stockQuote = prices.rows?.at(-1) || null;
+      const rows = prices.rows || [];
+      const last = rows.at(-1);
+      const prev = rows.at(-2);
+      const change = last && prev ? Number(last.close) - Number(prev.close) : null;
+      const changePct = last && prev && Number(prev.close) ? change / Number(prev.close) : null;
+      const positive = change !== null && change >= 0;
+      summary.innerHTML = `
+        <div class="stock-tv-id">
+          <div class="stock-tv-badge">${esc(profile.stock_id)}</div>
+          <div>
+            <h2>${esc(profile.name || profile.stock_id)}</h2>
+            <p>${esc(profile.industry || "—")} · ${profile.group === "delisted" ? "下市" : "現行"} ·
+              上市 ${esc(profile.listing_date || "—")}
+              ${profile.delisting_date ? ` · 下市 ${esc(profile.delisting_date)}` : ""}</p>
+          </div>
+        </div>
+        <div class="stock-tv-quote">
+          <strong>${last ? num(last.close, 2) : "—"}</strong>
+          <span class="${positive ? "pos" : "neg"}">${change === null ? "—" : `${num(change, 2, true)}（${pct(changePct, 2, true)}）`}</span>
+          <small>資料至 ${esc(profile.coverage.price_end || "—")} · 還原價 · 非即時</small>
+        </div>
+        <a class="btn ghost small" href="/stocks/${encodeURIComponent(profile.stock_id)}" target="_blank" rel="noreferrer">開啟完整頁面 ↗</a>`;
+      const frame = $("#stock-tv-frame");
+      frame.src = `/stocks/${encodeURIComponent(profile.stock_id)}?embed=1`;
+    } catch (error) {
+      summary.innerHTML = `<div class="empty">載入失敗：${esc(error.message)}</div>`;
+    }
+  }
 
   function renderUniverse() {
     const root = pageRoot("universe");
