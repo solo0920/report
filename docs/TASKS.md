@@ -13,6 +13,37 @@
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 
+## 未完成工作總覽（2026-12-08）
+
+> 分成三條線：**正式研究**（能否成為正式版）、**展示**（能否給外部看）、**加分項**。
+> Rust 已決定暫緩，不列入近期排程。
+
+| 優先 | 工作 | 為什麼重要 | 依賴 | 估時 |
+|---|---|---|---|---|
+| P0 | 完整宇宙分批抓取（目前 122／2,218） | 正式版唯一的硬阻塞 | FinMind 額度 | 純執行約 2 小時；遇限流需 1–3 天分批 |
+| P0 | Point-in-time 上市／下市日期補齊 | 規則 3：不得用今日清單挑股 | 候選清單 | 3–5 天 |
+| P0 | 公開展示 repo（清除 Tier 0 git 歷史） | 求職需要可公開連結 | repo 已 private | 0.5–1 天 |
+| P0 | Demo 限時 lease＋8788 tunnel 實測 | 外部可實際操作 | Q30／Q31 條款確認 | 1–2 天 |
+| P0 | README 截圖、一頁摘要 | 第一印象與面試開場 | 8787 | 1 天 |
+| P1 | 全市場資料品質報告（覆蓋、缺失、極端值、還原價連續） | 正式結果可信度 | 抓取完成 | 2–3 天 |
+| P1 | `spec-v3-freeze` tag＋正式版重跑（主版本、R1–R8、籌碼增量、分環境、樣本外、walk-forward） | 規則 4／5／7 | PIT 宇宙 | 3–5 天 |
+| P1 | 宇宙敏感度（Pilot vs 完整宇宙）與成本／容量重檢 | 規則 3／6 | 正式重跑 | 2 天 |
+| P1 | 策略版本／回測歷史保存 | 策略管理完整性 | 無 | 2–3 天 |
+| P1 | 個股覆盤一勝一敗＋備用案例 | 面試敘事 | 正式結果 | 2 天 |
+| P2 | 背景抓取任務 UI（進度、取消、排隊） | 只有要從網站驅動抓取才需要 | 無 | 3–5 天 |
+| P2 | 探索區 `data/explore/` 與隔離測試 | 研究隔離規則 | 無 | 2 天 |
+| P2 | 可驗證歷史利率資料 | 利率 regime 完整度 | 需新資料源 | 未知；暫 N/A |
+| P2 | 新聞／MOPS 重大訊息 | 個股頁加分 | Q28／Q31 | 未知 |
+| P2 | 使用者自訂策略沙箱 | 需求未定、安全成本高 | 無 | 不建議現在 |
+| — | Rust backtest-core POC | 已決定暫緩 | 無 | 暫不排 |
+
+### 建議順序
+
+1. **先啟動抓取**：資料是 wall-clock 瓶頸，應與其他工作平行；每次 100–200 檔，遇到限流就停、隔天續傳。
+2. **同時完成展示線**：公開 repo、Demo lease、README 截圖；這些只依賴已凍結的 `pilot_v1_method`，不必等全市場。
+3. **抓完後做正式線**：PIT 宇宙 → 資料品質 → `spec-v3-freeze` → 正式重跑 → 敏感度。
+4. **最後做交付線**：一頁摘要、5 分鐘簡報、一勝一敗覆盤、模擬面試。
+
 ## 階段 0：Pilot v0（已完成）
 - [x] 專案骨架、`config/main.yaml`
 - [x] 97 檔 Pilot 宇宙（84 現行 + 13 下市）
@@ -36,9 +67,10 @@
 - [x] 官方資料授權與歷史涵蓋 spike（`docs/OFFICIAL_DATA_SPIKE.md`）
 - [x] 更新 `DATA_TERMS`、Q31、`AGENTS.md` 的來源與存取規則
 - [x] 管理者本機完整資料、Demo 只放無授權問題報告寫入規格
-- [ ] 公開 GitHub repo 改 private 或清理 Tier 0 artifacts（q5_contributions、case 價格圖、case 價格欄位、報告歷史）
+- [x] 公開 GitHub repo 改 private（2026-12-08）
+- [ ] 清理 Tier 0 artifacts 的 git 歷史／建立乾淨的 public showcase repo
 - [ ] 來源 adapter 與 `config/data_sources.yaml` provenance
-- [ ] Tier 1 demo report projection
+- [x] Tier 1 demo report projection（`reports/demo/pilot_v1_method` + 8788）
 - [x] 管理者 Google OAuth（allowlist、PKCE、state、session、登入／登出）
 - [ ] Demo 限時 lease 實作
 - [x] 財務報表 ingest（三大報表）與個股財務分析 API／頁面
@@ -100,7 +132,7 @@
 ## 階段 5：交付與面試準備
 - [ ] 核心圖一張、一頁摘要
 - [ ] 5 分鐘簡報
-- [ ] README：專案說明、重現步驟、限制
+- [~] README：專案說明、重現步驟、限制（主體已有；截圖與最終版待更新）
 - [ ] 個股覆盤：一勝一敗（以正式版結果挑選）
 - [ ] 一勝一敗以外的備用個案各 1 檔
 - [ ] 模擬面試：對照 SPEC 第 11 節自問自答
