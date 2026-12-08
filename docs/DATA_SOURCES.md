@@ -58,7 +58,7 @@ Pilot v0 已凍結於 `reports/pilot_v0/`，內含 `MANIFEST.md`、設定快照�
   因此 R5 實際公告日版本暫無資料源，標 N/A；正式版需接 MOPS 或其他可驗證來源（Q26）。
 - **法人**：外資 = `Foreign_Investor` + `Foreign_Dealer_Self`；投信 = `Investment_Trust`；
   淨買超 = buy − sell（股數）。
-- **市值**：免費資料沒有可靠歷史市值；pilot 以 PBR 作 B/P 控制，滑價改用 60 日 ADV 分級。
+- **市值**：FinMind `TaiwanStockShareholding.NumberOfSharesIssued` 可逐日取得發行股數，搭配未還原收盤價可自算**總市值**；自由流通股數仍缺。Pilot 目前仍以 PBR 作 B/P 控制、滑價用 60 日 ADV；總市值尚未接入正式管線。
 - **上市／下市日**：以第一筆／最後一筆行情日近似；下市日 = 最後行情日 + 1 天。
 - **市場基準**：`TaiwanStockTotalReturnIndex`（`data_id=TAIEX`）清洗為
   `data/clean/benchmark_index.parquet`（`index_id=TAIEX_TR`、`date`、`close`）。

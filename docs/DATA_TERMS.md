@@ -131,7 +131,7 @@ FinMind 書面回覆存檔於 `docs/authorizations/`，檔名含日期。
 | **D2 宇宙** | Free 方案有「台股總覽」與「台股下市資料表」 | 實測是否含上市櫃日期、市場別（TWSE／TPEx）、下市日，能否重建 point-in-time 名單 |
 | **Q28 新聞** | Free 方案有「相關新聞」 | 實測歷史深度與覆蓋；遵守第 6 節 |
 | **Q29 財報** | Free 方案有三大財報 | 實測是否有可驗證的公告日 |
-| **歷史市值** | 「股價市值表」需 Backer（$699/月） | 決策 D13：購買一個月抓全宇宙市值後本機快取，或維持 ADV 代理。市值可用於 Fama-MacBeth 規模控制，並提升正式版可信度 |
+| **歷史總市值** | 可用 FinMind `TaiwanStockShareholding.NumberOfSharesIssued` × 未還原收盤自算 | 不需為總市值購買 Backer；D13 改評估 free float、歷史股數品質與其他授權資料 |
 | **D5 抓取策略** | 速率 300／600 次/小時；Backer 1,600 次/小時且可單次下載特定日期全市場資料 | 先估算：以「檔數 × 資料集數」計算完整宇宙逐檔抓取所需次數，在 600 次/小時下需要多少小時；有快取與續傳則免費方案可行 |
 | **還原價交叉驗證** | Backer 有「台灣還原股價資料表」 | 可選：購買一個月，與自行還原的價格做資料品質比對 |
 
@@ -141,7 +141,7 @@ FinMind 書面回覆存檔於 `docs/authorizations/`，檔名含日期。
 - [ ] **確認你目前的 FinMind 方案**（Free、註冊 Free、Backer、Sponsor），並回報；這是 Tier 2 路徑的前提。
 - [ ] 用瀏覽器開啟〈免責聲明與資料授權說明〉，貼上全文。
 - [ ] 寄信詢問 FinMind（草稿如下），回覆存檔。
-- [ ] 決策 D13：是否購買一個月 Backer 取得歷史市值（Barra-style Size 前置；見 `docs/BARRA_RISK_MODEL_EVALUATION.md`）。
+- [ ] 決策 D13：是否購買 Backer／其他資料以取得自由流通股數與更完整市值資料（總市值已可自算；見 `docs/BARRA_RISK_MODEL_EVALUATION.md`）。
 
 opencode：
 - [ ] 建立 `config/finmind_datasets_allowed.yaml` 與抓取白名單檢查。

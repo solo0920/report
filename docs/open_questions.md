@@ -48,7 +48,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q36 | R3 1–2 月合併方法 | RESOLVED | Jan+Feb 營收合併為 2 月觀察，移除 1 月；11 期年度網格、lag=11、σ window=11、年化 11 期 |
 | Q37 | Holm／BH 檢定家族 | RESOLVED | factor（SURP、外資／投信、交乘）與 robustness（R1/R2/R4/R6）各自校正；p 值用常態近似 |
 | Q38 | 完整宇宙還原價極端跳空（2408 2014-09-09 +832%） | OPEN | 品質報告已標記；需查減資／股利事件，必要時擴大剔除規則 |
-| Q39 | 歷史市值／自由流通股數來源 | OPEN | Barra-style Size、cap-weighted 回歸與風險模型必要；D13 評估 FinMind Backer 或其他授權來源 |
+| Q39 | 歷史市值／自由流通股數來源 | DEFAULT | 總市值可用 FinMind `NumberOfSharesIssued` × 未還原收盤自算；free float 仍缺；抽測 17/18 有資料 |
 
 ## TASKS D1–D6 ↔ Open Questions 對照
 
@@ -71,7 +71,7 @@ config 或程式；`OPEN` 表示尚未決策。**
 ### Q2／Q3 交易假設
 - 流動性門檻：60 日均成交金額 ≥ 3,000 萬 TWD。
 - 成本：手續費 0.1425% × 0.6、最低 20 元、證交稅 0.3% 賣出、ADV 分級滑價 45／30／20／10 bps（單邊）。
-- 免費資料沒有可靠歷史市值，滑價以 60 日 ADV 分級替代市值分級；報告與網站均已揭露。
+- 歷史總市值可用 FinMind 發行股數 × 未還原收盤自算；自由流通股數仍缺。Pilot 目前仍以 60 日 ADV 分級替代市值分級，報告與網站均已揭露。
 
 ### Q5／Q6 SURP 參數
 - σ_floor = 0.10；基期營收 < 5,000 萬 TWD 或 ≤ 0 一律剔除。
@@ -172,11 +172,13 @@ FinMind 免費層有 requests/hour 限制。需決定：
 - p 值以常態近似（雙尾）；Holm 與 BH 分別在家族內校正，並同時輸出兩者。
 - 這是保守但可重現的設計；更嚴格的推論仍需 bootstrap／White reality check。
 
-### Q39 歷史市值／自由流通股數（2026-12-08）
-- Barra-style 風險模型的 Size、Nonlinear Size、市值加權橫斷面回歸與風險歸因，都需要歷史市值與自由流通股數。
-- 目前 `security_master` 沒有股數，`daily_valuation` 只有 PBR／PER／殖利率；不能可靠回推歷史市值。
-- 可評估 FinMind Backer 的「股價市值表」、其他授權資料源，或先用 ADV／成交金額作流動性代理但**不得冒充 Size**。
-- 在取得資料前，Barra-style 模型只能標 prototype，不能作最佳化或正式風險預測。
+### Q39 歷史市值／自由流通股數（2026-12-09 修訂）
+- **總市值可自算**：FinMind `TaiwanStockShareholding` 提供逐日 `NumberOfSharesIssued`；以「未還原收盤價 × 發行股數」計算。
+- 抽測 18 檔（上市／上櫃／下市／減資）中 17 檔有資料；上市櫃從掛牌日起、下市股到最後交易日。1566 抽測空白，正式版仍需全市場覆蓋率檢查。
+- 2408 在 2014-09-04 的發行股數由約 239.6 億降至 23.98 億，對應大幅減資，也解釋品質報告的 +832% 跳空。
+- **自由流通股數仍缺**：第一版用總市值，標示「total market cap, not free-float adjusted」；free-float 調整第二階段再做。
+- 需新增 `close_raw`（目前 clean 只存 `close_adj`）與 `shares_issued`，並處理股數異動日、`RecentlyDeclareDate=0`、減資／分割。
+- 不需要為總市值購買 Backer；D13 轉為評估 free-float 或其他授權資料，而不是市值本身。
 
 ### Q11 持有期與重疊（階段 2）
 `pilot_v1_method` 已改為「持有至下次再平衡日開盤」：
