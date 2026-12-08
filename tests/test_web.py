@@ -471,6 +471,8 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
     assert page.status_code == 200
     for label in ("技術分析", "基本資料", "財務分析", "近期事件", "研究脈絡", "指標設定", "波段高低"):
         assert label in page.text
+    assert 'data-indicator-tab="ema_clouds"' in page.text
+    assert 'data-indicator-section="ema_clouds"' in page.text
     assert page.text.index("技術分析") < page.text.index("基本資料") < page.text.index("財務分析")
     assert 'data-stock-tab="technical" class="active"' in page.text
     assert "lightweight-charts.standalone.production.js" in page.text

@@ -22,6 +22,7 @@
     pivotPrimitive: null,
     pivots: true,
     emaLines: false,
+    indicatorTab: "sma",
     emaCloudCleanup: null,
   };
   const DEFAULT_PARAMS = {
@@ -677,14 +678,30 @@
     });
   }
 
+  function setIndicatorTab(tab) {
+    const buttons = Array.from(document.querySelectorAll("[data-indicator-tab]"));
+    if (!buttons.some((button) => button.dataset.indicatorTab === tab)) tab = "sma";
+    state.indicatorTab = tab;
+    buttons.forEach((button) => {
+      const active = button.dataset.indicatorTab === tab;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll("[data-indicator-section]").forEach((section) => {
+      section.classList.toggle("active", section.dataset.indicatorSection === tab);
+    });
+    const body = $(".indicator-modal-body");
+    if (body) body.scrollTop = 0;
+  }
+
   function openIndicatorSettings() {
     syncIndicatorForm();
+    setIndicatorTab(state.indicatorTab || "sma");
     const modal = $("#indicator-settings");
     if (!modal) return;
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
     $("#param-status").textContent = "";
-    $("#param-sma")?.focus();
   }
 
   function closeIndicatorSettings() {
@@ -1197,6 +1214,9 @@
     if (resetButton) resetButton.addEventListener("click", resetParams);
     const settingsOpen = $("#indicator-settings-open");
     if (settingsOpen) settingsOpen.addEventListener("click", openIndicatorSettings);
+    document.querySelectorAll("[data-indicator-tab]").forEach((button) => {
+      button.addEventListener("click", () => setIndicatorTab(button.dataset.indicatorTab));
+    });
     const settingsClose = $("#indicator-settings-close");
     if (settingsClose) settingsClose.addEventListener("click", closeIndicatorSettings);
     const settingsCancel = $("#param-cancel");

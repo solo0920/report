@@ -1075,7 +1075,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261208e" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261208f" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1191,14 +1191,23 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
             <button type="button" class="indicator-modal-close" id="indicator-settings-close"
               aria-label="關閉">×</button>
           </header>
+          <div class="indicator-tabs" role="tablist" aria-label="指標分類">
+            <button type="button" class="active" data-indicator-tab="sma" role="tab" aria-selected="true">均線</button>
+            <button type="button" data-indicator-tab="bollinger" role="tab" aria-selected="false">布林</button>
+            <button type="button" data-indicator-tab="ema_clouds" role="tab" aria-selected="false">EMA 雲</button>
+            <button type="button" data-indicator-tab="kd" role="tab" aria-selected="false">KD</button>
+            <button type="button" data-indicator-tab="rsi" role="tab" aria-selected="false">RSI</button>
+            <button type="button" data-indicator-tab="macd" role="tab" aria-selected="false">MACD</button>
+            <button type="button" data-indicator-tab="pivots" role="tab" aria-selected="false">波段</button>
+          </div>
           <div class="indicator-modal-body">
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group active" data-indicator-section="sma">
               <div class="indicator-settings-title">
                 <strong>均線 SMA</strong><span>以還原收盤價計算</span>
               </div>
               <label>SMA 週期（逗號分隔）<input id="param-sma" type="text" value="5,20,60,120,240" /></label>
             </section>
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group" data-indicator-section="bollinger">
               <div class="indicator-settings-title"><strong>布林通道</strong><span>Bollinger Bands</span></div>
               <div class="indicator-grid-2">
                 <label>週期<input id="param-boll-window" type="number" min="2" max="250" value="20" /></label>
@@ -1207,7 +1216,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 </label>
               </div>
             </section>
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group" data-indicator-section="ema_clouds">
               <div class="indicator-settings-title">
                 <strong>Ripster EMA Clouds</strong>
                 <span>短／長 EMA 雲帶；空白代表不顯示該組</span>
@@ -1266,7 +1275,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 顯示 EMA 線（Pine 的 Show EMA Line）
               </label>
             </section>
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group" data-indicator-section="kd">
               <div class="indicator-settings-title"><strong>KD 隨機指標</strong><span>9, 3, 3</span></div>
               <div class="indicator-grid-3">
                 <label>週期<input id="param-kd-window" type="number" min="2" max="120" value="9" /></label>
@@ -1274,11 +1283,11 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>D 平滑<input id="param-kd-d" type="number" min="1" max="20" value="3" /></label>
               </div>
             </section>
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group" data-indicator-section="rsi">
               <div class="indicator-settings-title"><strong>RSI</strong><span>Wilder 平滑</span></div>
               <label>週期<input id="param-rsi" type="number" min="2" max="120" value="14" /></label>
             </section>
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group" data-indicator-section="macd">
               <div class="indicator-settings-title"><strong>MACD</strong><span>12, 26, 9</span></div>
               <div class="indicator-grid-3">
                 <label>快線<input id="param-macd-fast" type="number" min="2" max="100" value="12" /></label>
@@ -1286,7 +1295,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>訊號<input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
               </div>
             </section>
-            <section class="indicator-settings-group">
+            <section class="indicator-settings-group" data-indicator-section="pivots">
               <div class="indicator-settings-title">
                 <strong>波段高低點</strong><span>左右各 N 根 K 線</span>
               </div>
@@ -1365,7 +1374,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261208e"></script>
+  <script src="/static/stock.js?v=20261208f"></script>
 </body>
 </html>"""
     return HTMLResponse(body)
