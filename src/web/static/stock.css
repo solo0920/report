@@ -124,6 +124,13 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 /* 與大盤比較／月季年線／52 週區間 */
 .stock-context { margin-top: 28px; border-top: 1px solid #1f2a37; padding-top: 20px; }
 .stock-context h2 { margin: 18px 0 10px; font-size: 15px; }
+.context-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.context-column { min-width: 0; }
+.context-column h2 { margin-top: 0; }
+@media (max-width: 900px) {
+  .context-grid { grid-template-columns: 1fr; gap: 0; }
+  .context-column h2 { margin-top: 18px; }
+}
 .context-relative, .context-ma { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .context-card { background: #0b1119; border: 1px solid #1f2a37; border-radius: 10px; padding: 12px; }
 .context-card span { display: block; color: #64748b; font-size: 10px; }

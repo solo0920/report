@@ -935,7 +935,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261208c" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261208d" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1093,10 +1093,16 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <p class="faint">本頁為單一個股的描述性資訊，不構成策略績效或投資建議。</p>
     </section>
     <section id="stock-market-context" class="stock-context">
-      <h2>與大盤比較</h2>
-      <div id="context-relative" class="context-relative"></div>
-      <h2>月／季／年線位置</h2>
-      <div id="context-ma" class="context-ma"></div>
+      <div class="context-grid">
+        <div class="context-column">
+          <h2>與大盤比較</h2>
+          <div id="context-relative" class="context-relative"></div>
+        </div>
+        <div class="context-column">
+          <h2>月／季／年線位置</h2>
+          <div id="context-ma" class="context-ma"></div>
+        </div>
+      </div>
       <h2>52 週新高／新低</h2>
       <div id="context-range" class="context-range"></div>
     </section>
@@ -1109,7 +1115,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261208c"></script>
+  <script src="/static/stock.js?v=20261208d"></script>
 </body>
 </html>"""
     return HTMLResponse(body)
