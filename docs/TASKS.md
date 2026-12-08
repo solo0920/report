@@ -13,6 +13,7 @@
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 | D7 | 主要資料源是否改官方 OpenAPI | **已決** | **不改**；TWSE／TAIFEX OpenAPI 無 2013–2024 歷史日資料；FinMind 維持 primary，OpenAPI 作驗證／宇宙 metadata，詳見 `docs/OPENAPI_EVALUATION.md` |
+| D8 | Barra-style 多因子風險模型 | **暫緩** | 完整 Barra 不可行；先補全市場、歷史市值（D13）與 PIT 財報；reduced model 約 4–6 週，詳見 `docs/BARRA_RISK_MODEL_EVALUATION.md` |
 
 ## 未完成工作總覽（2026-12-08）
 
@@ -66,6 +67,9 @@
 
 ## 資料源與存取政策（2026-12-08）
 - [x] 官方資料授權與歷史涵蓋 spike（`docs/OFFICIAL_DATA_SPIKE.md`）
+- [x] Barra 多因子風險模型可行性評估（`docs/BARRA_RISK_MODEL_EVALUATION.md`）；D8 暫緩
+- [ ] D13 歷史市值／自由流通股數決策（Barra-style Size 前置）
+- [ ] Barra-style reduced risk model（等 D13＋全市場＋PIT 財報）
 - [x] TWSE／TAIFEX OpenAPI 歷史深度評估（`docs/OPENAPI_EVALUATION.md`）；D7 決議不切換主來源
 - [x] 更新 `DATA_TERMS`、Q31、`AGENTS.md` 的來源與存取規則
 - [x] 管理者本機完整資料、Demo 只放無授權問題報告寫入規格

@@ -141,7 +141,7 @@ FinMind 書面回覆存檔於 `docs/authorizations/`，檔名含日期。
 - [ ] **確認你目前的 FinMind 方案**（Free、註冊 Free、Backer、Sponsor），並回報；這是 Tier 2 路徑的前提。
 - [ ] 用瀏覽器開啟〈免責聲明與資料授權說明〉，貼上全文。
 - [ ] 寄信詢問 FinMind（草稿如下），回覆存檔。
-- [ ] 決策 D13：是否購買一個月 Backer 取得歷史市值。
+- [ ] 決策 D13：是否購買一個月 Backer 取得歷史市值（Barra-style Size 前置；見 `docs/BARRA_RISK_MODEL_EVALUATION.md`）。
 
 opencode：
 - [ ] 建立 `config/finmind_datasets_allowed.yaml` 與抓取白名單檢查。

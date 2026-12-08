@@ -13,6 +13,7 @@
 - 個股檔案頁：[docs/STOCK_PROFILE_SPEC.md](docs/STOCK_PROFILE_SPEC.md)
 - 交易策略庫：[docs/STRATEGY_LIBRARY.md](docs/STRATEGY_LIBRARY.md)
 - 回測引擎架構評估：[docs/BACKTEST_ENGINE_EVALUATION.md](docs/BACKTEST_ENGINE_EVALUATION.md)
+- Barra-style 風險模型評估：[docs/BARRA_RISK_MODEL_EVALUATION.md](docs/BARRA_RISK_MODEL_EVALUATION.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)
 - 協作與硬性規則：[AGENTS.md](AGENTS.md)
 - 決策與限制：[docs/open_questions.md](docs/open_questions.md)
