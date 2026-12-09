@@ -91,6 +91,8 @@ def fit_factor_model(
     halflife: float = 12.0,
     lag_exposures: bool = True,
     market_mode: str = "cap_weighted",
+    covariance_shrinkage: float = 0.0,
+    common_residual: bool = False,
 ) -> FactorModel:
     """逐月橫斷面回歸；預設 sqrt(市值) 加權、曝露落後一期。
 
@@ -159,7 +161,17 @@ def fit_factor_model(
     covariance_started = time.perf_counter()
     factors = pd.DataFrame(factor_returns).T.sort_index()
     specific = pd.DataFrame(specific_returns).T.sort_index()
+    if common_residual:
+        common = specific.mean(axis=1).rename("resid_common")
+        specific = specific.sub(common, axis=0)
+        factors = pd.concat([factors, common], axis=1)
+        factor_names = [*factor_names, "resid_common"]
     covariance = ewma_cov(factors, halflife=halflife)
+    shrinkage = max(0.0, min(1.0, float(covariance_shrinkage)))
+    if shrinkage > 0:
+        covariance = (1.0 - shrinkage) * covariance + shrinkage * ledoit_wolf_cov(
+            factors
+        )
     specific_var = (
         specific.pow(2).ewm(halflife=halflife, ignore_na=True).mean().iloc[-1]
         if len(specific) > 1

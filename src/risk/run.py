@@ -71,6 +71,8 @@ def walk_forward(
     min_train: int = 36,
     min_obs: int = 30,
     halflife: float = 12.0,
+    covariance_shrinkage: float = 0.0,
+    common_residual: bool = False,
     random_portfolios: int = 20,
     random_size: int = 30,
 ) -> dict[str, Any]:
@@ -103,6 +105,8 @@ def walk_forward(
                 min_obs=min_obs,
                 halflife=halflife,
                 lag_exposures=True,
+                covariance_shrinkage=covariance_shrinkage,
+                common_residual=common_residual,
             )
         except ValueError:
             continue
@@ -293,12 +297,17 @@ def run(
     min_obs: int = 30,
     halflife: float = 12.0,
     min_train: int = 36,
+    industry_scheme: str = "g7",
+    covariance_shrinkage: float = 0.0,
+    common_residual: bool = False,
     logger: RunLogger | None = None,
 ) -> dict[str, Any]:
     with _step(logger, "load_data", "risk"):
         data = load_risk_data(clean_dir, start=start, end=end)
     with _step(logger, "exposures", "exposure"):
-        exposures = compute_exposures(data)
+        exposures = compute_exposures(data, industry_scheme=industry_scheme)
+        if common_residual:
+            exposures["resid_common"] = 1.0
     with _step(logger, "fit_factor_model", "regression"):
         model = fit_factor_model(
             exposures,
@@ -307,6 +316,8 @@ def run(
             min_obs=min_obs,
             halflife=halflife,
             lag_exposures=True,
+            covariance_shrinkage=covariance_shrinkage,
+            common_residual=common_residual,
         )
     if logger is not None:
         logger.record_step(
@@ -326,6 +337,8 @@ def run(
             min_train=min_train,
             min_obs=min_obs,
             halflife=halflife,
+            covariance_shrinkage=covariance_shrinkage,
+            common_residual=common_residual,
         )
     output.mkdir(parents=True, exist_ok=True)
     model.factor_returns.to_csv(output / "factor_returns.csv")
@@ -406,6 +419,9 @@ def run(
         "factor_names": model.factor_names,
         "dropped_style_factors": list(model.dropped),
         "market_mode": "cap_weighted",
+        "industry_scheme": industry_scheme,
+        "factor_cov_shrinkage": covariance_shrinkage,
+        "common_residual": common_residual,
         "market_factor_correlation": market_correlation,
         "months": int(len(model.factor_returns)),
         "mean_r2": float(model.r2.mean()) if len(model.r2) else None,
@@ -440,6 +456,7 @@ def run(
         "## 模型",
         "",
         f"- 因子：{', '.join(model.factor_names)}",
+        f"- 產業分組：{industry_scheme}；factor covariance shrinkage：{covariance_shrinkage:.2f}",
         f"- 市場因子：cap-weighted（與 TAIEX 月報酬相關 {market_correlation:.3f}）"
         if market_correlation is not None
         else "- 市場因子：cap-weighted",
@@ -527,6 +544,10 @@ def main() -> None:
     parser.add_argument("--start", default=None)
     parser.add_argument("--end", default=None)
     parser.add_argument("--output", default="reports/risk_v1")
+    parser.add_argument("--industry-scheme", choices=["g7", "g12"], default=None)
+    parser.add_argument("--cov-shrinkage", type=float, default=None)
+    parser.add_argument("--factor-halflife", type=float, default=None)
+    parser.add_argument("--common-residual", action="store_true")
     args = parser.parse_args()
     cfg = load_config()
     start = args.start or str(cfg.get("risk.start", "2013-01-01"))
@@ -548,8 +569,16 @@ def main() -> None:
             end=end,
             output=PROJECT_ROOT / args.output,
             min_obs=int(cfg.get("risk.min_obs", 30)),
-            halflife=float(cfg.get("risk.factor_halflife_months", 12)),
+            halflife=args.factor_halflife
+            if args.factor_halflife is not None
+            else float(cfg.get("risk.factor_halflife_months", 12)),
             min_train=int(cfg.get("risk.validation_min_train_months", 36)),
+            industry_scheme=args.industry_scheme
+            or str(cfg.get("risk.industry_scheme", "g7")),
+            covariance_shrinkage=args.cov_shrinkage
+            if args.cov_shrinkage is not None
+            else float(cfg.get("risk.factor_cov_shrinkage", 0.0)),
+            common_residual=args.common_residual,
             logger=logger,
         )
         logger.finish(

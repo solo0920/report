@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from src.risk.exposures import industry_group_12
 from src.risk.model import (
     attribution,
     bias_statistic,
@@ -98,6 +99,20 @@ def test_market_factor_is_cap_weighted_return() -> None:
     cap = market_cap.loc[month]
     expected = float((cap / cap.sum()) @ returns.loc[month])
     assert model.factor_returns.loc[month, "market"] == pytest.approx(expected)
+
+
+def test_industry_g12_splits_electronics() -> None:
+    assert industry_group_12("半導體業") == "半導體"
+    assert industry_group_12("電子零組件業") == "電子週邊"
+    assert industry_group_12("光電業") == "光電通信"
+
+
+def test_common_residual_adds_factor() -> None:
+    exposures, returns = _panel()
+    model = fit_factor_model(exposures, returns, min_obs=20, common_residual=True)
+    assert "resid_common" in model.factor_names
+    assert "resid_common" in model.factor_cov.index
+    assert model.specific_var.notna().all()
 
 
 def test_risk_contributions_sum_to_one() -> None:

@@ -10,7 +10,7 @@ from src.risk.data import RiskData
 STYLE_FACTORS = ("beta", "momentum", "resid_vol", "liquidity", "value", "size")
 
 
-def industry_group(value: object) -> str:
+def industry_group_7(value: object) -> str:
     if value is None or pd.isna(value):
         return "其他"
     text = str(value)
@@ -26,9 +26,71 @@ def industry_group(value: object) -> str:
         return "營建"
     if any(key in text for key in ("油電", "燃氣", "能源")):
         return "能源"
-    if any(key in text for key in ("食品", "紡織", "塑膠", "化學", "橡膠", "水泥", "鋼鐵", "電機", "汽車", "機械")):
+    if any(
+        key in text
+        for key in (
+            "食品",
+            "紡織",
+            "塑膠",
+            "化學",
+            "橡膠",
+            "水泥",
+            "鋼鐵",
+            "電機",
+            "汽車",
+            "機械",
+        )
+    ):
         return "傳產"
     return "其他"
+
+
+def industry_group_12(value: object) -> str:
+    """12 組：把電子與傳產拆成較細的次產業。"""
+    if value is None or pd.isna(value):
+        return "其他"
+    text = str(value)
+    if "半導體" in text:
+        return "半導體"
+    if any(
+        key in text
+        for key in ("電子零組件", "電腦", "其他電子", "電子通路", "資訊服務", "數位雲端")
+    ):
+        return "電子週邊"
+    if any(key in text for key in ("光電", "通信", "電子工業")):
+        return "光電通信"
+    if any(key in text for key in ("金融", "保險", "證券")):
+        return "金融"
+    if any(key in text for key in ("生技", "醫療")):
+        return "生技"
+    if any(
+        key in text
+        for key in ("食品", "紡織", "塑膠", "化學", "橡膠", "造紙", "水泥", "鋼鐵", "玻璃")
+    ):
+        return "傳產材料"
+    if any(key in text for key in ("電機", "汽車", "機械")):
+        return "電機汽車"
+    if any(key in text for key in ("建材", "營造", "不動產")):
+        return "營建"
+    if any(
+        key in text
+        for key in ("航運", "觀光", "貿易", "百貨", "運動休閒", "居家")
+    ):
+        return "消費運輸"
+    if any(key in text for key in ("油電", "燃氣", "綠能", "能源")):
+        return "能源"
+    return "其他"
+
+
+INDUSTRY_MAPPERS = {
+    "g7": industry_group_7,
+    "g12": industry_group_12,
+}
+
+
+def industry_group(value: object) -> str:
+    """向後相容：預設 7 組。"""
+    return industry_group_7(value)
 
 
 def _cs_z(frame: pd.DataFrame) -> pd.DataFrame:
@@ -85,7 +147,9 @@ def _rolling_beta_vol(data: RiskData) -> tuple[pd.DataFrame, pd.DataFrame]:
     return beta_frame, vol_frame
 
 
-def compute_exposures(data: RiskData) -> pd.DataFrame:
+def compute_exposures(
+    data: RiskData, *, industry_scheme: str = "g7"
+) -> pd.DataFrame:
     """回傳 long panel：date、stock_id、style 曝露與產業虛擬變數。"""
     months = data.monthly_returns.index
     beta, resid_vol = _rolling_beta_vol(data)
@@ -126,7 +190,10 @@ def compute_exposures(data: RiskData) -> pd.DataFrame:
     ).reset_index()
     panel = panel.rename(columns={"month": "date", "level_0": "date", "level_1": "stock_id"})
     panel["market"] = 1.0
-    panel["industry"] = panel["stock_id"].map(data.industry).map(industry_group).fillna("其他")
+    mapper = INDUSTRY_MAPPERS.get(industry_scheme)
+    if mapper is None:
+        raise ValueError(f"未知產業分組：{industry_scheme}")
+    panel["industry"] = panel["stock_id"].map(data.industry).map(mapper).fillna("其他")
     dummies = pd.get_dummies(panel["industry"], prefix="ind", dtype=float)
     panel = pd.concat([panel, dummies], axis=1)
     return panel.sort_values(["date", "stock_id"]).reset_index(drop=True)

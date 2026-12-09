@@ -161,6 +161,9 @@ risk:
   min_obs: 30
   factor_halflife_months: 12
   validation_min_train_months: 36
+  industry_scheme: "g7"
+  factor_cov_shrinkage: 0.0
+  common_residual: false
 
 research:
   portfolio_value_twd: 100000000

@@ -61,3 +61,34 @@ models:
     limitations:
       - "最簡單的歷史波動基準"
       - "不看因子結構，無法解釋風險來源"
+
+  - id: reduced_barra_g12
+    name: Reduced Barra-style g12
+    version: v1-candidate
+    type: risk_model
+    status: prototype
+    metric: factor
+    formula: "sigma_p^2 = w^T X F X^T w + w^T D w"
+    report: reports/risk_v1_snapshot_306_complete_g12/summary.json
+    rationale: docs/models/reduced_barra_g12.md
+    factors:
+      - market
+      - beta
+      - momentum
+      - resid_vol
+      - liquidity
+      - value
+      - size
+      - industry_12
+    inputs:
+      - snapshot
+      - monthly_returns
+      - market_cap
+      - daily_valuation
+      - adv60
+      - industry
+    limitations:
+      - "候選模型，不是預設"
+      - "只用 2019–2022 選參；2023–2024 僅輔助"
+      - "2019–2022 bias 1.292，仍未通過"
+      - "177 筆 gap flags 仍 open；model_ready=false"

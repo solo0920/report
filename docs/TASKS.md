@@ -87,6 +87,8 @@
 - [ ] 官方參考價補齊 177 筆 open gap flags
 - [x] 治理 coverage 補齊（306/306 已查）並凍結 complete snapshot（model_ready=false）
 - [ ] 複核 177 筆 open gap flags 後再標 model_ready=true
+- [x] 模型改良候選：g12 產業（2019–2022 選參；1.292，未通過）
+- [ ] 決定 g12 是否升為預設；等 model_ready
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
