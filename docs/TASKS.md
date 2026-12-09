@@ -13,7 +13,7 @@
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 | D7 | 主要資料源是否改官方 OpenAPI | **已決** | **不改**；TWSE／TAIFEX OpenAPI 無 2013–2024 歷史日資料；FinMind 維持 primary，OpenAPI 作驗證／宇宙 metadata，詳見 `docs/OPENAPI_EVALUATION.md` |
-| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model、snapshot、Pipeline 日誌已接入；目前 snapshot 為 306 檔 incomplete，bias 1.509，暫不可上線 |
+| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model、snapshot、Pipeline 日誌已接入；complete snapshot 306 檔、排除 flags 後 bias 1.219，`data_ready`／`model_validated` 皆 false，暫不可上線 |
 
 ## 未完成工作總覽（2026-12-08）
 
@@ -100,6 +100,7 @@
 - [x] 設定 500／1,000／2,218 檢查點（`scripts/checkpoint_full.sh`）
 - [ ] 樣本代表性改善後，先過 2019–2022 篩選與 full-sample 驗收，再各評估一次
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
+- [x] 模型頁公式改 KaTeX、名稱／公式 hover tooltip、Pipeline 與模型字型 1.2x
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [x] 確認 2025–2026 為最終 holdout；已切到 `data/holdout/` 並加讀取保護
