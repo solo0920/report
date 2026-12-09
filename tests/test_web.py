@@ -530,6 +530,7 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
     assert 'data-stock-volume' in page.text
     assert 'stock-indicator-bar' in page.text
     assert 'stock-chart-hud-head' in page.text
+    assert 'stock-quick-search' in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text
     assert "katex.min.js" in page.text

@@ -28,6 +28,10 @@
     emaCloudCleanup: null,
     volumeVisible: true,
     volumeSeries: [],
+    quickOpen: false,
+    quickIndex: 0,
+    quickItems: [],
+    quickTimer: null,
   };
   const DEFAULT_PARAMS = {
     sma: [5, 20, 60, 120, 240],
@@ -149,6 +153,148 @@
       `資料至 ${profile.coverage.price_end || "—"}`,
     ].filter(Boolean).map(esc).join(" · ");
     renderChartTopbar(profile);
+  }
+
+  function renderQuickResults() {
+    const results = $("#stock-quick-results");
+    if (!results) return;
+    if (!state.quickItems.length) {
+      results.innerHTML = '<div class="stock-quick-empty">沒有符合的股票</div>';
+      return;
+    }
+    results.innerHTML = state.quickItems.map((item, index) => {
+      const group = item.group === "delisted" ? "下市" : "現行";
+      return `<button type="button" class="stock-quick-item${index === state.quickIndex ? " active" : ""}" data-quick-code="${esc(item.stock_id)}">
+        <span class="quick-code">${esc(item.stock_id)}</span>
+        <strong>${esc(item.name || "")}</strong>
+        <span class="quick-meta">${esc(item.industry || "—")} · ${esc(group)}</span>
+      </button>`;
+    }).join("");
+    const active = results.querySelector(".stock-quick-item.active");
+    active?.scrollIntoView({ block: "nearest" });
+  }
+
+  function setQuickIndex(index) {
+    if (!state.quickItems.length) return;
+    state.quickIndex = Math.max(0, Math.min(index, state.quickItems.length - 1));
+    const items = document.querySelectorAll(".stock-quick-item");
+    items.forEach((item, position) => item.classList.toggle("active", position === state.quickIndex));
+    items[state.quickIndex]?.scrollIntoView({ block: "nearest" });
+  }
+
+  async function runQuickSearch(query) {
+    const input = $("#stock-quick-input");
+    const results = $("#stock-quick-results");
+    if (!input || !results) return;
+    const value = query.trim();
+    if (!value) {
+      state.quickItems = [];
+      results.innerHTML = '<div class="stock-quick-empty">輸入代號或名稱，例如 2303、聯</div>';
+      return;
+    }
+    results.innerHTML = '<div class="stock-quick-empty">搜尋中…</div>';
+    try {
+      const payload = await api(`/api/stocks/search?q=${encodeURIComponent(value)}&limit=10`);
+      if (input.value.trim() !== value) return;
+      state.quickItems = payload.items || [];
+      state.quickIndex = 0;
+      renderQuickResults();
+    } catch (error) {
+      results.innerHTML = `<div class="stock-quick-empty">搜尋失敗：${esc(error.message)}</div>`;
+    }
+  }
+
+  function scheduleQuickSearch(query) {
+    if (state.quickTimer) clearTimeout(state.quickTimer);
+    state.quickTimer = setTimeout(() => {
+      state.quickTimer = null;
+      runQuickSearch(query);
+    }, 120);
+  }
+
+  function openQuickSearch(seed = "") {
+    const root = $("#stock-quick-search");
+    const input = $("#stock-quick-input");
+    if (!root || !input) return;
+    root.hidden = false;
+    state.quickOpen = true;
+    input.value = seed;
+    input.focus();
+    input.setSelectionRange(seed.length, seed.length);
+    if (seed.trim()) scheduleQuickSearch(seed);
+    else runQuickSearch("");
+  }
+
+  function closeQuickSearch() {
+    const root = $("#stock-quick-search");
+    if (!root) return;
+    if (state.quickTimer) {
+      clearTimeout(state.quickTimer);
+      state.quickTimer = null;
+    }
+    state.quickOpen = false;
+    state.quickItems = [];
+    state.quickIndex = 0;
+    root.hidden = true;
+  }
+
+  function selectQuickResult(code) {
+    if (!code) return;
+    const url = new URL(location.href);
+    url.pathname = `/stocks/${encodeURIComponent(code)}`;
+    location.assign(url.toString());
+  }
+
+  function bindQuickSearch() {
+    const root = $("#stock-quick-search");
+    const input = $("#stock-quick-input");
+    const results = $("#stock-quick-results");
+    if (!root || !input || !results) return;
+
+    input.addEventListener("input", () => scheduleQuickSearch(input.value));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setQuickIndex(state.quickIndex + 1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setQuickIndex(state.quickIndex - 1);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const item = state.quickItems[state.quickIndex];
+        if (item) selectQuickResult(item.stock_id);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        closeQuickSearch();
+      }
+    });
+    results.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-quick-code]");
+      if (item) selectQuickResult(item.dataset.quickCode);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented) return;
+      const target = event.target;
+      if (target.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      if (event.key === "Escape") {
+        if (state.quickOpen) {
+          event.preventDefault();
+          closeQuickSearch();
+        }
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const printable = event.key.length === 1 && event.key.trim() !== "";
+      const ime = event.key === "Process" || event.key === "Unidentified";
+      if (!printable && !ime) return;
+      event.preventDefault();
+      openQuickSearch(event.key === "/" ? "" : printable ? event.key : "");
+    });
+    document.addEventListener("click", (event) => {
+      if (!state.quickOpen) return;
+      if (event.target.closest("#stock-quick-search")) return;
+      closeQuickSearch();
+    });
   }
 
   function renderBasic(profile, fundamentals) {
@@ -1267,6 +1413,7 @@
   }
 
   function bind() {
+    bindQuickSearch();
     document.querySelectorAll("[data-stock-tab]").forEach((button) => {
       button.addEventListener("click", () => switchTab(button.dataset.stockTab));
     });

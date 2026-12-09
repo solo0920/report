@@ -1112,7 +1112,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261209a" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261209b" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1423,9 +1423,18 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       （Apache 2.0） · 非投資建議</span>
     </footer>
   </main>
+  <div id="stock-quick-search" class="stock-quick-search" role="dialog" aria-label="快速切換股票" hidden>
+    <div class="stock-quick-input-row">
+      <input id="stock-quick-input" type="search" autocomplete="off" spellcheck="false"
+        placeholder="輸入代號或名稱，例如 2303、聯" />
+      <kbd>Esc</kbd>
+    </div>
+    <div id="stock-quick-results" class="stock-quick-results"></div>
+    <div class="stock-quick-hint">↑↓ 選擇 · Enter 切換 · Esc 關閉</div>
+  </div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261209a"></script>
+  <script src="/static/stock.js?v=20261209b"></script>
 </body>
 </html>"""
     return HTMLResponse(body)
