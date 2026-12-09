@@ -369,11 +369,22 @@
     }
   }
 
+  const CHART_ASPECT = 1.6;
+
+  function chartHeight(width) {
+    return Math.max(520, Math.min(900, Math.round(width / CHART_ASPECT)));
+  }
+
   function resizeCharts() {
     const chart = state.charts.price;
     const element = $("#stock-chart");
     if (chart && element && element.clientWidth > 0) {
-      chart.applyOptions({ width: element.clientWidth });
+      const width = element.clientWidth;
+      const height = chartHeight(width);
+      chart.applyOptions({ width, height });
+      const panes = chart.panes();
+      if (panes[1]) panes[1].setHeight(150);
+      if (panes[0]) panes[0].setHeight(Math.max(320, height - 150));
     }
   }
 
@@ -508,9 +519,11 @@
     const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
 
     const chartElement = $("#stock-chart");
-    const chartOptions = baseOptions(960, "#e6edf3");
+    const chartWidth = chartElement.clientWidth;
+    const chartPixelHeight = chartHeight(chartWidth);
+    const chartOptions = baseOptions(chartPixelHeight, "#e6edf3");
     chartOptions.autoSize = false;
-    chartOptions.width = chartElement.clientWidth;
+    chartOptions.width = chartWidth;
     const priceChart = LightweightCharts.createChart(chartElement, chartOptions);
     const volume = priceChart.addSeries(LightweightCharts.HistogramSeries, {
       priceScaleId: "volume",
@@ -623,7 +636,7 @@
     const setPaneHeights = () => {
       const panes = priceChart.panes();
       if (panes[1]) panes[1].setHeight(150);
-      if (panes[0]) panes[0].setHeight(790);
+      if (panes[0]) panes[0].setHeight(Math.max(320, chartPixelHeight - 150));
     };
     setTimeout(setPaneHeights, 80);
     setTimeout(setPaneHeights, 400);
