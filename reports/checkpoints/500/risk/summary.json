@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-12-09T18:36:15.804579",
+  "clean_dir": "/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T183551+0800-f1c32082",
+  "snapshot_id": "clean_full-20261209T183551+0800-f1c32082",
+  "snapshot_status": "incomplete",
+  "data_hash": "f1c3208263562fbeae5087bbe8b5b54195ba6668dedbe83c6a49de83eb635b86",
+  "config_hash": "82f50cbc8e9afee7a624705d509f11b5e16d0d3e19150d07d85f5139afc04f93",
+  "start": "2013-01-01",
+  "end": "2024-12-31",
+  "factor_names": [
+    "market",
+    "beta",
+    "momentum",
+    "resid_vol",
+    "liquidity",
+    "value",
+    "size",
+    "ind_傳產",
+    "ind_消費運輸",
+    "ind_營建",
+    "ind_生技",
+    "ind_能源",
+    "ind_金融",
+    "ind_電子"
+  ],
+  "dropped_style_factors": [],
+  "market_mode": "cap_weighted",
+  "industry_scheme": "g7",
+  "factor_cov_shrinkage": 0.0,
+  "common_residual": false,
+  "gap_review": "/Users/leesolomon/projects/report/reports/data_quality/gap_review_decisions.csv",
+  "gap_decisions": [
+    "open",
+    "exclude_data_error"
+  ],
+  "gap_excluded": 55,
+  "market_factor_correlation": 0.9764872187642003,
+  "months": 131,
+  "mean_r2": 0.2315229928523786,
+  "mean_obs": 191.61068702290078,
+  "specific_vol_median": 0.005520558408334355,
+  "validation": {
+    "months": 108,
+    "factor": {
+      "bias": 2.223776738769518,
+      "lower": 0.8666388917818048,
+      "upper": 1.1333611082181951,
+      "months": 108
+    },
+    "factor_common": {
+      "bias": 2.290619183030936,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "ledoit_wolf": {
+      "bias": 1.6416568421438704,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "historical": {
+      "bias": 1.206057040268858,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "factor_cap": {
+      "bias": 1.2352332914746285,
+      "lower": 0.8666388917818048,
+      "upper": 1.1333611082181951,
+      "months": 108
+    },
+    "random_portfolios": {
+      "count": 20,
+      "median": 2.148369431066861,
+      "p10": 1.935405345670347,
+      "p90": 2.2754848994812353,
+      "within_interval": 0.0
+    },
+    "periods": {
+      "2019–2022": {
+        "bias": 2.4328768565862564,
+        "lower": 0.7999583376727071,
+        "upper": 1.200041662327293,
+        "months": 48
+      },
+      "2023–2024": {
+        "bias": 1.3979617574444994,
+        "lower": 0.7170983680970834,
+        "upper": 1.2829016319029165,
+        "months": 24
+      }
+    }
+  },
+  "attribution": {
+    "date": "2024-12",
+    "total": -0.02394728122935016,
+    "actual": -0.02394728122935018,
+    "reconciliation": 1.734723475976807e-17,
+    "items": {
+      "market": 0.051324887092486886,
+      "beta": 3.1560787691356385e-05,
+      "momentum": 0.00026824590332022284,
+      "resid_vol": 0.0009662878113869373,
+      "liquidity": -0.0001854590410394461,
+      "value": -0.002303111339890427,
+      "size": -0.0011172601109085375,
+      "ind_傳產": -0.05239490179016494,
+      "ind_消費運輸": -0.0017483178619052964,
+      "ind_營建": -0.00433516380650011,
+      "ind_生技": -0.00047769555078163253,
+      "ind_能源": -0.001717682135993904,
+      "ind_金融": -0.0008684337257853264,
+      "ind_電子": -0.002479895573140926,
+      "specific": -0.008910341888125018
+    },
+    "risk_share": {
+      "market": 1.0095392853977558,
+      "beta": 0.00038099664088783627,
+      "momentum": 0.002762099099192213,
+      "resid_vol": -0.03924779935620158,
+      "liquidity": 0.09288349991264783,
+      "value": 0.0006944327640471838,
+      "size": -0.044490318470563554,
+      "ind_傳產": -0.004535502707912431,
+      "ind_消費運輸": -0.011760449280958943,
+      "ind_營建": -0.000173336022311393,
+      "ind_生技": -0.0020213524767064444,
+      "ind_能源": 0.0005807863853311441,
+      "ind_金融": -0.0032399970564616245,
+      "ind_電子": -0.03158255835243528,
+      "specific": 0.030210213523689144
+    }
+  },
+  "shares_available": true,
+  "corporate_actions_available": true
+}

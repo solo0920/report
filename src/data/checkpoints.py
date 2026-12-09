@@ -94,7 +94,9 @@ def _coverage(snapshot_id: str | None = None) -> dict[str, Any]:
         "delisted_ratio": delisted / max(1, len(ids)),
         "shares": shares_count,
         "shares_missing": shares_missing,
+        "shares_ratio": shares_count / max(1, len(ids)),
         "actions_checked": actions_checked,
+        "actions_ratio": actions_checked / max(1, len(ids)),
         "industry": {
             "full": full.round(4).to_dict(),
             "sample": sample.round(4).to_dict(),
@@ -113,7 +115,7 @@ def status() -> dict[str, Any]:
         else {"done": []}
     )
     next_checkpoint = next(
-        (item for item in checkpoints if item > current and str(item) not in state.get("done", [])),
+        (item for item in checkpoints if str(item) not in state.get("done", [])),
         None,
     )
     return {"current": current, "checkpoints": checkpoints, "next": next_checkpoint, "state": state}
@@ -164,8 +166,16 @@ def write_report(
         f"snapshot：`{snapshot_id}`",
         f"股票數：{coverage['stocks']:,} / {coverage['universe_total']:,}",
         f"下市股：{coverage['delisted']:,}（{coverage['delisted_ratio']:.1%}）",
-        f"股數：{coverage['shares']:,} 有資料；缺 {coverage['shares_missing']:,}",
-        f"公司行動已查：{coverage['actions_checked']:,}",
+        f"股數：{coverage['shares']:,} 有資料"
+        f"（{coverage.get('shares_ratio', 0):.1%}）；缺 {coverage['shares_missing']:,}",
+        f"公司行動已查：{coverage['actions_checked']:,}"
+        f"（{coverage.get('actions_ratio', 0):.1%}）",
+        "",
+        "## 覆蓋警訊",
+        "",
+        f"> 僅 {coverage['shares']:,}/{coverage['stocks']:,} 有股數、"
+        f"{coverage['actions_checked']:,}/{coverage['stocks']:,} 已查公司行動；"
+        "風險模型的 Size 覆蓋只有部分樣本，bias 不可與 306 snapshot 直接比較，也不作調參。",
         "",
         "## Readiness",
         "",
