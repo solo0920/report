@@ -1,0 +1,8 @@
+# model_ready 的量化門檻；不是模型績效調參。
+thresholds:
+  max_gap_affected_stock_month_ratio: 0.01
+  max_missing_shares_stock_ratio: 0.10
+  max_industry_share_gap_pp: 5.0
+  require_bias_pass: true
+  require_snapshot_complete: true
+  require_holdout_unused: true

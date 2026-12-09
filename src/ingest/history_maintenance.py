@@ -25,6 +25,7 @@ from src.ingest.finmind import (
     build_clean_tables,
     download_benchmark,
     download_universe,
+    stratified_order,
     write_clean_tables,
     write_data_quality_report,
 )
@@ -219,9 +220,18 @@ def select_batch(
         ):
             stale.append(stock_id)
     selected = stale + missing
+    frame = candidates.loc[candidates["stock_id"].astype(str).isin(selected)].copy()
+    if frame.empty:
+        return frame
+    frame = stratified_order(
+        frame,
+        candidates,
+        set(last_price),
+        seed=int(cfg.get("data.fetch_seed", 20261209)),
+    )
     if limit > 0:
-        selected = selected[:limit]
-    return candidates.loc[candidates["stock_id"].astype(str).isin(selected)].copy()
+        frame = frame.head(limit)
+    return frame
 
 
 def _merge_table(

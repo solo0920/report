@@ -5,7 +5,12 @@ from __future__ import annotations
 import pandas as pd
 
 from src.config import Config
-from src.ingest.finmind import DATASETS, download_universe, write_data_quality_report
+from src.ingest.finmind import (
+    DATASETS,
+    _stratified_rest,
+    download_universe,
+    write_data_quality_report,
+)
 from src.ingest.full_universe import full_config, load_full_candidates
 
 
@@ -127,3 +132,26 @@ def test_merge_table_replaces_only_selected_stocks() -> None:
     assert len(merged) == 2
     assert merged.loc[merged["stock_id"] == "2330", "close"].tolist() == [1500.0]
     assert merged.loc[merged["stock_id"] == "2317", "close"].tolist() == [200.0]
+
+
+def test_stratified_rest_prefers_underrepresented_strata() -> None:
+    rows = []
+    for index in range(40):
+        rows.append(
+            {
+                "stock_id": f"{index:04d}",
+                "group": "current" if index < 20 else "delisted",
+                "industry": "電子" if index % 2 == 0 else "傳產",
+            }
+        )
+    universe = pd.DataFrame(rows)
+    cached = set(universe.loc[universe["group"] == "current", "stock_id"].head(10))
+    first = _stratified_rest(universe, cached, seed=7)
+    second = _stratified_rest(universe, cached, seed=7)
+    assert first["stock_id"].tolist() == second["stock_id"].tolist()
+    assert not (set(first["stock_id"]) & cached)
+    assert set(first["stock_id"]) | cached == set(universe["stock_id"])
+    # 前 10 檔應包含目前快取不足的 delisted 與傳產，而不是全部同性質。
+    prefix = first.head(10)
+    assert (prefix["group"] == "delisted").any()
+    assert (prefix["industry"] == "傳產").any()

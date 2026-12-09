@@ -90,5 +90,5 @@ models:
     limitations:
       - "候選模型，不是預設"
       - "只用 2019–2022 選參；2023–2024 僅輔助"
-      - "2019–2022 bias 1.292，仍未通過"
+      - "2019–2022 bias 1.287，仍未通過"
       - "177 筆 gap flags 仍 open；model_ready=false"

@@ -13,4 +13,4 @@
 
 - 不看因子曝露，無法解釋風險來源。
 - 對波動 regime 轉折反應慢。
-- 目前 bias 1.219，與 Barra-style 1.222 接近；這表示 Barra-style 還沒有明顯勝過一個簡單基準。
+- 目前 bias 1.219，與 Barra-style 1.219 接近；這表示 Barra-style 還沒有明顯勝過一個簡單基準。

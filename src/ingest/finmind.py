@@ -15,6 +15,7 @@ TaiwanStockDividendResult、TaiwanStockPER；另抓 TaiwanStockTotalReturnIndex�
 from __future__ import annotations
 
 import json
+import random
 import time
 import urllib.error
 import urllib.parse
@@ -210,6 +211,66 @@ def load_universe(path: Path) -> pd.DataFrame:
     return frame
 
 
+def stratified_order(
+    frame: pd.DataFrame,
+    universe: pd.DataFrame,
+    cached_ids: set[str],
+    *,
+    seed: int,
+) -> pd.DataFrame:
+    """把 frame 依 group×industry 分層排序，優先補代表性不足的層。
+
+    frame 是要排序的候選（可含 stale 或 missing）；universe 是完整候選，
+    cached_ids 是目前已有快取的股票。任何前綴都會盡量接近全候選的組成。
+    """
+    if frame.empty:
+        return frame
+    cached = universe.loc[universe["stock_id"].astype(str).isin(cached_ids)]
+    strata = list(zip(universe["group"].astype(str), universe["industry"].astype(str), strict=True))
+    frame_strata = list(
+        zip(frame["group"].astype(str), frame["industry"].astype(str), strict=True)
+    )
+    cached_strata = list(
+        zip(cached["group"].astype(str), cached["industry"].astype(str), strict=True)
+    )
+    full_counts = pd.Series(strata).value_counts()
+    cached_counts = pd.Series(cached_strata).value_counts()
+    full_share = full_counts / max(1, len(universe))
+    cached_share = cached_counts / max(1, len(cached))
+    deficit = (full_share - cached_share.reindex(full_counts.index).fillna(0)).clip(lower=0)
+    if float(deficit.sum()) <= 0:
+        deficit = full_counts.astype(float)
+    weights = deficit + 0.01 * full_counts / max(1, full_counts.sum())
+    groups: dict[tuple[str, str], list[int]] = {}
+    for index, key in zip(frame.index, frame_strata, strict=True):
+        groups.setdefault(key, []).append(index)
+    rng = random.Random(seed)
+    for indexes in groups.values():
+        rng.shuffle(indexes)
+    keys = [key for key, indexes in groups.items() if indexes]
+    order: list[int] = []
+    while keys:
+        active_weights = [float(weights.get(key, 0.0)) for key in keys]
+        if sum(active_weights) <= 0:
+            active_weights = [1.0 for _ in keys]
+        key = rng.choices(keys, weights=active_weights, k=1)[0]
+        indexes = groups[key]
+        order.append(indexes.pop())
+        if not indexes:
+            keys.remove(key)
+    return frame.loc[order]
+
+
+def _stratified_rest(
+    universe: pd.DataFrame,
+    cached_ids: set[str],
+    *,
+    seed: int,
+) -> pd.DataFrame:
+    """依 group×industry 分層排序尚未快取的股票。"""
+    rest = universe.loc[~universe["stock_id"].astype(str).isin(cached_ids)].copy()
+    return stratified_order(rest, universe, cached_ids, seed=seed)
+
 def download_universe(
     cfg: Config,
     universe: pd.DataFrame,
@@ -225,10 +286,6 @@ def download_universe(
     `new_only=True` 時只處理尚未完整快取的股票，不載入既有快取，供分批抓取使用。
     """
     ordered = universe.copy()
-    ordered["_priority"] = (ordered["group"] == "delisted").astype(int)
-    ordered = ordered.sort_values(
-        ["_priority", "stock_id"], ascending=[False, True]
-    ).drop(columns="_priority")
     client = FinMindClient(cfg)
     cached_ids = {
         stock_id
@@ -236,11 +293,8 @@ def download_universe(
         if client.has_complete_cache(stock_id)
     }
     cached = ordered.loc[ordered["stock_id"].astype(str).isin(cached_ids)]
-    rest = ordered.loc[~ordered["stock_id"].astype(str).isin(cached_ids)].copy()
-    rest["_priority"] = (rest["group"] == "delisted").astype(int)
-    rest = rest.sort_values(["_priority", "stock_id"], ascending=[False, True]).drop(
-        columns="_priority"
-    )
+    seed = int(cfg.get("data.fetch_seed", 20261209))
+    rest = _stratified_rest(universe, cached_ids, seed=seed)
     if new_only:
         ordered = rest
         target_total = min(len(rest), limit) if limit is not None else len(rest)

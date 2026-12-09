@@ -302,12 +302,14 @@ def run(
     covariance_shrinkage: float = 0.0,
     common_residual: bool = False,
     gap_review: Path | None = None,
+    gap_decisions: tuple[str, ...] = ("open", "exclude_data_error"),
+    use_shares: bool = True,
     logger: RunLogger | None = None,
 ) -> dict[str, Any]:
     with _step(logger, "load_data", "risk"):
-        data = load_risk_data(clean_dir, start=start, end=end)
+        data = load_risk_data(clean_dir, start=start, end=end, use_shares=use_shares)
         gap_excluded = (
-            apply_gap_mask(data.monthly_returns, gap_review)
+            apply_gap_mask(data.monthly_returns, gap_review, decisions=gap_decisions)
             if gap_review is not None
             else 0
         )
@@ -430,6 +432,7 @@ def run(
         "factor_cov_shrinkage": covariance_shrinkage,
         "common_residual": common_residual,
         "gap_review": str(gap_review) if gap_review else None,
+        "gap_decisions": list(gap_decisions),
         "gap_excluded": gap_excluded,
         "market_factor_correlation": market_correlation,
         "months": int(len(model.factor_returns)),
@@ -561,6 +564,7 @@ def main() -> None:
     parser.add_argument("--factor-halflife", type=float, default=None)
     parser.add_argument("--common-residual", action="store_true")
     parser.add_argument("--gap-review", default=None, help="gap review decisions CSV")
+    parser.add_argument("--no-size", action="store_true", help="不使用 shares/Size（診斷）")
     args = parser.parse_args()
     cfg = load_config()
     start = args.start or str(cfg.get("risk.start", "2013-01-01"))
@@ -592,7 +596,19 @@ def main() -> None:
             if args.cov_shrinkage is not None
             else float(cfg.get("risk.factor_cov_shrinkage", 0.0)),
             common_residual=args.common_residual,
-            gap_review=PROJECT_ROOT / args.gap_review if args.gap_review else None,
+            gap_review=(
+                PROJECT_ROOT / args.gap_review
+                if args.gap_review
+                else PROJECT_ROOT / str(cfg.get("risk.gap_review", ""))
+                if cfg.get("risk.gap_review")
+                else None
+            ),
+            gap_decisions=tuple(
+                cfg.get(
+                    "risk.gap_decisions", ["open", "exclude_data_error"]
+                )
+            ),
+            use_shares=not args.no_size,
             logger=logger,
         )
         logger.finish(

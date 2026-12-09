@@ -119,6 +119,7 @@ def load_risk_data(
     *,
     start: str = "2013-01-01",
     end: str = "2024-12-31",
+    use_shares: bool = True,
 ) -> RiskData:
     """建立月頻報酬、估值、ADV、總市值與產業資料。"""
     prices = _read(clean_dir / "daily_prices.parquet")
@@ -168,7 +169,7 @@ def load_risk_data(
             industry = frame.set_index("stock_id")["industry"].astype("string")
 
     raw = _raw_close(list(close.columns))
-    shares = _shares(clean_dir)
+    shares = _shares(clean_dir) if use_shares else pd.DataFrame(columns=["stock_id", "date", "shares"])
     market_cap = pd.DataFrame(index=close.index, columns=close.columns, dtype=float)
     shares_available = not shares.empty
     if not raw.empty and not shares.empty:

@@ -86,10 +86,15 @@
 - [x] 人工複核：4 股票股利改判 known_stock_dividend；4 筆 3428 資料錯誤排除；177 筆仍 open
 - [ ] 官方參考價補齊 177 筆 open gap flags
 - [x] 治理 coverage 補齊（306/306 已查）並凍結 complete snapshot（model_ready=false）
-- [ ] 複核 177 筆 open gap flags 後再標 model_ready=true
-- [x] 模型改良候選：g12 產業（2019–2022 選參；1.292，未通過）
+- [x] 全市場抓取改為 group×industry 分層隨機（`data.fetch_seed`）
+- [x] 量化 25 檔無股數：24 檔下市；無 Size 1.171 vs 有 Size 1.219
+- [x] model_ready 改為量化條件（`config/model_readiness.yaml`；目前 false）
+- [ ] 樣本代表性與 bias 通過後才 model_ready=true
+- [x] 模型改良候選：g12 產業（2019–2022 選參；1.287，未通過）
 - [x] 風險模型診斷：資料 ablation、年度 bias、半衰期、樣本分布
 - [ ] 決定 g12 是否升為預設；等 model_ready
+- [x] 預先登記兩個結構性候選（日頻因子報酬、波動 regime 調整）
+- [ ] 樣本代表性改善後，只在驗證期各評估一次
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）

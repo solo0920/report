@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T14:20:05.794728",
+  "generated_at": "2026-12-09T15:04:41.283785",
   "clean_dir": "/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747",
   "snapshot_id": "clean_full-20261209T104354+0800-a07ba747",
   "snapshot_status": "complete",
@@ -31,8 +31,12 @@
   "industry_scheme": "g12",
   "factor_cov_shrinkage": 0.0,
   "common_residual": false,
-  "gap_review": null,
-  "gap_excluded": 0,
+  "gap_review": "/Users/leesolomon/projects/report/reports/data_quality/gap_review_decisions.csv",
+  "gap_decisions": [
+    "open",
+    "exclude_data_error"
+  ],
+  "gap_excluded": 55,
   "market_factor_correlation": 0.9764872187642003,
   "months": 131,
   "mean_r2": 0.2783939965613979,
@@ -41,51 +45,51 @@
   "validation": {
     "months": 108,
     "factor": {
-      "bias": 1.216795673712393,
+      "bias": 1.2140081331527963,
       "lower": 0.8666388917818048,
       "upper": 1.1333611082181951,
       "months": 108
     },
     "factor_common": {
-      "bias": 1.305655367570151,
+      "bias": 1.3014576617952185,
       "lower": 0.8478744969615588,
       "upper": 1.1521255030384412,
       "months": 83
     },
     "ledoit_wolf": {
-      "bias": 1.5988645545124391,
+      "bias": 1.6015710562044454,
       "lower": 0.8478744969615588,
       "upper": 1.1521255030384412,
       "months": 83
     },
     "historical": {
-      "bias": 1.2189742214182058,
+      "bias": 1.2212842702237965,
       "lower": 0.8478744969615588,
       "upper": 1.1521255030384412,
       "months": 83
     },
     "factor_cap": {
-      "bias": 1.2015064830983546,
+      "bias": 1.2015102983061692,
       "lower": 0.8666388917818048,
       "upper": 1.1333611082181951,
       "months": 108
     },
     "random_portfolios": {
       "count": 20,
-      "median": 1.209347547942615,
-      "p10": 1.15007243871134,
-      "p90": 1.2759241464118236,
-      "within_interval": 0.05
+      "median": 1.1951208805800735,
+      "p10": 1.1361271704600011,
+      "p90": 1.2718035315639524,
+      "within_interval": 0.1
     },
     "periods": {
       "2019–2022": {
-        "bias": 1.291951995577079,
+        "bias": 1.2870238239831904,
         "lower": 0.7999583376727071,
         "upper": 1.200041662327293,
         "months": 48
       },
       "2023–2024": {
-        "bias": 0.682745718868138,
+        "bias": 0.6809227194865137,
         "lower": 0.7170983680970834,
         "upper": 1.2829016319029165,
         "months": 24

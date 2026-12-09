@@ -49,6 +49,7 @@ data:
   end_date: "2025-01-01"
   request_interval_seconds: 0.35
   max_retries: 4
+  fetch_seed: 20261209
   benchmark:
     dataset: "TaiwanStockTotalReturnIndex"
     data_id: "TAIEX"
@@ -164,6 +165,8 @@ risk:
   industry_scheme: "g7"
   factor_cov_shrinkage: 0.0
   common_residual: false
+  gap_review: "reports/data_quality/gap_review_decisions.csv"
+  gap_decisions: ["open", "exclude_data_error"]
 
 research:
   portfolio_value_twd: 100000000
