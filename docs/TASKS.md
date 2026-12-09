@@ -110,7 +110,7 @@
 - [~] 風險模型 prototype 驗證（等權 bias 1.192、市值加權 1.229，尚未通過）
 - [x] Size 因子接入（184/209 檔有股數；free float 仍缺）
 - [x] 公司行動修正後重跑 pilot 與風險模型
-- [~] Barra-style 績效歸因（209 檔快取差額 0；全市場＋PIT 待完成）
+- [~] Barra-style 績效歸因（算術已驗證；獨立頁等 `data_ready` 後再做，目前留在風險報告並標註樣本限制）
 - [ ] Barra-style 風險控管／最佳化（後續階段）
 - [x] TWSE／TAIFEX OpenAPI 歷史深度評估（`docs/OPENAPI_EVALUATION.md`）；D7 決議不切換主來源
 - [x] 更新 `DATA_TERMS`、Q31、`AGENTS.md` 的來源與存取規則
