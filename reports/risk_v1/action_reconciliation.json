@@ -1,14 +1,6 @@
 {
   "actions": [
     {
-      "stock_id": "1333",
-      "event_date": "2016-10-17",
-      "action_type": "capital_reduction",
-      "return": -0.09696969696969704,
-      "before_price": 2.97,
-      "after_price": 4.95
-    },
-    {
       "stock_id": "1717",
       "event_date": "2022-10-11",
       "action_type": "capital_reduction",
@@ -353,6 +345,22 @@
       "after_price": 2.26
     },
     {
+      "stock_id": "2327",
+      "event_date": "2025-08-25",
+      "action_type": "split",
+      "return": 0.04761904761904767,
+      "before_price": 546.0,
+      "after_price": 136.5
+    },
+    {
+      "stock_id": "1529",
+      "event_date": "2018-12-22",
+      "action_type": "capital_reduction",
+      "return": NaN,
+      "before_price": 2.36,
+      "after_price": 21.45
+    },
+    {
       "stock_id": "1109",
       "event_date": "2015-10-30",
       "action_type": "capital_reduction",
@@ -393,27 +401,335 @@
       "after_price": 23.25
     },
     {
-      "stock_id": "2327",
-      "event_date": "2025-08-25",
-      "action_type": "split",
-      "return": 0.04761904761904767,
-      "before_price": 546.0,
-      "after_price": 136.5
+      "stock_id": "1310",
+      "event_date": "2013-02-01",
+      "action_type": "capital_reduction",
+      "return": -0.025850340136054584,
+      "before_price": 6.37,
+      "after_price": 7.35
+    },
+    {
+      "stock_id": "1315",
+      "event_date": "2014-10-31",
+      "action_type": "capital_reduction",
+      "return": -0.001038781163435032,
+      "before_price": 27.0,
+      "after_price": 28.88
+    },
+    {
+      "stock_id": "1315",
+      "event_date": "2020-10-26",
+      "action_type": "capital_reduction",
+      "return": -0.029577464788732577,
+      "before_price": 52.7,
+      "after_price": 71.0
+    },
+    {
+      "stock_id": "1315",
+      "event_date": "2021-12-20",
+      "action_type": "capital_reduction",
+      "return": -0.02340234023402321,
+      "before_price": 66.4,
+      "after_price": 88.88
+    },
+    {
+      "stock_id": "1316",
+      "event_date": "2017-01-24",
+      "action_type": "capital_reduction",
+      "return": 0.09727164887307227,
+      "before_price": 11.4,
+      "after_price": 16.86
+    },
+    {
+      "stock_id": "1316",
+      "event_date": "2022-10-31",
+      "action_type": "capital_reduction",
+      "return": -0.017501988862370865,
+      "before_price": 11.6,
+      "after_price": 12.57
+    },
+    {
+      "stock_id": "1325",
+      "event_date": "2016-12-09",
+      "action_type": "capital_reduction",
+      "return": -0.04730031236055354,
+      "before_price": 20.55,
+      "after_price": 22.41
+    },
+    {
+      "stock_id": "1333",
+      "event_date": "2016-10-17",
+      "action_type": "capital_reduction",
+      "return": -0.09696969696969704,
+      "before_price": 2.97,
+      "after_price": 4.95
+    },
+    {
+      "stock_id": "1410",
+      "event_date": "2014-10-20",
+      "action_type": "capital_reduction",
+      "return": -0.06046343229543827,
+      "before_price": 24.1,
+      "after_price": 27.62
+    },
+    {
+      "stock_id": "1410",
+      "event_date": "2019-10-28",
+      "action_type": "capital_reduction",
+      "return": 0.04954367666232096,
+      "before_price": 28.1,
+      "after_price": 30.68
+    },
+    {
+      "stock_id": "1413",
+      "event_date": "2014-11-28",
+      "action_type": "capital_reduction",
+      "return": -0.035335689045936425,
+      "before_price": 3.4,
+      "after_price": 5.66
+    },
+    {
+      "stock_id": "1416",
+      "event_date": "2013-11-01",
+      "action_type": "capital_reduction",
+      "return": -0.06264288980338406,
+      "before_price": 19.5,
+      "after_price": 21.87
+    },
+    {
+      "stock_id": "1416",
+      "event_date": "2015-11-10",
+      "action_type": "capital_reduction",
+      "return": -0.02073104200763798,
+      "before_price": 17.5,
+      "after_price": 18.33
+    },
+    {
+      "stock_id": "1416",
+      "event_date": "2016-10-14",
+      "action_type": "capital_reduction",
+      "return": -0.045981173062998426,
+      "before_price": 23.75,
+      "after_price": 27.62
+    },
+    {
+      "stock_id": "1416",
+      "event_date": "2017-10-20",
+      "action_type": "capital_reduction",
+      "return": -0.048984995586937474,
+      "before_price": 21.4,
+      "after_price": 22.66
+    },
+    {
+      "stock_id": "1417",
+      "event_date": "2019-09-09",
+      "action_type": "capital_reduction",
+      "return": -0.0010787486515642097,
+      "before_price": 6.61,
+      "after_price": 9.27
+    },
+    {
+      "stock_id": "1417",
+      "event_date": "2020-02-17",
+      "action_type": "capital_reduction",
+      "return": 0.03157894736842093,
+      "before_price": 9.65,
+      "after_price": 9.5
+    },
+    {
+      "stock_id": "1418",
+      "event_date": "2017-11-27",
+      "action_type": "capital_reduction",
+      "return": NaN,
+      "before_price": 4.6,
+      "after_price": 12.95
+    },
+    {
+      "stock_id": "1423",
+      "event_date": "2018-10-29",
+      "action_type": "capital_reduction",
+      "return": -0.06943105110896797,
+      "before_price": 10.3,
+      "after_price": 10.37
+    },
+    {
+      "stock_id": "1423",
+      "event_date": "2023-10-23",
+      "action_type": "capital_reduction",
+      "return": 0.018263266712612136,
+      "before_price": 23.7,
+      "after_price": 29.02
+    },
+    {
+      "stock_id": "1432",
+      "event_date": "2020-09-21",
+      "action_type": "capital_reduction",
+      "return": -0.0785714285714284,
+      "before_price": 9.38,
+      "after_price": 21.0
+    },
+    {
+      "stock_id": "1436",
+      "event_date": "2012-08-06",
+      "action_type": "capital_reduction",
+      "return": 0.0697042848521423,
+      "before_price": 14.2,
+      "after_price": 33.14
+    },
+    {
+      "stock_id": "1438",
+      "event_date": "2021-03-29",
+      "action_type": "capital_reduction",
+      "return": 0.02777777777777768,
+      "before_price": 12.6,
+      "after_price": 25.2
+    },
+    {
+      "stock_id": "1441",
+      "event_date": "2017-04-26",
+      "action_type": "capital_reduction",
+      "return": -0.051656920077972845,
+      "before_price": 7.1,
+      "after_price": 10.26
+    },
+    {
+      "stock_id": "1441",
+      "event_date": "2023-08-29",
+      "action_type": "capital_reduction",
+      "return": -0.08296943231441056,
+      "before_price": 7.64,
+      "after_price": 13.74
+    },
+    {
+      "stock_id": "1443",
+      "event_date": "2011-09-22",
+      "action_type": "capital_reduction",
+      "return": -0.06743185078909597,
+      "before_price": 3.24,
+      "after_price": 6.97
+    },
+    {
+      "stock_id": "1449",
+      "event_date": "2014-11-18",
+      "action_type": "capital_reduction",
+      "return": -0.06923076923076943,
+      "before_price": 1.39,
+      "after_price": 3.9
+    },
+    {
+      "stock_id": "1449",
+      "event_date": "2020-11-30",
+      "action_type": "capital_reduction",
+      "return": -0.012003693444136654,
+      "before_price": 14.8,
+      "after_price": 32.49
+    },
+    {
+      "stock_id": "1449",
+      "event_date": "2022-12-12",
+      "action_type": "capital_reduction",
+      "return": -0.09373235460191987,
+      "before_price": 12.2,
+      "after_price": 17.71
+    },
+    {
+      "stock_id": "1451",
+      "event_date": "2011-08-25",
+      "action_type": "capital_reduction",
+      "return": -0.03006589785831959,
+      "before_price": 22.5,
+      "after_price": 24.28
+    },
+    {
+      "stock_id": "1451",
+      "event_date": "2012-08-20",
+      "action_type": "capital_reduction",
+      "return": 0.018746916625555166,
+      "before_price": 19.25,
+      "after_price": 20.27
+    },
+    {
+      "stock_id": "1451",
+      "event_date": "2013-08-19",
+      "action_type": "capital_reduction",
+      "return": 0.011673151750972721,
+      "before_price": 24.5,
+      "after_price": 25.7
+    },
+    {
+      "stock_id": "1451",
+      "event_date": "2017-10-11",
+      "action_type": "capital_reduction",
+      "return": -0.08780087527352287,
+      "before_price": 23.15,
+      "after_price": 36.56
+    },
+    {
+      "stock_id": "1456",
+      "event_date": "2014-01-13",
+      "action_type": "capital_reduction",
+      "return": 0.06941176470588228,
+      "before_price": 3.4,
+      "after_price": 8.5
+    },
+    {
+      "stock_id": "1456",
+      "event_date": "2016-02-02",
+      "action_type": "capital_reduction",
+      "return": -0.09880239520958078,
+      "before_price": 4.41,
+      "after_price": 10.02
+    },
+    {
+      "stock_id": "1457",
+      "event_date": "2017-03-24",
+      "action_type": "capital_reduction",
+      "return": -0.05577689243027917,
+      "before_price": 12.3,
+      "after_price": 12.55
+    },
+    {
+      "stock_id": "1460",
+      "event_date": "2021-07-07",
+      "action_type": "capital_reduction",
+      "return": 0.04444444444444451,
+      "before_price": 10.45,
+      "after_price": 13.5
     }
   ],
   "residual_action_jumps": [],
-  "abnormal_count": 164,
-  "abnormal_stocks": 57,
+  "abnormal_count": 128,
+  "abnormal_stocks": 49,
   "top": [
+    {
+      "stock_id": "1516",
+      "date": "2012-09-28",
+      "ret": 2.2568807339449544
+    },
+    {
+      "stock_id": "1472",
+      "date": "2021-10-18",
+      "ret": 2.1666666666666665
+    },
+    {
+      "stock_id": "1516",
+      "date": "2011-09-01",
+      "ret": 2.0552486187845314
+    },
+    {
+      "stock_id": "1475",
+      "date": "2017-11-13",
+      "ret": 2.0184049079754605
+    },
+    {
+      "stock_id": "1512",
+      "date": "2023-03-13",
+      "ret": 1.7586206896551726
+    },
     {
       "stock_id": "4984",
       "date": "2011-08-31",
       "ret": 1.5675675675675675
-    },
-    {
-      "stock_id": "1436",
-      "date": "2012-08-06",
-      "ret": 1.4964788732394365
     },
     {
       "stock_id": "4415",
@@ -421,29 +737,9 @@
       "ret": 1.4789915966386555
     },
     {
-      "stock_id": "1418",
-      "date": "2017-11-28",
-      "ret": 1.4130434782608696
-    },
-    {
       "stock_id": "2361",
       "date": "2011-04-26",
       "ret": 1.318840579710145
-    },
-    {
-      "stock_id": "1432",
-      "date": "2020-09-21",
-      "ret": 1.0628997867803838
-    },
-    {
-      "stock_id": "1438",
-      "date": "2021-03-29",
-      "ret": 1.0555555555555554
-    },
-    {
-      "stock_id": "1443",
-      "date": "2011-09-22",
-      "ret": 1.0061728395061729
     },
     {
       "stock_id": "3428",
@@ -456,24 +752,24 @@
       "ret": 0.9736842105263157
     },
     {
+      "stock_id": "1472",
+      "date": "2017-10-30",
+      "ret": 0.9239904988123515
+    },
+    {
       "stock_id": "3144",
       "date": "2012-09-06",
       "ret": 0.8700787401574797
     },
     {
-      "stock_id": "1441",
-      "date": "2023-08-29",
-      "ret": 0.6492146596858639
+      "stock_id": "1475",
+      "date": "2011-12-06",
+      "ret": 0.5532646048109964
     },
     {
-      "stock_id": "1316",
-      "date": "2017-01-24",
-      "ret": 0.6228070175438598
-    },
-    {
-      "stock_id": "1413",
-      "date": "2014-11-28",
-      "ret": 0.6058823529411765
+      "stock_id": "1471",
+      "date": "2018-01-22",
+      "ret": 0.5218150087260034
     },
     {
       "stock_id": "3428",
@@ -486,24 +782,24 @@
       "ret": -0.49121338912133883
     },
     {
-      "stock_id": "1417",
-      "date": "2019-09-09",
-      "ret": 0.40090771558245075
-    },
-    {
       "stock_id": "4415",
       "date": "2019-12-06",
       "ret": -0.3970588235294118
     },
     {
-      "stock_id": "1441",
-      "date": "2017-04-26",
-      "ret": 0.3704225352112678
+      "stock_id": "1472",
+      "date": "2011-11-30",
+      "ret": 0.3671232876712325
     },
     {
-      "stock_id": "3126",
-      "date": "2013-04-15",
-      "ret": -0.3507306889352819
+      "stock_id": "1516",
+      "date": "2026-10-27",
+      "ret": 0.34770889487870615
+    },
+    {
+      "stock_id": "1515",
+      "date": "2012-12-07",
+      "ret": 0.34682080924855496
     }
   ]
 }

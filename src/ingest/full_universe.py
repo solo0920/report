@@ -27,6 +27,7 @@ from src.ingest.finmind import (
     write_clean_tables,
     write_data_quality_report,
 )
+from src.obs.runlog import run as run_log
 
 
 def load_full_candidates(cfg: Config) -> pd.DataFrame:
@@ -188,23 +189,53 @@ def main() -> None:
         except ValueError as exc:
             raise SystemExit(f"end-date 格式錯誤：{args.end_date}") from exc
         cfg = cfg.with_overrides({"data.end_date": args.end_date})
-    if args.rebuild_cache:
-        tables = run_full_rebuild(cfg)
+    pipeline = (
+        "rebuild"
+        if args.rebuild_cache
+        else "fetch_full"
+        if args.fetch_only
+        else "full_ingest"
+    )
+    with run_log(
+        pipeline,
+        trigger="manual",
+        metadata={"limit": args.limit, "end_date": args.end_date},
+    ) as logger:
+        if args.rebuild_cache:
+            with logger.step("rebuild_from_cache", "clean"):
+                tables = run_full_rebuild(cfg)
+            print(
+                f"重建完成：{tables['security_master']['stock_id'].nunique():,} 檔、"
+                f"{len(tables['daily_prices']):,} 筆日行情",
+                flush=True,
+            )
+            logger.finish(
+                counts={
+                    "stocks": int(
+                        tables["security_master"]["stock_id"].nunique()
+                    ),
+                    "rows": int(len(tables["daily_prices"])),
+                }
+            )
+            return
+        if args.fetch_only:
+            with logger.step("fetch_only", "fetch"):
+                run_full_fetch(cfg, limit=max(0, args.limit))
+            logger.finish(counts={"limit": max(0, args.limit)})
+            return
+        with logger.step("full_ingest", "fetch"):
+            tables = run_full_ingest(cfg, limit=max(0, args.limit))
         print(
-            f"重建完成：{tables['security_master']['stock_id'].nunique():,} 檔、"
+            f"完成：{tables['security_master']['stock_id'].nunique():,} 檔、"
             f"{len(tables['daily_prices']):,} 筆日行情",
             flush=True,
         )
-        return
-    if args.fetch_only:
-        run_full_fetch(cfg, limit=max(0, args.limit))
-        return
-    tables = run_full_ingest(cfg, limit=max(0, args.limit))
-    print(
-        f"完成：{tables['security_master']['stock_id'].nunique():,} 檔、"
-        f"{len(tables['daily_prices']):,} 筆日行情",
-        flush=True,
-    )
+        logger.finish(
+            counts={
+                "stocks": int(tables["security_master"]["stock_id"].nunique()),
+                "rows": int(len(tables["daily_prices"])),
+            }
+        )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +12,8 @@ import numpy as np
 import pandas as pd
 
 from src.config import PROJECT_ROOT, load_config
+from src.obs.runlog import RunLogger
+from src.obs.runlog import run as run_log
 from src.risk.data import RiskData, load_risk_data
 from src.risk.exposures import compute_exposures
 from src.risk.model import (
@@ -28,6 +31,30 @@ def _clean_dir(value: str | None) -> Path:
         return Path(value)
     full = PROJECT_ROOT / "data" / "clean_full"
     return full if (full / "daily_prices.parquet").is_file() else PROJECT_ROOT / "data" / "clean"
+
+
+def _snapshot_dir(snapshot_id: str) -> Path:
+    path = PROJECT_ROOT / "data" / "snapshots" / "clean_full" / snapshot_id
+    if not (path / "manifest.json").is_file():
+        raise SystemExit(f"找不到 snapshot：{path}")
+    return path
+
+
+def _snapshot_manifest(clean_dir: Path) -> dict[str, Any] | None:
+    path = clean_dir / "manifest.json"
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _step(
+    logger: RunLogger | None, name: str, stage: str
+) -> AbstractContextManager[Any]:
+    """有 logger 時建立 step，否則 no-op。"""
+    return logger.step(name, stage) if logger is not None else nullcontext()
 
 
 def _equal_weights(returns: pd.Series, exposures: pd.DataFrame) -> pd.Series:
@@ -266,24 +293,29 @@ def run(
     min_obs: int = 30,
     halflife: float = 12.0,
     min_train: int = 36,
+    logger: RunLogger | None = None,
 ) -> dict[str, Any]:
-    data = load_risk_data(clean_dir, start=start, end=end)
-    exposures = compute_exposures(data)
-    model = fit_factor_model(
-        exposures,
-        data.monthly_returns,
-        data.market_cap,
-        min_obs=min_obs,
-        halflife=halflife,
-        lag_exposures=True,
-    )
-    validation = walk_forward(
-        data,
-        exposures,
-        min_train=min_train,
-        min_obs=min_obs,
-        halflife=halflife,
-    )
+    with _step(logger, "load_data", "risk"):
+        data = load_risk_data(clean_dir, start=start, end=end)
+    with _step(logger, "exposures", "exposure"):
+        exposures = compute_exposures(data)
+    with _step(logger, "fit_factor_model", "regression"):
+        model = fit_factor_model(
+            exposures,
+            data.monthly_returns,
+            data.market_cap,
+            min_obs=min_obs,
+            halflife=halflife,
+            lag_exposures=True,
+        )
+    with _step(logger, "walk_forward", "validation"):
+        validation = walk_forward(
+            data,
+            exposures,
+            min_train=min_train,
+            min_obs=min_obs,
+            halflife=halflife,
+        )
     output.mkdir(parents=True, exist_ok=True)
     model.factor_returns.to_csv(output / "factor_returns.csv")
     model.factor_cov.to_csv(output / "factor_cov.csv")
@@ -339,9 +371,25 @@ def run(
         )
     else:
         market_correlation = None
+    snapshot_manifest = _snapshot_manifest(clean_dir)
+    governance_actions = (
+        clean_dir / "governance" / "corporate_actions.parquet"
+    )
     summary: dict[str, Any] = {
         "generated_at": pd.Timestamp.now().isoformat(),
         "clean_dir": str(clean_dir),
+        "snapshot_id": snapshot_manifest.get("snapshot_id")
+        if snapshot_manifest
+        else None,
+        "snapshot_status": snapshot_manifest.get("status")
+        if snapshot_manifest
+        else None,
+        "data_hash": snapshot_manifest.get("data_hash")
+        if snapshot_manifest
+        else None,
+        "config_hash": snapshot_manifest.get("config_hash")
+        if snapshot_manifest
+        else None,
         "start": start,
         "end": end,
         "factor_names": model.factor_names,
@@ -362,18 +410,21 @@ def run(
             "risk_share": {str(key): float(value) for key, value in risk_share.items()},
         },
         "shares_available": data.shares_available,
-        "corporate_actions_available": (
-            PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet"
-        ).is_file(),
+        "corporate_actions_available": governance_actions.is_file()
+        or (PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet").is_file(),
     }
-    (output / "summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    with _step(logger, "write_summary", "report"):
+        (output / "summary.json").write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
     lines = [
         "# Barra-style 風險模型（reduced）",
         "",
         f"產生時間：{summary['generated_at']}",
         f"資料：`{clean_dir}` · {start}–{end}",
+        f"- Snapshot：`{summary['snapshot_id'] or '未指定（live clean dir）'}`"
+        f"（status={summary['snapshot_status'] or '—'}）",
+        f"- Data hash：`{summary['data_hash'] or '—'}`",
         "",
         "## 模型",
         "",
@@ -451,13 +502,17 @@ def run(
         "- 驗證區間依月數變動；24 個月檢定力弱。",
         "- 隨機組合的 bias 分布是描述性壓力檢定，不是獨立統計檢定。",
     ]
-    (output / "risk_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with _step(logger, "write_report", "report"):
+        (output / "risk_report.md").write_text(
+            "\n".join(lines) + "\n", encoding="utf-8"
+        )
     return summary
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reduced Barra-style 風險模型")
     parser.add_argument("--clean-dir", default=None)
+    parser.add_argument("--snapshot", default=None, help="clean_full snapshot id")
     parser.add_argument("--start", default=None)
     parser.add_argument("--end", default=None)
     parser.add_argument("--output", default="reports/risk_v1")
@@ -465,15 +520,38 @@ def main() -> None:
     cfg = load_config()
     start = args.start or str(cfg.get("risk.start", "2013-01-01"))
     end = args.end or str(cfg.get("risk.end", "2024-12-31"))
-    summary = run(
-        _clean_dir(args.clean_dir),
-        start=start,
-        end=end,
-        output=PROJECT_ROOT / args.output,
-        min_obs=int(cfg.get("risk.min_obs", 30)),
-        halflife=float(cfg.get("risk.factor_halflife_months", 12)),
-        min_train=int(cfg.get("risk.validation_min_train_months", 36)),
-    )
+    clean_dir = _snapshot_dir(args.snapshot) if args.snapshot else _clean_dir(args.clean_dir)
+    with run_log(
+        "risk",
+        trigger="schedule",
+        metadata={
+            "clean_dir": str(clean_dir),
+            "snapshot": args.snapshot,
+            "start": start,
+            "end": end,
+        },
+    ) as logger:
+        summary = run(
+            clean_dir,
+            start=start,
+            end=end,
+            output=PROJECT_ROOT / args.output,
+            min_obs=int(cfg.get("risk.min_obs", 30)),
+            halflife=float(cfg.get("risk.factor_halflife_months", 12)),
+            min_train=int(cfg.get("risk.validation_min_train_months", 36)),
+            logger=logger,
+        )
+        logger.finish(
+            counts={
+                "months": summary["months"],
+                "mean_obs": summary["mean_obs"],
+                "factor_bias": summary["validation"]["factor"].get("bias"),
+            },
+            artifacts=[
+                str(PROJECT_ROOT / args.output / "summary.json"),
+                str(PROJECT_ROOT / args.output / "risk_report.md"),
+            ],
+        )
     print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 

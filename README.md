@@ -15,6 +15,7 @@
 - 回測引擎架構評估：[docs/BACKTEST_ENGINE_EVALUATION.md](docs/BACKTEST_ENGINE_EVALUATION.md)
 - Barra-style 風險模型評估：[docs/BARRA_RISK_MODEL_EVALUATION.md](docs/BARRA_RISK_MODEL_EVALUATION.md)
 - Barra-style 風險模型實作：[docs/RISK_MODEL_IMPLEMENTATION.md](docs/RISK_MODEL_IMPLEMENTATION.md)
+- Pipeline 與執行紀錄：[docs/PIPELINE_SPEC.md](docs/PIPELINE_SPEC.md)
 - 還原價與減資／分割查核：[docs/PRICE_ADJUSTMENT_REVIEW.md](docs/PRICE_ADJUSTMENT_REVIEW.md)
 - 修正前後 pilot 差異：[docs/ADJUSTMENT_IMPACT.md](docs/ADJUSTMENT_IMPACT.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)
@@ -41,7 +42,7 @@
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
 | 交易策略庫（6 策略、regime A–E） | ✅ 組合層級 |
 | 回測引擎 Python P0 | ✅ 6 策略 18.2s → 3.97s，parity 一致 |
-| Barra-style 風險模型 | [~] reduced model 可跑；Size／公司行動／歸因已接入；驗收未通過 |
+| Barra-style 風險模型 | [~] reduced model 可跑；Size／公司行動／歸因已接入；驗收未通過；snapshot 與 Pipeline 日誌已接入 |
 | 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（183/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 
@@ -90,6 +91,7 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 - **技術指標**：SMA、布林、Ripster EMA Clouds、KD、RSI、MACD、成交量均線、波段高低點的參數與用途目錄；個股頁有 TradingView 風格「指標設定」抽屜；雙擊圖例可跳到該指標，參數變更即時預覽。
 - **交易策略**：策略目錄、搜尋／篩選、參數與狀態管理、市場型態 A–E 分級、個股訊號。
 - **風險模型**：reduced Barra-style 因子曝露、樣本外 bias、Ledoit-Wolf 基準與最近月歸因（prototype）。
+- **Pipeline**：唯讀流程頁，顯示 run／step 狀態、運算與 API 等待、限流、覆蓋進度、ETA 與目前 snapshot。
 - **宇宙**：97 檔成分、搜尋／排序／篩選、CSV 匯出、產業／入選原因／Q5 貢獻圖。
 - **操作台**：Selftest、lint、資料抓取、特徵、主版本檢定、穩健性；即時 log。
 - **參數**：`config/main.yaml` 唯讀檢視，null／未設定會高亮。

@@ -27,6 +27,7 @@ from typing import Any
 import pandas as pd
 
 from src.config import PROJECT_ROOT, Config
+from src.obs.runlog import record_api, record_wait
 from src.report import versions
 from src.schemas import (
     BENCHMARK_INDEX,
@@ -99,6 +100,7 @@ class FinMindClient:
         if cache.is_file():
             try:
                 payload = json.loads(cache.read_text(encoding="utf-8"))
+                record_api(duration_ms=0, status=200, cache_hit=True)
                 return payload.get("data", [])
             except json.JSONDecodeError:
                 cache.unlink(missing_ok=True)
@@ -113,14 +115,22 @@ class FinMindClient:
         last_error: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             self._throttle()
+            started = time.monotonic()
             try:
                 with urllib.request.urlopen(url, timeout=60) as response:
                     payload = json.loads(response.read().decode("utf-8"))
                 if payload.get("status") != 200:
+                    record_api(
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                        status=500,
+                    )
                     message = str(payload.get("msg", "unknown FinMind error"))
                     if "level is free" in message or "sponsor" in message.lower():
                         raise FinMindError(f"{dataset} 不在免費層：{message}")
                     raise FinMindError(message)
+                record_api(
+                    duration_ms=int((time.monotonic() - started) * 1000), status=200
+                )
                 cache.parent.mkdir(parents=True, exist_ok=True)
                 cache.write_text(
                     json.dumps(payload, ensure_ascii=False), encoding="utf-8"
@@ -129,6 +139,11 @@ class FinMindClient:
             except FinMindError:
                 raise
             except urllib.error.HTTPError as exc:
+                record_api(
+                    duration_ms=int((time.monotonic() - started) * 1000),
+                    status=exc.code,
+                    rate_limited=exc.code in {402, 429},
+                )
                 body = ""
                 try:
                     body = exc.read().decode("utf-8", errors="ignore")
@@ -143,18 +158,27 @@ class FinMindClient:
                     break
                 wait = min(60, 3 * (2 ** (attempt - 1)))
                 print(f"  retry {dataset}/{stock_id} in {wait}s: {exc}", flush=True)
+                record_wait("retry", wait * 1000)
                 time.sleep(wait)
             except (urllib.error.URLError, TimeoutError) as exc:
+                record_api(
+                    duration_ms=int((time.monotonic() - started) * 1000), status=0
+                )
                 last_error = exc
                 if attempt == self.max_retries:
                     break
                 wait = min(60, 3 * (2 ** (attempt - 1)))
                 print(f"  retry {dataset}/{stock_id} in {wait}s: {exc}", flush=True)
+                record_wait("retry", wait * 1000)
                 time.sleep(wait)
             except json.JSONDecodeError as exc:
+                record_api(
+                    duration_ms=int((time.monotonic() - started) * 1000), status=0
+                )
                 last_error = exc
                 if attempt == self.max_retries:
                     break
+                record_wait("retry", 2000)
                 time.sleep(2)
         raise FinMindError(f"{dataset}/{stock_id} 抓取失敗：{last_error}")
 
@@ -410,10 +434,12 @@ def _clean_prices(
     for column in ("open", "max", "min", "close"):
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame["Trading_Volume"] = pd.to_numeric(frame["Trading_Volume"], errors="coerce")
-    frame = frame.dropna(subset=["date", "close"]).sort_values("date")
-    # 無成交或價格為 0 的列無法交易，也不應參與報酬計算。
-    frame = frame[(frame["close"] > 0) & (frame["Trading_Volume"].fillna(0.0) > 0)]
-    if frame.empty:
+    frame = frame.dropna(subset=["date"]).sort_values("date")
+    # 價格 0 代表缺值／暫停交易，不可當成真實價格；保留日期但轉成 NaN，
+    # 讓日報酬在缺口後為 NaN，而不是跨缺口產生假報酬。
+    for column in ("open", "max", "min", "close"):
+        frame.loc[frame[column] <= 0, column] = pd.NA
+    if frame["close"].notna().sum() == 0:
         return pd.DataFrame()
 
     raw_close = frame["close"].copy()

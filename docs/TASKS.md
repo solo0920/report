@@ -13,7 +13,7 @@
 | D5 | 完整宇宙抓取的付費或分批策略 | OPEN | 免費層頻率限制，需多日分批 |
 | D6 | 協作範圍（一人或兩人） | OPEN | 規則見 AGENTS.md |
 | D7 | 主要資料源是否改官方 OpenAPI | **已決** | **不改**；TWSE／TAIFEX OpenAPI 無 2013–2024 歷史日資料；FinMind 維持 primary，OpenAPI 作驗證／宇宙 metadata，詳見 `docs/OPENAPI_EVALUATION.md` |
-| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model 已可跑；Size、公司行動與歸因已接入；等權 bias 1.192、市值加權 1.229，暫不可上線 |
+| D8 | Barra-style 多因子風險模型 | **原型已實作；驗收未通過** | reduced model、snapshot、Pipeline 日誌已接入；目前 snapshot 為 306 檔 incomplete，bias 1.509，暫不可上線 |
 
 ## 未完成工作總覽（2026-12-08）
 
@@ -74,6 +74,14 @@
 - [x] 209 檔快取重跑與對帳（0 筆 residual action jumps）
 - [ ] 2,218 檔完整宇宙抓取與對帳
 - [x] 以原參數重跑 `pilot_v1_adjusted`，與 `pilot_v1_method` 並列比較（結論不變）
+- [x] 1529 減資漏抓原因與補抓（402 at 1264、排序中斷）
+- [x] 零價格清理改為缺值；daily_prices OHLC 允許 nullable
+- [x] 手動資料快照（306 檔 incomplete）與版本摘要
+- [x] run／step 執行紀錄（JSONL）與 FinMind API 計時
+- [x] Pipeline 唯讀頁（`#/pipeline`、`GET /api/pipeline`）
+- [ ] True-gap classifier（7%／10% 分期、不得僅憑停牌／DR 放行）
+- [ ] 治理 coverage 補齊並凍結 complete snapshot
+- [ ] 模型頁（每模型一張卡）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout

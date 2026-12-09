@@ -400,6 +400,16 @@ def test_stock_pivots(client: TestClient) -> None:
     assert invalid.status_code == 400
 
 
+def test_pipeline_summary(client: TestClient) -> None:
+    response = client.get("/api/pipeline")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "stages" in payload
+    assert "coverage" in payload
+    assert len(payload["stages"]) >= 8
+    assert payload["coverage"]["universe_total"] > 0
+
+
 def test_risk_summary(client: TestClient) -> None:
     response = client.get("/api/risk")
     assert response.status_code == 200

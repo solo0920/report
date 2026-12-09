@@ -8,8 +8,9 @@
 | `pilot_v0/` | **已凍結**的 Pilot v0（97 檔、SPEC v2 方法）；不得覆寫 |
 | `pilot_v1_method/` | **已凍結**的方法修正版：持有至下次再平衡日開盤、TAIEX 報酬指數基準；tag `pilot-v1-method` |
 | `pilot_v1_adjusted/` | 公司行動參考價修正後重跑；未凍結，與 `pilot_v1_method` 並列比較 |
-| `risk_v1/` | Reduced Barra-style 風險模型輸出（prototype；等權 bias 1.192） |
+| `risk_v1/` | Reduced Barra-style 風險模型 live 診斷（資料移動中；最新為 306 檔） |
 | `risk_v1_pilot/` | Pilot 97 檔 + Size 的風險模型輸出（等權 bias 1.190） |
+| `risk_v1_snapshot_306/` | 以 306 檔 incomplete snapshot 重跑的風險模型（等權 bias 1.509；不可作基準） |
 | `dev/` | 預設開發輸出（`research.output_version = dev`） |
 | 其他版本 | 例如後續完整宇宙版本 |
 

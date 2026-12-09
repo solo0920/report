@@ -41,6 +41,7 @@ def _month_end(frame: pd.DataFrame, value: str) -> pd.DataFrame:
     data = frame.copy()
     data["date"] = pd.to_datetime(data["date"])
     data["month"] = data["date"].dt.to_period("M")
+    data = data.dropna(subset=[value])
     data = data.sort_values(["stock_id", "date"]).groupby(["stock_id", "month"]).tail(1)
     return data.pivot(index="month", columns="stock_id", values=value).sort_index()
 
@@ -73,9 +74,14 @@ def _raw_close(stock_ids: list[str]) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True).dropna(subset=["date", "close_raw"])
 
 
-def _shares() -> pd.DataFrame:
-    path = PROJECT_ROOT / "data" / "clean" / "shareholding.parquet"
-    if not path.is_file():
+def _shares(clean_dir: Path) -> pd.DataFrame:
+    paths = [
+        clean_dir / "shareholding.parquet",
+        clean_dir / "governance" / "shareholding.parquet",
+        PROJECT_ROOT / "data" / "clean" / "shareholding.parquet",
+    ]
+    path = next((item for item in paths if item.is_file()), None)
+    if path is None:
         return pd.DataFrame(columns=["stock_id", "date", "shares"])
     frame = pd.read_parquet(path)
     frame["date"] = pd.to_datetime(frame["date"])
@@ -136,7 +142,7 @@ def load_risk_data(
             industry = frame.set_index("stock_id")["industry"].astype("string")
 
     raw = _raw_close(list(close.columns))
-    shares = _shares()
+    shares = _shares(clean_dir)
     market_cap = pd.DataFrame(index=close.index, columns=close.columns, dtype=float)
     shares_available = not shares.empty
     if not raw.empty and not shares.empty:

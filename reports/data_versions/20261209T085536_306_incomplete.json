@@ -1,0 +1,29 @@
+{
+  "snapshot_id": "clean_full-20261209T085536+0800-8dc3f9f5",
+  "label": "306-incomplete-20261209",
+  "status": "incomplete",
+  "note": "夜間抓取至 306 檔；06:50 治理抓取 HTTP 402（股數 1445、公司行動 1264 中斷），coverage 不完整；僅作現況重現，不作模型基準。",
+  "created_at": "2026-12-09T08:55:36+08:00",
+  "frozen": true,
+  "frozen_at": "2026-12-09T08:55:36+08:00",
+  "frozen_reason": "夜間抓取至 306 檔；06:50 治理抓取 HTTP 402（股數 1445、公司行動 1264 中斷），coverage 不完整；僅作現況重現，不作模型基準。",
+  "source_clean_dir": "/Users/leesolomon/projects/report/data/clean_full",
+  "git_commit": "a820d87",
+  "config_hash": "3972a47f37cd63baa69b91ecc306edc8caff9f81f9f7076b2ae759352e285a4b",
+  "data_hash": "8dc3f9f5cd6ee7db986ed3b1401eef7bcb02296f42614be8afe6727b49e30ed8",
+  "coverage": {
+    "universe_total": 2218,
+    "clean_full_stocks": 306,
+    "shareholding_stocks": 231,
+    "shareholding_missing": 75,
+    "corporate_action_rows": 98,
+    "corporate_action_stocks": 68,
+    "corporate_action_coverage": "unknown（尚無逐檔 coverage ledger）"
+  },
+  "quality": {
+    "abnormal_count": 164,
+    "abnormal_stocks": 57,
+    "residual_action_jumps": 0
+  },
+  "manifest_path": "data/snapshots/clean_full/clean_full-20261209T085536+0800-8dc3f9f5/manifest.json"
+}

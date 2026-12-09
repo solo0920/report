@@ -4,7 +4,7 @@
 > 狀態：**架構、歸因與樣本外驗證已實作；驗收未通過，暫不可作正式風險預測。**
 > 這不是 Barra 官方模型，而是 Barra-style reduced model。
 >
-> **2026-12-09 08:20 更新：** `reports/risk_v1` 目前是 306 檔移動資料的診斷輸出；209 檔的 05:15 結果才是上一個可比較版本。模型調參已暫停，待 snapshot 機制完成。
+> **2026-12-09 09:10 更新：** `reports/risk_v1` 是 live 306 檔診斷；`reports/risk_v1_snapshot_306` 是 08:55 incomplete snapshot 的可重現重跑（等權 bias 1.509）。209 檔的 05:15 結果才是上一個可比較版本。模型調參仍暫停。
 
 ## 1. 模組架構
 
@@ -130,6 +130,8 @@ uv run python -m src.risk.run \
 
 > 306 檔版本的治理抓取在 06:50 遇到 HTTP 402（股數停在 1445、公司行動停在 1264），所以 coverage 不完整；此表只作資料版本影響的證據，不是模型比較。
 
+**08:55 凍結 snapshot 重跑：** 以 `--snapshot clean_full-20261209T085536+0800-8dc3f9f5` 重跑，等權 bias **1.509**、市值加權 1.233、2019–2022 1.613、2023–2024 0.879。07:20 的 1.213 是 08:05 批次更新前的資料；兩者不可直接比較，再次證明模型調參前必須固定 snapshot。
+
 
 **產業分組敏感度（診斷，尚未採用）：** 把 7 組擴到 12 組，驗證期平均 R² 約 0.23 → 0.28，市值加權 bias 1.229 → 1.191；但等權 bias 1.192 → 1.199，2019–2022／2023–2024 分期偏誤幾乎不變。結論：細分產業能提升解釋力與市值加權表現，但不是通過驗收的萬靈丹。
 
@@ -169,7 +171,13 @@ uv run python -m src.ingest.run
 # 用快取重建全市場 clean_full，不呼叫 API
 uv run python -m src.ingest.full_universe --rebuild-cache
 
-# 跑風險模型
+# 跑風險模型（指定 snapshot）
+uv run python -m src.risk.run \
+  --snapshot clean_full-20261209T085536+0800-8dc3f9f5 \
+  --start 2013-01-01 --end 2024-12-31 \
+  --output reports/risk_v1_snapshot_306
+
+# 或直接跑 live clean_full
 uv run python -m src.risk.run \
   --clean-dir data/clean_full \
   --start 2013-01-01 --end 2024-12-31 \
@@ -201,8 +209,8 @@ reports/risk_v1/
 2. Size 只有 184 檔有股數；free float 仍缺，不能算真正 free-float 市值。
 3. 財報 PIT 未完成，Value 只用 PBR／PER／殖利率，沒有完整 B/P、E/P 財報口徑。
 4. 產業為現行分類，非 PIT；只有 7 個大類，無法捕捉半導體／零組件／光電等次產業的共同變異。
-5. 樣本外 bias 未通過；2019–2022 低估、2023–2024 高估，顯示波動 regime 與共同風險仍未被模型捕捉。
-6. `clean_full` 有 112 筆 |日報酬| >11%（多為小型股／DR 真實跳空）；specific risk 以常態 EWMA 估計，對肥尾與流動性衝擊偏低。
+5. 樣本外 bias 未通過；目前 306 檔 snapshot 等權 1.509、2019–2022 1.613、2023–2024 0.879，顯示資料版本與共同風險都仍不穩定。
+6. `clean_full` 仍有 128 筆 |日報酬| >11%（zero-price 修正後由 164 降下）；specific risk 以常態 EWMA 估計，對肥尾與流動性衝擊偏低。
 7. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
 8. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
 

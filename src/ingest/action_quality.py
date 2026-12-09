@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import PROJECT_ROOT
+from src.obs.runlog import run as run_log
 
 
 def reconcile(clean_dir: Path, actions_path: Path) -> dict[str, object]:
@@ -58,11 +59,35 @@ def main() -> None:
     parser.add_argument("--actions", default="data/clean/corporate_actions.parquet")
     parser.add_argument("--output", default="reports/risk_v1/action_reconciliation.json")
     args = parser.parse_args()
-    result = reconcile(PROJECT_ROOT / args.clean_dir, PROJECT_ROOT / args.actions)
-    path = PROJECT_ROOT / args.output
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({key: value for key, value in result.items() if key != "top"}, ensure_ascii=False, indent=2))
+    with run_log(
+        "action_quality",
+        trigger="schedule",
+        metadata={"clean_dir": args.clean_dir, "actions": args.actions},
+    ) as logger:
+        with logger.step("reconcile", "validate"):
+            result = reconcile(
+                PROJECT_ROOT / args.clean_dir, PROJECT_ROOT / args.actions
+            )
+        path = PROJECT_ROOT / args.output
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        logger.finish(
+            counts={
+                "abnormal_count": result["abnormal_count"],
+                "abnormal_stocks": result["abnormal_stocks"],
+                "residual_action_jumps": len(result["residual_action_jumps"]),
+            },
+            artifacts=[str(path)],
+        )
+    print(
+        json.dumps(
+            {key: value for key, value in result.items() if key != "top"},
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

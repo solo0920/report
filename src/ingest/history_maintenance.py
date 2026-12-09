@@ -13,6 +13,7 @@ import argparse
 import fcntl
 import json
 import os
+from contextlib import AbstractContextManager, nullcontext
 from datetime import date
 from typing import Any, TextIO
 
@@ -31,6 +32,7 @@ from src.ingest.full_universe import (
     full_config,
     load_full_candidates,
 )
+from src.obs.runlog import RunLogger, run
 
 CHECK_PATH = PROJECT_ROOT / ".run" / "history_check.json"
 LOCK_PATH = PROJECT_ROOT / ".run" / "history_maintenance.lock"
@@ -50,6 +52,21 @@ KEYS = {
     "security_master": ["stock_id"],
     "benchmark_index": ["date"],
 }
+
+
+def _stock_count() -> int:
+    """目前 clean_full 的股票數；用來記錄本批新增檔數。"""
+    path = full_config(load_config()).resolve_path("paths.clean_dir") / "security_master.parquet"
+    if not path.is_file():
+        return 0
+    return int(pd.read_parquet(path, columns=["stock_id"])["stock_id"].nunique())
+
+
+def _step(
+    logger: RunLogger | None, name: str, stage: str
+) -> AbstractContextManager[Any]:
+    """有 logger 時建立 step，否則 no-op。"""
+    return logger.step(name, stage) if logger is not None else nullcontext()
 
 
 def _acquire_lock() -> TextIO | None:
@@ -225,22 +242,31 @@ def _merge_table(
     return merged.sort_values(present_keys).reset_index(drop=True) if present_keys else merged
 
 
-def run_incremental(cfg: Config, *, limit: int, codes: list[str] | None = None) -> int:
+def run_incremental(
+    cfg: Config,
+    *,
+    limit: int,
+    codes: list[str] | None = None,
+    logger: RunLogger | None = None,
+) -> int:
     """抓取並增量合併；回傳本次處理檔數。"""
-    batch = select_batch(cfg, limit=limit, codes=codes)
+    with _step(logger, "select_batch", "fetch"):
+        batch = select_batch(cfg, limit=limit, codes=codes)
     if batch.empty:
         print("沒有需要更新的標的", flush=True)
         return 0
     full_cfg = full_config(cfg)
     progress_path = full_cfg.resolve_path("data.raw_dir") / "full_progress.json"
     print(f"批次：{len(batch)} 檔（優先 stale，其次 missing）", flush=True)
-    collected = download_universe(
-        full_cfg,
-        batch,
-        progress_path=progress_path,
-        limit=len(batch),
-    )
-    fresh = build_clean_tables(full_cfg, batch, collected)
+    with _step(logger, "download_universe", "fetch"):
+        collected = download_universe(
+            full_cfg,
+            batch,
+            progress_path=progress_path,
+            limit=len(batch),
+        )
+    with _step(logger, "build_clean_tables", "clean"):
+        fresh = build_clean_tables(full_cfg, batch, collected)
     progress = (
         json.loads(progress_path.read_text(encoding="utf-8"))
         if progress_path.is_file()
@@ -250,28 +276,32 @@ def run_incremental(cfg: Config, *, limit: int, codes: list[str] | None = None) 
 
     clean = full_cfg.resolve_path("paths.clean_dir")
     tables: dict[str, pd.DataFrame] = {}
-    for name in TABLES:
-        path = clean / f"{name}.parquet"
-        existing = pd.read_parquet(path) if path.is_file() else pd.DataFrame()
-        if name == "benchmark_index":
-            tables[name] = existing
-            continue
-        tables[name] = _merge_table(existing, fresh.get(name, pd.DataFrame()), KEYS[name], processed_ids)
-    try:
-        tables["benchmark_index"] = build_benchmark_table(
-            full_cfg, download_benchmark(full_cfg)
+    with _step(logger, "merge_tables", "clean"):
+        for name in TABLES:
+            path = clean / f"{name}.parquet"
+            existing = pd.read_parquet(path) if path.is_file() else pd.DataFrame()
+            if name == "benchmark_index":
+                tables[name] = existing
+                continue
+            tables[name] = _merge_table(
+                existing, fresh.get(name, pd.DataFrame()), KEYS[name], processed_ids
+            )
+        try:
+            tables["benchmark_index"] = build_benchmark_table(
+                full_cfg, download_benchmark(full_cfg)
+            )
+        except Exception as exc:  # noqa: BLE001 - 基準更新失敗不阻斷個股批次
+            print(f"基準指數更新失敗，保留舊資料：{exc}", flush=True)
+    with _step(logger, "write_tables", "clean"):
+        write_clean_tables(full_cfg, tables)
+        write_data_quality_report(
+            full_cfg,
+            tables,
+            progress,
+            version="full_v1_dev",
+            scope="full",
+            universe_total=len(load_full_candidates(cfg)),
         )
-    except Exception as exc:  # noqa: BLE001 - 基準更新失敗不阻斷個股批次
-        print(f"基準指數更新失敗，保留舊資料：{exc}", flush=True)
-    write_clean_tables(full_cfg, tables)
-    write_data_quality_report(
-        full_cfg,
-        tables,
-        progress,
-        version="full_v1_dev",
-        scope="full",
-        universe_total=len(load_full_candidates(cfg)),
-    )
     print(
         f"增量更新完成：{len(processed_ids):,} 檔、"
         f"{len(tables['daily_prices']):,} 筆日行情",
@@ -313,20 +343,51 @@ def main() -> None:
             f"codes={len(codes) if codes else 'auto'}",
             flush=True,
         )
-        if args.fetch_only:
-            batch = select_batch(cfg, limit=max(0, args.limit), codes=codes or None)
-            if batch.empty:
-                print("沒有需要更新的標的", flush=True)
+        with run(
+            "fetch_full",
+            trigger="schedule",
+            metadata={
+                "end_date": end_date,
+                "limit": max(0, args.limit),
+                "codes": codes,
+            },
+        ) as logger:
+            if args.fetch_only:
+                with logger.step("select_batch", "fetch"):
+                    batch = select_batch(
+                        cfg, limit=max(0, args.limit), codes=codes or None
+                    )
+                if batch.empty:
+                    print("沒有需要更新的標的", flush=True)
+                    logger.finish(counts={"stocks_processed": 0})
+                    return
+                progress_path = (
+                    full_config(cfg).resolve_path("data.raw_dir") / "full_progress.json"
+                )
+                with logger.step("download_universe", "fetch"):
+                    download_universe(
+                        full_config(cfg),
+                        batch,
+                        progress_path=progress_path,
+                        limit=len(batch),
+                    )
+                logger.finish(counts={"stocks_processed": len(batch)})
                 return
-            progress_path = full_config(cfg).resolve_path("data.raw_dir") / "full_progress.json"
-            download_universe(
-                full_config(cfg),
-                batch,
-                progress_path=progress_path,
-                limit=len(batch),
+            before = _stock_count()
+            processed = run_incremental(
+                cfg,
+                limit=max(0, args.limit),
+                codes=codes or None,
+                logger=logger,
             )
-            return
-        run_incremental(cfg, limit=max(0, args.limit), codes=codes or None)
+            after = _stock_count()
+            logger.finish(
+                counts={
+                    "stocks_processed": processed,
+                    "stocks_added": max(0, after - before),
+                    "stocks_total": after,
+                }
+            )
     finally:
         lock.close()
 
