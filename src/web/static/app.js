@@ -1873,7 +1873,9 @@
               <p>數字由 report 自動讀取；結構、公式與限制來自 <code>config/models.yaml</code>；設計理由用手寫 Markdown。未通過的模型會明確標示，不把 prototype 寫成可上線。</p>
             </div>
             <div class="models-head-meta">
-              <div><span>gap flags</span><strong>${Number(payload.open_flags || 0).toLocaleString()}</strong><small>open，尚未 model-ready</small></div>
+              <div><span>data_ready</span><strong class="${payload.readiness?.data_ready ? "ok" : "warn"}">${payload.readiness?.data_ready ? "true" : "false"}</strong><small>資料條件</small></div>
+              <div><span>model_validated</span><strong class="${payload.readiness?.model_validated ? "ok" : "warn"}">${payload.readiness?.model_validated ? "true" : "false"}</strong><small>bias 驗收</small></div>
+              <div><span>gap flags</span><strong>${Number(payload.open_flags || 0).toLocaleString()}</strong><small>open，已排除</small></div>
               <div><span>模型數</span><strong>${(payload.models || []).length}</strong><small>風險模型＋基準</small></div>
             </div>
           </section>

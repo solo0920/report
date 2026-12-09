@@ -17,6 +17,7 @@
 | `risk_v1_snapshot_306_complete_nosize/` | 無 Size 對照（平均檔數 197.4；bias 1.171；生存者偏誤診斷） |
 | `risk_ablation/` | 固定 306 檔的資料處理 ablation（zero-price／actions／shares） |
 | `risk_diagnostics/` | 月度／年度 bias、半衰期敏感度、產業分布與 flags 對照 |
+| `checkpoints/` | 500／1,000／2,218 檔檢查點診斷 |
 | `data_quality/` | True-gap classifier v0：`gap_classification.csv`、`gap_summary.json`、`GAP_REVIEW.md` |
 | `dev/` | 預設開發輸出（`research.output_version = dev`） |
 | 其他版本 | 例如後續完整宇宙版本 |

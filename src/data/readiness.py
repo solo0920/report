@@ -151,41 +151,46 @@ def evaluate(
     lower = float(factor.get("lower", 0))
     upper = float(factor.get("upper", 0))
     bias_pass = bool(factor) and lower <= bias <= upper
-    checks = [
-        {
-            "id": "gap_affected_stock_month_ratio",
-            "label": "未解決 flags 影響的股票月份比例",
-            "value": gap_ratio,
-            "threshold": thresholds.get("max_gap_affected_stock_month_ratio", 0.01),
-            "pass": gap_ratio <= float(thresholds.get("max_gap_affected_stock_month_ratio", 0.01)),
-        },
-        {
-            "id": "missing_shares_stock_ratio",
-            "label": "無股數股票占比",
-            "value": missing_shares_ratio,
-            "threshold": thresholds.get("max_missing_shares_stock_ratio", 0.10),
-            "pass": missing_shares_ratio <= float(thresholds.get("max_missing_shares_stock_ratio", 0.10)),
-        },
-        {
-            "id": "industry_share_gap_pp",
-            "label": "樣本產業占比最大差距",
-            "value": industry_gap,
-            "threshold": thresholds.get("max_industry_share_gap_pp", 5.0),
-            "pass": industry_gap <= float(thresholds.get("max_industry_share_gap_pp", 5.0)),
-        },
-        {
-            "id": "validation_bias",
-            "label": "模型 bias 是否在驗收區間",
-            "value": bias,
-            "threshold": [lower, upper],
-            "pass": bias_pass,
-        },
+    data_checks = [
         {
             "id": "snapshot_complete",
             "label": "snapshot 是否 complete",
             "value": manifest.get("status"),
             "threshold": "complete",
             "pass": manifest.get("status") == "complete",
+        },
+        {
+            "id": "gap_affected_stock_month_ratio",
+            "label": "未解決 flags 影響的股票月份比例",
+            "value": gap_ratio,
+            "threshold": thresholds.get("max_gap_affected_stock_month_ratio", 0.01),
+            "pass": gap_ratio
+            <= float(thresholds.get("max_gap_affected_stock_month_ratio", 0.01)),
+        },
+        {
+            "id": "missing_shares_stock_ratio",
+            "label": "無股數股票占比",
+            "value": missing_shares_ratio,
+            "threshold": thresholds.get("max_missing_shares_stock_ratio", 0.10),
+            "pass": missing_shares_ratio
+            <= float(thresholds.get("max_missing_shares_stock_ratio", 0.10)),
+        },
+        {
+            "id": "industry_share_gap_pp",
+            "label": "樣本產業占比最大差距",
+            "value": industry_gap,
+            "threshold": thresholds.get("max_industry_share_gap_pp", 5.0),
+            "pass": industry_gap
+            <= float(thresholds.get("max_industry_share_gap_pp", 5.0)),
+        },
+    ]
+    model_checks = [
+        {
+            "id": "validation_bias",
+            "label": "模型 bias 是否在驗收區間",
+            "value": bias,
+            "threshold": [lower, upper],
+            "pass": bias_pass,
         },
         {
             "id": "holdout_unused",
@@ -195,6 +200,9 @@ def evaluate(
             "pass": True,
         },
     ]
+    checks = [*data_checks, *model_checks]
+    data_ready = all(item["pass"] for item in data_checks)
+    model_validated = all(item["pass"] for item in model_checks)
     warnings = []
     if shares_missing.get("delisted_share") is not None and shares_missing["delisted_share"] >= 0.8:
         warnings.append(
@@ -204,7 +212,11 @@ def evaluate(
         )
     return {
         "snapshot_id": sid,
-        "model_ready": all(item["pass"] for item in checks),
+        "data_ready": data_ready,
+        "model_validated": model_validated,
+        "model_ready": data_ready and model_validated,
+        "data_checks": data_checks,
+        "model_checks": model_checks,
         "checks": checks,
         "warnings": warnings,
         "missing_shares": shares_missing,

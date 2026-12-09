@@ -1,6 +1,6 @@
 # Barra-style 風險模型（reduced）
 
-產生時間：2026-12-09T15:04:41.283785
+產生時間：2026-12-09T15:18:38.608224
 資料：`/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747` · 2013-01-01–2024-12-31
 - Snapshot：`clean_full-20261209T104354+0800-a07ba747`（status=complete）
 - Data hash：`a07ba747f02844b338775bc327cb748754206977ff7160ad5fb3e70b18cf46ff`
@@ -75,5 +75,7 @@
 - 曝露已落後一期，避免同月 look-ahead；因子報酬以月底曝露解釋次月報酬。
 - 若 `shares_available=False`，Size 被移除；不能稱為完整 Barra-style。
 - 公司行動已套用到 pilot 與 306 檔快取；2,218 檔候選仍需逐檔確認。
+- 177 筆 open/data-error flags 預設排除；若含真實極端行情，會低估尾端風險（bias 可能偏小）。
+- Size 保留；無 Size 對照只作診斷，不因 bias 數字取捨。
 - 驗證區間依月數變動；24 個月檢定力弱。
 - 隨機組合的 bias 分布是描述性壓力檢定，不是獨立統計檢定。

@@ -10,6 +10,7 @@ import yaml
 from fastapi import APIRouter
 
 from src.config import PROJECT_ROOT
+from src.data.readiness import evaluate
 
 router = APIRouter()
 CONFIG_PATH = PROJECT_ROOT / "config" / "models.yaml"
@@ -120,7 +121,20 @@ def payload() -> dict[str, Any]:
                 },
             }
         )
-    return {"generated_at": report_generated_at(), "open_flags": open_flags, "models": cards}
+    readiness = {}
+    if cards:
+        report_path = str(cards[0].get("report_path") or "")
+        if report_path:
+            readiness = evaluate(
+                snapshot_id=cards[0].get("snapshot_id"),
+                report=report_path,
+            )
+    return {
+        "generated_at": report_generated_at(),
+        "open_flags": open_flags,
+        "models": cards,
+        "readiness": readiness,
+    }
 
 
 def report_generated_at() -> str:

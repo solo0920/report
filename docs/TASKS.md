@@ -94,6 +94,7 @@
 - [x] 風險模型診斷：資料 ablation、年度 bias、半衰期、樣本分布
 - [ ] 決定 g12 是否升為預設；等 model_ready
 - [x] 預先登記兩個結構性候選（日頻因子報酬、波動 regime 調整）
+- [x] 設定 500／1,000／2,218 檢查點（`scripts/checkpoint_full.sh`）
 - [ ] 樣本代表性改善後，只在驗證期各評估一次
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [ ] 1566 發行股數空白原因與替代資料

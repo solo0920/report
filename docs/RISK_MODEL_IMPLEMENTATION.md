@@ -4,7 +4,7 @@
 > 狀態：**架構、歸因與樣本外驗證已實作；驗收未通過，暫不可作正式風險預測。**
 > 這不是 Barra 官方模型，而是 Barra-style reduced model。
 >
-> **2026-12-09 11:00 更新：** 最新 snapshot `clean_full-20261209T104354+0800-a07ba747` 為 **complete**（公司行動／股數 306/306 已查），但 `model_ready=false`：177 筆 gap flags 仍 open。預設風險報告已改為**排除 open/data-error flags**：等權 bias **1.219**、平均檔數 191.6。模型仍不能上線，調參暫停。量化門檻見 `docs/MODEL_READINESS.md`。
+> **2026-12-09 11:00 更新：** 最新 snapshot `clean_full-20261209T104354+0800-a07ba747` 為 **complete**（公司行動／股數 306/306 已查），但 `data_ready=false`（產業代表性不足）且 `model_validated=false`（bias 1.219），`model_ready=false`。預設風險報告已改為**排除 open/data-error flags**：等權 bias **1.219**、平均檔數 191.6。模型仍不能上線，調參暫停。量化門檻分為 `data_ready` 與 `model_validated`，見 `docs/MODEL_READINESS.md`。
 
 ## 1. 模組架構
 
@@ -216,7 +216,7 @@ reports/risk_v1/
 ## 8. 目前限制
 
 1. 全市場快取只有 306 檔（候選 2,218 檔）；樣本偏傳產、少電子。新抓取已改為分層隨機，但舊 306 檔不會因改程式自動有代表性。
-2. Size 有 281/306 檔股數；25 檔無股數中 24 檔是下市股，free float 仍缺。
+2. Size 有 281/306 檔股數；25 檔無股數中 24 檔是下市股。Size 保留，不以 bias 取捨；無 Size 版本只作診斷。free float 仍缺。
 3. 財報 PIT 未完成，Value 只用 PBR／PER／殖利率，沒有完整 B/P、E/P 財報口徑。
 4. 產業為現行分類，非 PIT；只有 7 個大類，無法捕捉半導體／零組件／光電等次產業的共同變異。
 5. 樣本外 bias 未通過；目前 complete snapshot 排除 flags 等權 1.219、2019–2022 1.298、2023–2024 0.688。bias 對樣本組成敏感，1.5 → 1.22 主要是 Size 覆蓋讓平均檔數 155 → 192，不是模型本身改善。

@@ -1,0 +1,3 @@
+# 資料擴充檢查點；中途只看覆蓋率與樣本代表性，不在檢查點之間解讀 bias。
+checkpoints: [500, 1000, 2218]
+report_dir: reports/checkpoints
