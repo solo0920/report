@@ -1148,8 +1148,6 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
     </section>
     <section id="stock-technical" class="stock-panel active">
       <div id="stock-chart" class="stock-chart"></div>
-      <div id="stock-volume" class="stock-volume"></div>
-      <div id="stock-oscillator" class="stock-oscillator"></div>
       <div class="stock-controls">
         <span>週期</span>
         <button type="button" data-stock-freq="D" class="active">日</button>

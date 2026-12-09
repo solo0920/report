@@ -21,9 +21,7 @@ h2 { font-size: 15px; margin: 24px 0 10px; color: #cbd5e1; }
 .stock-tabs button.active { color: #5eead4; border-bottom-color: #5eead4; }
 .stock-panel { display: none; }
 .stock-panel.active { display: block; }
-.stock-chart { position: relative; width: 100%; height: 420px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; }
-.stock-volume { width: 100%; height: 130px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; margin-top: 10px; }
-.stock-oscillator { width: 100%; height: 170px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; margin-top: 10px; }
+.stock-chart { position: relative; width: 100%; height: 960px; border: 1px solid #1f2a37; border-radius: 12px; overflow: hidden; background: #0b1119; }
 .stock-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 18px; }
 .stock-card { background: #0b1119; border: 1px solid #1f2a37; border-radius: 12px; padding: 13px; }
 .stock-card span { display: block; color: #64748b; font-size: 10px; letter-spacing: .04em; }

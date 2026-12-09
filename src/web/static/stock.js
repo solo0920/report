@@ -11,7 +11,7 @@
     profile: null,
     fundamentals: null,
     events: [],
-    charts: { price: null, volume: null, oscillator: null },
+    charts: { price: null },
     technicalLoaded: false,
     financialLoaded: false,
     pendingLocate: null,
@@ -368,16 +368,24 @@
   }
 
   function resizeCharts() {
-    for (const [key, chart] of Object.entries(state.charts)) {
-      if (!chart) continue;
-      const element = key === "price" ? $("#stock-chart") : key === "volume" ? $("#stock-volume") : $("#stock-oscillator");
-      if (element && element.clientWidth > 0) chart.applyOptions({ width: element.clientWidth });
+    const chart = state.charts.price;
+    const element = $("#stock-chart");
+    if (chart && element && element.clientWidth > 0) {
+      chart.applyOptions({ width: element.clientWidth });
     }
   }
 
   function baseOptions(height, textColor = "#8b98a9") {
     return {
-      layout: { background: { color: "#0b1119" }, textColor, attributionLogo: true },
+      layout: {
+        background: { color: "#0b1119" },
+        textColor,
+        attributionLogo: true,
+        panes: {
+          separatorColor: "#1f2a37",
+          separatorHoverColor: "rgba(94,234,212,.15)",
+        },
+      },
       grid: { vertLines: { color: "#1f2a37" }, horzLines: { color: "#1f2a37" } },
       rightPriceScale: { borderColor: "#1f2a37" },
       timeScale: { borderColor: "#1f2a37", timeVisible: false },
@@ -386,10 +394,10 @@
     };
   }
 
-  function lineSeries(chart, color, width = 1, tab = "") {
+  function lineSeries(chart, color, width = 1, tab = "", paneIndex = 0) {
     const series = chart.addSeries(LightweightCharts.LineSeries, {
       color, lineWidth: width, priceLineVisible: false, lastValueVisible: false,
-    });
+    }, paneIndex);
     if (tab) state.seriesTabs.set(series, tab);
     return series;
   }
@@ -495,7 +503,11 @@
     state.pivotPrimitive = null;
     const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
 
-    const priceChart = LightweightCharts.createChart($("#stock-chart"), baseOptions(420, "#e6edf3"));
+    const chartElement = $("#stock-chart");
+    const chartOptions = baseOptions(960, "#e6edf3");
+    chartOptions.autoSize = false;
+    chartOptions.width = chartElement.clientWidth;
+    const priceChart = LightweightCharts.createChart(chartElement, chartOptions);
     const candle = priceChart.addSeries(LightweightCharts.CandlestickSeries, {
       upColor: "#5eead4", downColor: "#fb7185", borderVisible: false,
       wickUpColor: "#5eead4", wickDownColor: "#fb7185",
@@ -550,43 +562,37 @@
     state.charts.price = priceChart;
     priceChart.subscribeDblClick(handleIndicatorDblClick);
 
-    const volumeChart = LightweightCharts.createChart($("#stock-volume"), baseOptions(130));
-    const volume = volumeChart.addSeries(LightweightCharts.HistogramSeries, {
+    const volume = priceChart.addSeries(LightweightCharts.HistogramSeries, {
       priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false,
-    });
+    }, 1);
     volume.setData(rows.map((row) => ({
       time: iso(row.date), value: row.volume,
       color: row.close >= row.open ? "#134e4a" : "#7f1d1d",
     })));
-    const volumeMa = lineSeries(volumeChart, "#fbbf24", 1, "volume");
+    const volumeMa = lineSeries(priceChart, "#fbbf24", 1, "volume", 1);
     volumeMa.setData(rows.map((row) => {
       const value = indicatorByDate.get(iso(row.date))?.volume_ma;
       return value === null || value === undefined ? null : { time: iso(row.date), value };
     }).filter(Boolean));
-    state.charts.volume = volumeChart;
-    volumeChart.subscribeDblClick(handleIndicatorDblClick);
 
-    const oscillatorChart = $("#stock-oscillator")
-      ? LightweightCharts.createChart($("#stock-oscillator"), baseOptions(170))
-      : null;
-    if (oscillatorChart && state.osc === "kd") {
+    if (state.osc === "kd") {
       for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
-        const line = lineSeries(oscillatorChart, color, 1.2, "kd");
+        const line = lineSeries(priceChart, color, 1.2, "kd", 2);
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
         }).filter(Boolean));
       }
-    } else if (oscillatorChart && state.osc === "rsi") {
-      const line = lineSeries(oscillatorChart, "#c084fc", 1.2, "rsi");
+    } else if (state.osc === "rsi") {
+      const line = lineSeries(priceChart, "#c084fc", 1.2, "rsi", 2);
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.rsi;
         return value === null || value === undefined ? null : { time: iso(row.date), value };
       }).filter(Boolean));
-    } else if (oscillatorChart && state.osc === "macd") {
-      const histogram = oscillatorChart.addSeries(LightweightCharts.HistogramSeries, {
+    } else if (state.osc === "macd") {
+      const histogram = priceChart.addSeries(LightweightCharts.HistogramSeries, {
         priceLineVisible: false, lastValueVisible: false,
-      });
+      }, 2);
       histogram.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.histogram;
         return value === null || value === undefined ? null : {
@@ -595,15 +601,22 @@
         };
       }).filter(Boolean));
       for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
-        const line = lineSeries(oscillatorChart, color, 1.1, "macd");
+        const line = lineSeries(priceChart, color, 1.1, "macd", 2);
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
         }).filter(Boolean));
       }
     }
-    state.charts.oscillator = oscillatorChart;
-    if (oscillatorChart) oscillatorChart.subscribeDblClick(handleIndicatorDblClick);
+    const setPaneHeights = () => {
+      const panes = priceChart.panes();
+      // 順序會影響分配；先副圖、最後主圖，避免 volume 被壓成細條。
+      if (panes[2]) panes[2].setHeight(150);
+      if (panes[1]) panes[1].setHeight(120);
+      if (panes[0]) panes[0].setHeight(660);
+    };
+    setTimeout(setPaneHeights, 80);
+    setTimeout(setPaneHeights, 400);
     $("#stock-chart-note").textContent = `${rows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
     const legend = [];
     if (state.overlays.has("sma")) {
