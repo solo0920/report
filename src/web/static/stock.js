@@ -25,7 +25,11 @@
     indicatorTab: "sma",
     settingsTimer: null,
     seriesTabs: new Map(),
-    emaCloudCleanup: null,
+    emaCloud: null,
+    seriesGroups: {},
+    smaKeys: [],
+    pivotMarkers: [],
+    technicalRows: [],
     volumeVisible: true,
     volumeSeries: [],
     quickOpen: false,
@@ -534,9 +538,9 @@
   }
 
   function destroyCharts() {
-    if (state.emaCloudCleanup) {
-      state.emaCloudCleanup();
-      state.emaCloudCleanup = null;
+    if (state.emaCloud?.cleanup) {
+      state.emaCloud.cleanup();
+      state.emaCloud = null;
     }
     for (const key of Object.keys(state.charts)) {
       if (state.charts[key]) {
@@ -544,6 +548,10 @@
         state.charts[key] = null;
       }
     }
+    state.seriesGroups = {};
+    state.volumeSeries = [];
+    state.pivotPrimitive = null;
+    state.pivotMarkers = [];
   }
 
   const CHART_ASPECT = 1.6;
@@ -562,6 +570,7 @@
       const panes = chart.panes();
       if (panes[1]) panes[1].setHeight(150);
       if (panes[0]) panes[0].setHeight(Math.max(320, height - 150));
+      state.emaCloud?.redraw?.();
     }
   }
 
@@ -636,9 +645,9 @@
         return { time: iso(row.date), short: Number(shortValue), long: Number(longValue) };
       }).filter(Boolean);
       if (!points.length) return null;
-      const shortLine = lineSeries(priceChart, state.emaLines ? style.short : "rgba(0,0,0,0)", 1, "ema_clouds");
+      const shortLine = lineSeries(priceChart, style.short, 1, "ema_clouds");
       shortLine.setData(points.map((point) => ({ time: point.time, value: point.short })));
-      const longLine = lineSeries(priceChart, state.emaLines ? style.long : "rgba(0,0,0,0)", 2, "ema_clouds");
+      const longLine = lineSeries(priceChart, style.long, 2, "ema_clouds");
       longLine.setData(points.map((point) => ({ time: point.time, value: point.long })));
       series.push(shortLine, longLine);
       return { points, style, shortWindow, longWindow };
@@ -688,17 +697,24 @@
     window.addEventListener("resize", redraw);
     window.requestAnimationFrame(redraw);
 
-    return () => {
-      priceChart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
-      window.removeEventListener("resize", redraw);
-      svg.remove();
+    return {
+      cleanup: () => {
+        priceChart.timeScale().unsubscribeVisibleLogicalRangeChange(redraw);
+        window.removeEventListener("resize", redraw);
+        svg.remove();
+      },
+      lines: series,
+      svg,
+      redraw,
     };
   }
 
   function drawTechnicals(rows, indicators, pivots = []) {
     destroyCharts();
+    state.technicalRows = rows;
     state.seriesTabs = new Map();
     state.pivotPrimitive = null;
+    state.seriesGroups = { sma: [], bollinger: [], kd: [], rsi: [], macd: [] };
     const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
 
     const chartElement = $("#stock-chart");
@@ -749,83 +765,97 @@
     });
     state.candleSeries = candle;
     state.markerPrimitive = null;
-    if (state.pivots && pivots.length) {
-      const valid = new Set(rows.map((row) => iso(row.date)));
-      const markers = pivots
-        .filter((pivot) => valid.has(iso(pivot.date)))
-        .map((pivot) => ({
-          time: iso(pivot.date),
-          position: pivot.type === "high" ? "aboveBar" : "belowBar",
-          color: pivot.type === "high" ? "#fbbf24" : "#5eead4",
-          shape: pivot.type === "high" ? "arrowDown" : "arrowUp",
-          text: num(pivot.price, 2),
-        }));
-      state.pivotPrimitive = LightweightCharts.createSeriesMarkers(candle, markers);
+    const valid = new Set(rows.map((row) => iso(row.date)));
+    state.pivotMarkers = pivots
+      .filter((pivot) => valid.has(iso(pivot.date)))
+      .map((pivot) => ({
+        time: iso(pivot.date),
+        position: pivot.type === "high" ? "aboveBar" : "belowBar",
+        color: pivot.type === "high" ? "#fbbf24" : "#5eead4",
+        shape: pivot.type === "high" ? "arrowDown" : "arrowUp",
+        text: num(pivot.price, 2),
+      }));
+    if (state.pivotMarkers.length) {
+      state.pivotPrimitive = LightweightCharts.createSeriesMarkers(
+        candle,
+        state.pivots ? state.pivotMarkers : [],
+      );
     }
 
-    const overlaySeries = [];
     const smaKeys = Object.keys(indicators[0] || {})
       .filter((key) => /^sma_\d+$/.test(key))
       .sort((a, b) => Number(a.split("_")[1]) - Number(b.split("_")[1]));
+    state.smaKeys = smaKeys;
     const smaColors = ["#fbbf24", "#60a5fa", "#c084fc", "#34d399", "#f472b6"];
-    if (state.overlays.has("sma")) {
-      smaKeys.forEach((key, index) => {
-        const line = lineSeries(priceChart, smaColors[index % smaColors.length], 1, "sma");
-        line.setData(rows.map((row) => {
-          const value = indicatorByDate.get(iso(row.date))?.[key];
-          return value === null || value === undefined ? null : { time: iso(row.date), value };
-        }).filter(Boolean));
-        overlaySeries.push(line);
-      });
+    const smaVisible = state.overlays.has("sma");
+    smaKeys.forEach((key, index) => {
+      const line = lineSeries(priceChart, smaColors[index % smaColors.length], 1, "sma");
+      line.setData(rows.map((row) => {
+        const value = indicatorByDate.get(iso(row.date))?.[key];
+        return value === null || value === undefined ? null : { time: iso(row.date), value };
+      }).filter(Boolean));
+      line.applyOptions({ visible: smaVisible });
+      state.seriesGroups.sma.push(line);
+    });
+    const bollVisible = state.overlays.has("bollinger");
+    for (const [key, color] of [["boll_upper", "#94a3b8"], ["boll_middle", "#64748b"], ["boll_lower", "#94a3b8"]]) {
+      const line = lineSeries(priceChart, color, 1, "bollinger");
+      line.setData(rows.map((row) => {
+        const value = indicatorByDate.get(iso(row.date))?.[key];
+        return value === null || value === undefined ? null : { time: iso(row.date), value };
+      }).filter(Boolean));
+      line.applyOptions({ visible: bollVisible });
+      state.seriesGroups.bollinger.push(line);
     }
-    if (state.overlays.has("bollinger")) {
-      for (const [key, color] of [["boll_upper", "#94a3b8"], ["boll_middle", "#64748b"], ["boll_lower", "#94a3b8"]]) {
-        const line = lineSeries(priceChart, color, 1, "bollinger");
-        line.setData(rows.map((row) => {
-          const value = indicatorByDate.get(iso(row.date))?.[key];
-          return value === null || value === undefined ? null : { time: iso(row.date), value };
-        }).filter(Boolean));
-        overlaySeries.push(line);
-      }
-    }
-    if (state.overlays.has("ema_clouds")) {
-      state.emaCloudCleanup = drawEmaClouds(priceChart, candle, rows, indicatorByDate, state.params);
+    state.emaCloud = drawEmaClouds(priceChart, candle, rows, indicatorByDate, state.params);
+    if (state.emaCloud) {
+      const cloudVisible = state.overlays.has("ema_clouds");
+      state.emaCloud.lines.forEach((line) => line.applyOptions({ visible: cloudVisible && state.emaLines }));
+      state.emaCloud.svg.style.display = cloudVisible ? "" : "none";
+      if (cloudVisible) state.emaCloud.redraw();
     }
     state.charts.price = priceChart;
     priceChart.subscribeDblClick(handleIndicatorDblClick);
 
-    if (state.osc === "kd") {
-      for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
-        const line = lineSeries(priceChart, color, 1.2, "kd", 1);
-        line.setData(rows.map((row) => {
-          const value = indicatorByDate.get(iso(row.date))?.[key];
-          return value === null || value === undefined ? null : { time: iso(row.date), value };
-        }).filter(Boolean));
-      }
-    } else if (state.osc === "rsi") {
-      const line = lineSeries(priceChart, "#c084fc", 1.2, "rsi", 1);
+    const kdVisible = state.osc === "kd";
+    for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
+      const line = lineSeries(priceChart, color, 1.2, "kd", 1);
       line.setData(rows.map((row) => {
-        const value = indicatorByDate.get(iso(row.date))?.rsi;
+        const value = indicatorByDate.get(iso(row.date))?.[key];
         return value === null || value === undefined ? null : { time: iso(row.date), value };
       }).filter(Boolean));
-    } else if (state.osc === "macd") {
-      const histogram = priceChart.addSeries(LightweightCharts.HistogramSeries, {
-        priceLineVisible: false, lastValueVisible: false,
-      }, 1);
-      histogram.setData(rows.map((row) => {
-        const value = indicatorByDate.get(iso(row.date))?.histogram;
-        return value === null || value === undefined ? null : {
-          time: iso(row.date), value,
-          color: value >= 0 ? "#134e4a" : "#7f1d1d",
-        };
+      line.applyOptions({ visible: kdVisible });
+      state.seriesGroups.kd.push(line);
+    }
+    const rsiVisible = state.osc === "rsi";
+    const rsiLine = lineSeries(priceChart, "#c084fc", 1.2, "rsi", 1);
+    rsiLine.setData(rows.map((row) => {
+      const value = indicatorByDate.get(iso(row.date))?.rsi;
+      return value === null || value === undefined ? null : { time: iso(row.date), value };
+    }).filter(Boolean));
+    rsiLine.applyOptions({ visible: rsiVisible });
+    state.seriesGroups.rsi.push(rsiLine);
+    const macdVisible = state.osc === "macd";
+    const histogram = priceChart.addSeries(LightweightCharts.HistogramSeries, {
+      priceLineVisible: false, lastValueVisible: false,
+    }, 1);
+    histogram.setData(rows.map((row) => {
+      const value = indicatorByDate.get(iso(row.date))?.histogram;
+      return value === null || value === undefined ? null : {
+        time: iso(row.date), value,
+        color: value >= 0 ? "#134e4a" : "#7f1d1d",
+      };
+    }).filter(Boolean));
+    histogram.applyOptions({ visible: macdVisible });
+    state.seriesGroups.macd.push(histogram);
+    for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
+      const line = lineSeries(priceChart, color, 1.1, "macd", 1);
+      line.setData(rows.map((row) => {
+        const value = indicatorByDate.get(iso(row.date))?.[key];
+        return value === null || value === undefined ? null : { time: iso(row.date), value };
       }).filter(Boolean));
-      for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
-        const line = lineSeries(priceChart, color, 1.1, "macd", 1);
-        line.setData(rows.map((row) => {
-          const value = indicatorByDate.get(iso(row.date))?.[key];
-          return value === null || value === undefined ? null : { time: iso(row.date), value };
-        }).filter(Boolean));
-      }
+      line.applyOptions({ visible: macdVisible });
+      state.seriesGroups.macd.push(line);
     }
     const setPaneHeights = () => {
       const panes = priceChart.panes();
@@ -835,11 +865,21 @@
     setTimeout(setPaneHeights, 80);
     setTimeout(setPaneHeights, 400);
     $("#stock-chart-note").textContent = `${rows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
+    renderLegend();
+    if (state.pendingLocate) {
+      const date = state.pendingLocate;
+      state.pendingLocate = null;
+      applyLocate(date);
+    }
+    if (state.strategyKey) loadStrategySignals();
+  }
+
+  function renderLegend() {
     const params = state.params || DEFAULT_PARAMS;
     const legend = [];
-    if (state.overlays.has("sma")) {
-      const windows = smaKeys.map((key) => key.split("_")[1]).join(" / ");
-      legend.push([smaColors[0], `SMA ${windows}`, "sma"]);
+    if (state.overlays.has("sma") && state.smaKeys.length) {
+      const windows = state.smaKeys.map((key) => key.split("_")[1]).join(" / ");
+      legend.push(["#fbbf24", `SMA ${windows}`, "sma"]);
     }
     if (state.overlays.has("bollinger")) {
       legend.push(["#94a3b8", `BOLL ${params.bollWindow} / ${params.bollStd}σ`, "bollinger"]);
@@ -857,12 +897,35 @@
     if (legendRoot) {
       legendRoot.innerHTML = legend.map(([color, label, tab]) => `<span class="legend-item" data-legend-tab="${esc(tab)}" title="雙擊開啟指標設定"${tab === "volume" && !state.volumeVisible ? " hidden" : ""}><i style="background:${color}"></i>${esc(label)}</span>`).join("");
     }
-    if (state.pendingLocate) {
-      const date = state.pendingLocate;
-      state.pendingLocate = null;
-      applyLocate(date);
+  }
+
+  function applyIndicatorState() {
+    if (!state.charts.price) {
+      loadTechnical();
+      return;
     }
-    if (state.strategyKey) loadStrategySignals();
+    const groups = state.seriesGroups || {};
+    const smaVisible = state.overlays.has("sma");
+    (groups.sma || []).forEach((series) => series.applyOptions({ visible: smaVisible }));
+    const bollVisible = state.overlays.has("bollinger");
+    (groups.bollinger || []).forEach((series) => series.applyOptions({ visible: bollVisible }));
+    if (state.emaCloud) {
+      const cloudVisible = state.overlays.has("ema_clouds");
+      state.emaCloud.lines.forEach((series) => series.applyOptions({
+        visible: cloudVisible && state.emaLines,
+      }));
+      state.emaCloud.svg.style.display = cloudVisible ? "" : "none";
+      if (cloudVisible) state.emaCloud.redraw();
+    }
+    ["kd", "rsi", "macd"].forEach((key) => {
+      const visible = state.osc === key;
+      (groups[key] || []).forEach((series) => series.applyOptions({ visible }));
+    });
+    if (state.pivotPrimitive) {
+      state.pivotPrimitive.setMarkers(state.pivots ? state.pivotMarkers : []);
+    }
+    $("#stock-chart-note").textContent = `${state.technicalRows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
+    renderLegend();
   }
 
   function readEmaPairs() {
@@ -1070,9 +1133,8 @@
   }
 
   async function loadTechnical() {
-    const names = new Set(["kd", "rsi", "macd", "volume_ma"]);
-    for (const overlay of state.overlays) names.add(overlay);
-    names.add(state.osc);
+    // 一次抓齊所有指標；toggle 只切換 series 可見性，不重建整張圖。
+    const names = new Set(["sma", "bollinger", "ema_clouds", "kd", "rsi", "macd", "volume_ma"]);
     let params;
     try {
       params = readParams();
@@ -1083,9 +1145,9 @@
     }
     $("#stock-chart-note").textContent = "載入中…";
     try {
-      const pivotsPromise = state.pivots
-        ? api(`/api/stocks/${code}/pivots?left=${params.pivotLeft}&right=${params.pivotRight}&limit=160`)
-        : Promise.resolve({ rows: [] });
+      const pivotsPromise = api(
+        `/api/stocks/${code}/pivots?left=${params.pivotLeft}&right=${params.pivotRight}&limit=160`,
+      );
       const [price, indicators, pivots] = await Promise.all([
         api(`/api/stocks/${code}/ohlcv?freq=${state.freq}&limit=2000`),
         api(`/api/stocks/${code}/indicators?names=${encodeURIComponent([...names].join(","))}&limit=2000&${paramQuery(params)}`),
@@ -1431,32 +1493,28 @@
         if (state.overlays.has(key)) state.overlays.delete(key);
         else state.overlays.add(key);
         button.classList.toggle("active", state.overlays.has(key));
-        state.technicalLoaded = true;
-        loadTechnical();
+        applyIndicatorState();
       });
     });
     document.querySelectorAll("[data-stock-osc]").forEach((button) => {
       button.addEventListener("click", () => {
         state.osc = button.dataset.stockOsc;
         document.querySelectorAll("[data-stock-osc]").forEach((item) => item.classList.toggle("active", item === button));
-        state.technicalLoaded = true;
-        loadTechnical();
+        applyIndicatorState();
       });
     });
     document.querySelectorAll("[data-stock-ema-lines]").forEach((button) => {
       button.addEventListener("click", () => {
         state.emaLines = !state.emaLines;
         button.classList.toggle("active", state.emaLines);
-        state.technicalLoaded = true;
-        loadTechnical();
+        applyIndicatorState();
       });
     });
     document.querySelectorAll("[data-stock-pivot]").forEach((button) => {
       button.addEventListener("click", () => {
         state.pivots = !state.pivots;
         button.classList.toggle("active", state.pivots);
-        state.technicalLoaded = true;
-        loadTechnical();
+        applyIndicatorState();
       });
     });
     document.querySelectorAll("[data-stock-volume]").forEach((button) => {
@@ -1464,9 +1522,7 @@
         state.volumeVisible = !state.volumeVisible;
         button.classList.toggle("active", state.volumeVisible);
         state.volumeSeries.forEach((series) => series.applyOptions({ visible: state.volumeVisible }));
-        document.querySelectorAll('#stock-legend [data-legend-tab="volume"]').forEach((item) => {
-          item.hidden = !state.volumeVisible;
-        });
+        renderLegend();
       });
     });
     document.querySelectorAll("[data-event-type]").forEach((button) => {
