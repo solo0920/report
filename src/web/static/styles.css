@@ -924,8 +924,7 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .flow-canvas { --flow-line: color-mix(in srgb, var(--muted) 45%, transparent); display: flex; flex-direction: column; align-items: center; padding: 8px 0 2px; overflow-x: auto; }
 .flow-center { display: flex; justify-content: center; width: 100%; }
 .flow-branches { display: grid; grid-template-columns: repeat(3, 240px); gap: 18px; justify-content: center; }
-.flow-model-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0; }
-.flow-layer-label { margin-bottom: 2px; color: var(--faint); font-family: var(--mono); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+.flow-model-chain { display: flex; flex-direction: column; align-items: center; gap: 0; }
 .flow-arrow { width: 1.5px; height: 22px; background: var(--flow-line); position: relative; flex: 0 0 auto; }
 .flow-arrow::after { content: ""; position: absolute; left: -3px; bottom: -1px; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-top: 5px solid var(--flow-line); }
 .flow-split { width: min(516px, 80%); height: 28px; position: relative; flex: 0 0 auto; }

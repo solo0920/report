@@ -1674,14 +1674,13 @@
           <div class="flow-arrow" aria-hidden="true"></div>
           <div class="flow-center">${flowNode(nodes.snapshot)}</div>
           <div class="flow-arrow" aria-hidden="true"></div>
-          <div class="flow-layer-label">模型層 · 全部讀取同一個 snapshot</div>
-          <div class="flow-model-row">
+          <div class="flow-model-chain">
             ${flowNode(nodes.exposures)}
-            <span class="flow-harrow" aria-hidden="true"></span>
+            <div class="flow-arrow" aria-hidden="true"></div>
             ${flowNode(nodes.regression)}
-            <span class="flow-harrow" aria-hidden="true"></span>
+            <div class="flow-arrow" aria-hidden="true"></div>
             ${flowNode(nodes.risk)}
-            <span class="flow-harrow" aria-hidden="true"></span>
+            <div class="flow-arrow" aria-hidden="true"></div>
             ${flowNode(nodes.validation)}
           </div>
         </section>
