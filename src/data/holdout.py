@@ -396,3 +396,89 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+READINESS_CONFIG = PROJECT_ROOT / "config" / "model_readiness.yaml"
+
+
+def holdout_thresholds() -> dict[str, Any]:
+    """讀取最終 holdout 的預先登記門檻。"""
+    if not READINESS_CONFIG.is_file():
+        raise HoldoutClaimError(f"缺少 {READINESS_CONFIG}")
+    payload = yaml.safe_load(READINESS_CONFIG.read_text(encoding="utf-8")) or {}
+    section = payload.get("holdout")
+    if not isinstance(section, dict):
+        raise HoldoutClaimError("config/model_readiness.yaml 缺少 holdout 區段")
+    return section
+
+
+def decide_holdout(
+    *,
+    months: int,
+    bias: float,
+    ledoit_bias: float,
+    mae: float,
+    ledoit_mae: float,
+    male: float,
+    ledoit_male: float,
+) -> dict[str, Any]:
+    """依預先登記規則判定 holdout；不提供事後調整參數。
+
+    回傳的 `passed` 必須全部為 true；任何一項失敗都不得重跑 holdout
+    或回頭調整模型。`next_step` 固定寫死，避免結果出來後才討論標準。
+    """
+    thresholds = holdout_thresholds()
+    expected_months = int(thresholds.get("months_expected", 23))
+    lower = float(thresholds.get("bias_lower", 0.71))
+    upper = float(thresholds.get("bias_upper", 1.29))
+    bias_gap = float(thresholds.get("max_bias_gap_vs_ledoit", 0.05))
+    mae_tolerance = float(thresholds.get("max_mae_increase_ratio", 0.10))
+    male_tolerance = float(thresholds.get("max_male_increase_ratio", 0.10))
+    checks = [
+        {
+            "id": "months",
+            "label": "holdout 月數",
+            "value": months,
+            "threshold": expected_months,
+            "pass": months >= expected_months,
+        },
+        {
+            "id": "bias_interval",
+            "label": "bias 在 23 個月近似區間",
+            "value": bias,
+            "threshold": [lower, upper],
+            "pass": lower <= bias <= upper,
+        },
+        {
+            "id": "bias_vs_ledoit",
+            "label": "bias 不劣於 Ledoit-Wolf",
+            "value": bias - ledoit_bias,
+            "threshold": bias_gap,
+            "pass": bias <= ledoit_bias + bias_gap,
+        },
+        {
+            "id": "mae_vs_ledoit",
+            "label": "MAE 相對 Ledoit-Wolf 不增加",
+            "value": mae / ledoit_mae if ledoit_mae else float("inf"),
+            "threshold": 1 + mae_tolerance,
+            "pass": bool(ledoit_mae) and mae <= ledoit_mae * (1 + mae_tolerance),
+        },
+        {
+            "id": "male_vs_ledoit",
+            "label": "MALE 相對 Ledoit-Wolf 不增加",
+            "value": male / ledoit_male if ledoit_male else float("inf"),
+            "threshold": 1 + male_tolerance,
+            "pass": bool(ledoit_male) and male <= ledoit_male * (1 + male_tolerance),
+        },
+    ]
+    passed = all(item["pass"] for item in checks)
+    return {
+        "passed": passed,
+        "verdict": "holdout_confirmed" if passed else "not_validated",
+        "checks": checks,
+        "next_step": (
+            "可列為 research candidate；仍需 data_ready 與 model_validated，且不得重跑 holdout。"
+            if passed
+            else "保留現行 baseline 或退役模型；不得因 holdout 結果調參或重跑。"
+        ),
+    }

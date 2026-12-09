@@ -11,6 +11,7 @@ from src.data.holdout import (
     HoldoutAlreadyRunError,
     assert_research_window,
     claim_holdout_run,
+    decide_holdout,
     holdout_dir,
     mark_holdout_status,
     split_frame,
@@ -103,3 +104,40 @@ def test_holdout_claim_is_one_shot(tmp_path) -> None:
     mark_holdout_status(claim["run_id"], "completed", record_path=record)
     with pytest.raises(HoldoutAlreadyRunError):
         verify_holdout_claim(claim["run_id"], record_path=record)
+
+
+def test_holdout_decision_rule_is_pre_registered() -> None:
+    good = decide_holdout(
+        months=23,
+        bias=1.0,
+        ledoit_bias=1.02,
+        mae=0.010,
+        ledoit_mae=0.011,
+        male=0.10,
+        ledoit_male=0.11,
+    )
+    assert good["passed"] is True
+    assert good["verdict"] == "holdout_confirmed"
+
+    wide_bias = decide_holdout(
+        months=23,
+        bias=1.35,
+        ledoit_bias=1.02,
+        mae=0.010,
+        ledoit_mae=0.011,
+        male=0.10,
+        ledoit_male=0.11,
+    )
+    assert wide_bias["passed"] is False
+    assert wide_bias["next_step"].startswith("保留現行 baseline")
+
+    worse_vol = decide_holdout(
+        months=23,
+        bias=1.0,
+        ledoit_bias=1.02,
+        mae=0.020,
+        ledoit_mae=0.011,
+        male=0.10,
+        ledoit_male=0.11,
+    )
+    assert worse_vol["passed"] is False

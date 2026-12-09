@@ -93,6 +93,8 @@ sqrt(chi2(0.975, 23) / 23) = 1.287
 - 不論結果好壞，**不得重跑 holdout**、不得改區間、不得改模型後再測。
 - 若失敗，下一步只能是：維持現狀、收集 2027+ 的新樣本，或退役模型；不能把 2025–2026 變成第二個開發集。
 - 若通過，也仍受 `data_ready`、樣本代表性與 `model_validated` 限制。
+- 判定邏輯已實作為 `src.data.holdout.decide_holdout()`，門檻讀
+  `config/model_readiness.yaml`；結果不是人工自由心證。
 
 ## 7. 目前狀態
 
