@@ -130,6 +130,7 @@
     pipeline: null,
     pipelineTimer: null,
     pipelinePinned: null,
+    pipelineHover: null,
     risk: null,
     strategyKey: null,
     strategyRegime: null,
@@ -1438,6 +1439,7 @@
 
   let pipelineTooltip = null;
   let pipelineDocBound = false;
+  let pipelineHideTimer = null;
   const pipelineNodeMap = new Map();
 
   const ensurePipelineTooltip = () => {
@@ -1471,6 +1473,11 @@
 
   const showPipelineTooltip = (node, anchor, pinned = false) => {
     if (!node) return;
+    if (pipelineHideTimer) {
+      clearTimeout(pipelineHideTimer);
+      pipelineHideTimer = null;
+    }
+    state.pipelineHover = node.id;
     const tooltip = ensurePipelineTooltip();
     tooltip.innerHTML = nodeTooltipHtml(node);
     tooltip.classList.toggle("pinned", pinned);
@@ -1482,10 +1489,21 @@
     if (!force && state.pipelinePinned) return;
     pipelineTooltip.hidden = true;
     pipelineTooltip.classList.remove("pinned");
+    if (!state.pipelinePinned) state.pipelineHover = null;
+  };
+
+  const scheduleHidePipelineTooltip = () => {
+    if (state.pipelinePinned) return;
+    if (pipelineHideTimer) clearTimeout(pipelineHideTimer);
+    pipelineHideTimer = setTimeout(() => {
+      pipelineHideTimer = null;
+      hidePipelineTooltip();
+    }, 90);
   };
 
   const unpinPipeline = () => {
     state.pipelinePinned = null;
+    state.pipelineHover = null;
     document.querySelectorAll(".flow-node.pinned").forEach((node) => node.classList.remove("pinned"));
     hidePipelineTooltip(true);
   };
@@ -1516,7 +1534,7 @@
       });
       button.addEventListener("mouseleave", () => {
         if (state.pipelinePinned) return;
-        hidePipelineTooltip();
+        scheduleHidePipelineTooltip();
       });
       button.addEventListener("focus", () => {
         if (state.pipelinePinned) return;
@@ -1524,7 +1542,7 @@
       });
       button.addEventListener("blur", () => {
         if (state.pipelinePinned) return;
-        hidePipelineTooltip();
+        scheduleHidePipelineTooltip();
       });
       button.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -1740,7 +1758,19 @@
         try {
           const next = await api("/api/pipeline");
           state.pipeline = next;
-          paintPipeline(next);
+          const activeId = state.pipelinePinned || state.pipelineHover;
+          if (activeId) {
+            const active = pipelineNodeMap.get(activeId);
+            const node = (next.nodes || []).find((item) => item.id === activeId);
+            if (active && node) {
+              showPipelineTooltip(node, active.button, Boolean(state.pipelinePinned));
+            } else {
+              unpinPipeline();
+              paintPipeline(next);
+            }
+          } else {
+            paintPipeline(next);
+          }
         } catch (error) {
           // 保留上一次成功畫面。
         }

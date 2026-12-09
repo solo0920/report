@@ -978,8 +978,8 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .pipeline-fold summary span { font-weight: 500; }
 .pipeline-fold summary small { color: var(--faint); font-family: var(--mono); font-size: 8px; }
 .pipeline-fold-body { padding: 0 12px 12px; }
-.pipeline-tooltip { position: fixed; z-index: 1000; width: 360px; max-height: 72vh; overflow: auto; padding: 13px 14px; border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--border)); border-radius: 14px; background: rgba(13, 18, 25, .98); box-shadow: 0 18px 50px rgba(0,0,0,.55); color: var(--text); font-size: 10px; }
-.pipeline-tooltip.pinned { border-color: color-mix(in srgb, var(--teal) 65%, var(--border)); }
+.pipeline-tooltip { position: fixed; z-index: 1000; width: 360px; max-height: 72vh; overflow: auto; padding: 13px 14px; border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--border)); border-radius: 14px; background: #0d1219; box-shadow: 0 18px 50px rgba(0,0,0,.55); color: var(--text); font-size: 10px; pointer-events: none; }
+.pipeline-tooltip.pinned { border-color: color-mix(in srgb, var(--teal) 65%, var(--border)); pointer-events: auto; }
 .pipeline-tooltip[hidden] { display: none; }
 .pipeline-tt-head { display: flex; align-items: center; gap: 6px; }
 .pipeline-tt-head strong { font-size: 13px; }
