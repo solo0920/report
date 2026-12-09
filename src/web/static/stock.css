@@ -5,14 +5,13 @@ body {
   font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
 }
 .stock-shell { max-width: 1180px; margin: 0 auto; padding: 28px 22px 60px; }
-.stock-head { display: flex; gap: 22px; align-items: flex-start; justify-content: space-between; }
+.stock-head { display: flex; gap: 22px; align-items: center; justify-content: flex-start; }
+.stock-heading-inline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; min-width: 0; }
+.stock-heading-inline h1 { margin: 0; }
 .back-link { color: #5eead4; text-decoration: none; font-size: 12px; white-space: nowrap; }
-.eyebrow { color: #64748b; font-size: 10px; letter-spacing: .14em; }
 h1 { margin: 4px 0; font-size: 26px; }
 h2 { font-size: 15px; margin: 24px 0 10px; color: #cbd5e1; }
 .stock-meta { margin: 0; color: #8b98a9; font-size: 12px; }
-.stock-version { color: #64748b; font-size: 11px; white-space: nowrap; }
-.stock-version strong { color: #5eead4; }
 .stock-tabs { display: flex; gap: 6px; margin: 22px 0 16px; border-bottom: 1px solid #1f2a37; }
 .stock-tabs button {
   background: transparent; color: #8b98a9; border: 0; padding: 9px 13px;
