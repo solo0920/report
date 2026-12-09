@@ -308,6 +308,17 @@ def run(
             halflife=halflife,
             lag_exposures=True,
         )
+    if logger is not None:
+        logger.record_step(
+            "cross_sectional_regression",
+            "regression",
+            model.regression_ms,
+        )
+        logger.record_step(
+            "factor_covariance",
+            "risk",
+            model.covariance_ms,
+        )
     with _step(logger, "walk_forward", "validation"):
         validation = walk_forward(
             data,

@@ -79,6 +79,9 @@
 - [x] 手動資料快照（306 檔 incomplete）與版本摘要
 - [x] run／step 執行紀錄（JSONL）與 FinMind API 計時
 - [x] Pipeline 唯讀頁（`#/pipeline`、`GET /api/pipeline`）
+- [x] Pipeline 流程圖重設計（分支／箭頭、結果燈號、tooltip 點擊固定、下方摺疊）
+- [x] 公司行動 coverage backfill（272/306 已查；含 0 事件）
+- [x] 修正 API／ETA／覆蓋／step 計時顯示（未知不用 0 或預設值）
 - [x] True-gap classifier v0（593 事件、202 unexplained、4 股票股利 outlier）
 - [ ] 人工複核 202 unexplained 與 4 股票股利 outlier
 - [ ] 治理 coverage 補齊並凍結 complete snapshot

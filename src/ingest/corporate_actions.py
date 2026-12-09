@@ -113,6 +113,36 @@ def write_coverage(coverage: dict[str, dict[str, Any]]) -> None:
     )
 
 
+def backfill_coverage(
+    cfg: Config,
+    stock_ids: list[str],
+    coverage: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """用既有 raw cache 回填 coverage；沒有事件的股票也算已查。"""
+    if coverage is None:
+        coverage = {}
+    client = FinMindClient(cfg)
+    actions = load_actions()
+    event_counts = (
+        actions.groupby(actions["stock_id"].astype(str)).size().to_dict()
+        if not actions.empty
+        else {}
+    )
+    checked_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    for stock_id in sorted({str(item) for item in stock_ids}):
+        cache = client.cache_path(CAPITAL_REDUCTION, stock_id)
+        if not cache.is_file():
+            continue
+        coverage[stock_id] = {
+            "checked_at": checked_at,
+            "status": "ok",
+            "event_count": int(event_counts.get(stock_id, 0)),
+            "error": None,
+            "source": "cache_backfill",
+        }
+    return coverage
+
+
 def fetch_actions(
     cfg: Config,
     stock_ids: list[str],
@@ -256,6 +286,11 @@ def main() -> None:
     parser.add_argument(
         "--refresh", action="store_true", help="忽略 coverage，重新檢查所有指定股票"
     )
+    parser.add_argument(
+        "--backfill-coverage",
+        action="store_true",
+        help="用既有 raw cache 回填 coverage（不呼叫 API）",
+    )
     args = parser.parse_args()
 
     cfg = load_config()
@@ -274,9 +309,35 @@ def main() -> None:
     with run_log(
         "governance_actions",
         trigger="schedule",
-        metadata={"stocks": len(stock_ids), "refresh": args.refresh},
+        metadata={
+            "stocks": len(stock_ids),
+            "refresh": args.refresh,
+            "backfill": args.backfill_coverage,
+        },
     ) as logger:
         coverage = load_coverage()
+        if args.backfill_coverage:
+            with logger.step("backfill_coverage", "clean"):
+                coverage = backfill_coverage(cfg, stock_ids, coverage)
+                write_coverage(coverage)
+            logger.finish(
+                counts={
+                    "requested": len(stock_ids),
+                    "coverage": len(coverage),
+                    "backfilled": sum(
+                        1
+                        for item in coverage.values()
+                        if item.get("source") == "cache_backfill"
+                    ),
+                },
+                artifacts=[str(COVERAGE_PATH)],
+            )
+            print(
+                f"coverage backfill：{len(coverage):,} 檔已查 "
+                f"（{len(stock_ids):,} 檔候選）",
+                flush=True,
+            )
+            return
         if not args.refresh:
             stock_ids = [
                 stock_id

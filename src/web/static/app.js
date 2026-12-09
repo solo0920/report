@@ -129,6 +129,7 @@
     strategies: null,
     pipeline: null,
     pipelineTimer: null,
+    pipelinePinned: null,
     risk: null,
     strategyKey: null,
     strategyRegime: null,
@@ -1331,42 +1332,222 @@
     }
   }
 
+  const PIPELINE_STATUS_LABELS = {
+    ok: "正常",
+    warn: "需注意",
+    processing: "處理中",
+    failed: "失敗",
+    unprocessed: "未處理",
+  };
   const PIPELINE_LABELS = {
     fetch_full: "全市場抓取",
     full_ingest: "完整抓取",
     rebuild: "重建 clean",
     governance_actions: "公司行動",
     governance_shares: "發行股數",
+    gap_classifier: "跳空分類",
     risk: "風險模型",
     action_quality: "還原對帳",
   };
-  const PIPELINE_STATUS_LABELS = {
-    succeeded: "成功",
-    running: "執行中",
-    failed: "失敗",
-    skipped: "跳過",
-    rate_limited: "限流",
-    incomplete: "不完整",
-    idle: "尚無紀錄",
-  };
+  const PIPELINE_UNITS = { 股票: "股票", 事件: "事件", 執行: "執行" };
   const COVERAGE_LABELS = {
     daily_prices: "日行情",
     monthly_revenue: "月營收",
     institutional_flows: "法人",
     daily_valuation: "估值",
-    security_master: "股票主檔",
     shares: "發行股數",
     actions: "公司行動",
   };
 
   const fmtMs = (value) => {
-    if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return "未知";
     const ms = Math.max(0, Number(value));
     if (ms < 1000) return `${Math.round(ms)}ms`;
     return fmtDuration(ms / 1000);
   };
 
-  const pipelineStatus = (status) => PIPELINE_STATUS_LABELS[String(status || "")] || String(status || "—");
+  const pipelineTiming = (run) => {
+    if (!run) return "未知";
+    if (run.metadata && run.metadata.backfill) return "無 API（coverage backfill）";
+    const api = Number(run.api_calls || 0);
+    const cache = Number(run.cache_hits || 0);
+    if (api > 0) return `已計時（API ${api} 次）`;
+    if (cache > 0) return `全部快取（${cache} 次）`;
+    if (["risk", "gap_classifier", "action_quality"].includes(run.pipeline)) {
+      return "無 API（模型／本地）";
+    }
+    return "未知（未記錄）";
+  };
+
+  const flowNode = (node) => {
+    if (!node) return "";
+    const counts = node.counts || {};
+    const failed = Number(counts.failed || 0);
+    const status = node.status || "unprocessed";
+    return `
+      <button type="button" class="flow-node ${status}" data-node-id="${esc(node.id)}" aria-describedby="pipeline-tooltip">
+        <span class="flow-node-top">
+          <span class="flow-node-name">${esc(node.name)}</span>
+          <span class="flow-node-unit">${esc(PIPELINE_UNITS[node.unit] || node.unit || "")}</span>
+        </span>
+        <span class="flow-node-status"><i class="flow-dot"></i>${esc(node.status_label || PIPELINE_STATUS_LABELS[status] || status)}</span>
+        <span class="flow-node-counts">
+          <span><b>${Number(counts.done || 0).toLocaleString()}</b><small>已處理</small></span>
+          <span><b>${Number(counts.processing || 0).toLocaleString()}</b><small>處理中</small></span>
+          <span><b>${Number(counts.unprocessed || 0).toLocaleString()}</b><small>未處理</small></span>
+        </span>
+        ${failed > 0 ? `<span class="flow-node-failed">失敗 ${failed.toLocaleString()}</span>` : ""}
+      </button>`;
+  };
+
+  const nodeTooltipHtml = (node) => {
+    if (!node) return "";
+    const counts = node.counts || {};
+    const last = node.last_run;
+    const lastText = last
+      ? `${PIPELINE_LABELS[last.pipeline] || last.pipeline || "run"} · ${last.run_id || "—"} · ${last.status || "—"}${last.duration_ms !== undefined && last.duration_ms !== null ? ` · ${fmtMs(last.duration_ms)}` : ""}`
+      : "尚無執行紀錄";
+    const timingText = last
+      ? last.pipeline
+        ? pipelineTiming(last)
+        : "無 API（模型／本地）"
+      : "未知";
+    return `
+      <div class="pipeline-tt-head">
+        <i class="flow-dot ${node.status || ""}"></i>
+        <strong>${esc(node.name)}</strong>
+        <span class="pipeline-tt-status ${node.status || ""}">${esc(node.status_label || "")}</span>
+      </div>
+      <p class="pipeline-tt-reason">${esc(node.reason || "未知")}</p>
+      <div class="pipeline-tt-grid">
+        <div><span>任務單位</span><b>${esc(PIPELINE_UNITS[node.unit] || node.unit || "未知")}</b></div>
+        <div><span>資料範圍</span><b>${node.scope === "snapshot" ? "snapshot" : "live"}</b></div>
+        <div><span>已處理</span><b>${Number(counts.done || 0).toLocaleString()}</b></div>
+        <div><span>處理中</span><b>${Number(counts.processing || 0).toLocaleString()}</b></div>
+        <div><span>未處理</span><b>${Number(counts.unprocessed || 0).toLocaleString()}</b></div>
+        <div><span>失敗</span><b>${Number(counts.failed || 0) > 0 ? Number(counts.failed).toLocaleString() : "0"}</b></div>
+      </div>
+      <div class="pipeline-tt-section"><span>目的</span><p>${esc(node.purpose || "未知")}</p></div>
+      <div class="pipeline-tt-section"><span>主要功能</span><p>${esc(node.how || "未知")}</p></div>
+      <div class="pipeline-tt-section"><span>執行狀態</span><p>${esc(node.execution_status || "未知")} · ${esc(lastText)}</p><p>${esc(timingText)}</p></div>
+      <div class="pipeline-tt-section"><span>結果品質</span><p>${esc(node.result_quality || "未知")}</p></div>
+      <div class="pipeline-tt-section"><span>資料版本</span><p>${esc(node.snapshot_id || "無 snapshot")} · ${esc(node.age_label || "未知")}</p></div>
+      <div class="pipeline-tt-section"><span>細項</span><ul>${(node.details || []).map((item) => `<li>${esc(item)}</li>`).join("") || "<li>未知</li>"}</ul></div>
+      <div class="pipeline-tt-hint">點擊固定 · Esc 關閉</div>`;
+  };
+
+  let pipelineTooltip = null;
+  let pipelineDocBound = false;
+  const pipelineNodeMap = new Map();
+
+  const ensurePipelineTooltip = () => {
+    if (pipelineTooltip) return pipelineTooltip;
+    pipelineTooltip = document.createElement("div");
+    pipelineTooltip.id = "pipeline-tooltip";
+    pipelineTooltip.className = "pipeline-tooltip";
+    pipelineTooltip.setAttribute("role", "tooltip");
+    pipelineTooltip.hidden = true;
+    document.body.appendChild(pipelineTooltip);
+    return pipelineTooltip;
+  };
+
+  const placePipelineTooltip = (anchor) => {
+    const tooltip = ensurePipelineTooltip();
+    const rect = anchor.getBoundingClientRect();
+    tooltip.style.left = "0px";
+    tooltip.style.top = "0px";
+    tooltip.hidden = false;
+    const width = tooltip.offsetWidth;
+    const height = tooltip.offsetHeight;
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(12, Math.min(left, window.innerWidth - width - 12));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 12) {
+      top = rect.top - height - 8;
+    }
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${Math.max(12, top)}px`;
+  };
+
+  const showPipelineTooltip = (node, anchor, pinned = false) => {
+    if (!node) return;
+    const tooltip = ensurePipelineTooltip();
+    tooltip.innerHTML = nodeTooltipHtml(node);
+    tooltip.classList.toggle("pinned", pinned);
+    placePipelineTooltip(anchor);
+  };
+
+  const hidePipelineTooltip = (force = false) => {
+    if (!pipelineTooltip) return;
+    if (!force && state.pipelinePinned) return;
+    pipelineTooltip.hidden = true;
+    pipelineTooltip.classList.remove("pinned");
+  };
+
+  const unpinPipeline = () => {
+    state.pipelinePinned = null;
+    document.querySelectorAll(".flow-node.pinned").forEach((node) => node.classList.remove("pinned"));
+    hidePipelineTooltip(true);
+  };
+
+  const bindPipelineDocument = () => {
+    if (pipelineDocBound) return;
+    pipelineDocBound = true;
+    document.addEventListener("click", (event) => {
+      if (!state.pipelinePinned) return;
+      if (event.target.closest(".flow-node") || event.target.closest("#pipeline-tooltip")) return;
+      unpinPipeline();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") unpinPipeline();
+    });
+  };
+
+  const bindPipelineNodes = () => {
+    const root = pageRoot("pipeline");
+    pipelineNodeMap.clear();
+    root.querySelectorAll(".flow-node").forEach((button) => {
+      const node = (state.pipeline?.nodes || []).find((item) => item.id === button.dataset.nodeId);
+      if (!node) return;
+      pipelineNodeMap.set(node.id, { node, button });
+      button.addEventListener("mouseenter", () => {
+        if (state.pipelinePinned) return;
+        showPipelineTooltip(node, button);
+      });
+      button.addEventListener("mouseleave", () => {
+        if (state.pipelinePinned) return;
+        hidePipelineTooltip();
+      });
+      button.addEventListener("focus", () => {
+        if (state.pipelinePinned) return;
+        showPipelineTooltip(node, button);
+      });
+      button.addEventListener("blur", () => {
+        if (state.pipelinePinned) return;
+        hidePipelineTooltip();
+      });
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (state.pipelinePinned === node.id) {
+          unpinPipeline();
+          return;
+        }
+        unpinPipeline();
+        state.pipelinePinned = node.id;
+        button.classList.add("pinned");
+        showPipelineTooltip(node, button, true);
+      });
+    });
+    if (state.pipelinePinned) {
+      const pinned = pipelineNodeMap.get(state.pipelinePinned);
+      if (pinned) {
+        pinned.button.classList.add("pinned");
+        showPipelineTooltip(pinned.node, pinned.button, true);
+      } else {
+        state.pipelinePinned = null;
+      }
+    }
+  };
 
   function paintPipeline(payload) {
     const root = pageRoot("pipeline");
@@ -1375,9 +1556,24 @@
     const current = payload.current_run;
     const eta = payload.eta || {};
     const runs = payload.recent_runs || [];
+    const nodes = Object.fromEntries((payload.nodes || []).map((node) => [node.id, node]));
     const totalStocks = Number(coverage.universe_total || 0);
     const cleanStocks = Number(coverage.clean_full_stocks || 0);
     const coveragePct = totalStocks > 0 ? cleanStocks / totalStocks : 0;
+    const snapshotStatus = snapshot ? snapshot.status : "none";
+    const snapshotId = snapshot ? snapshot.snapshot_id : "尚未建立";
+    const snapshotHash = snapshot ? String(snapshot.data_hash || "").slice(0, 8) : "未知";
+    const currentText = current
+      ? `${PIPELINE_LABELS[current.pipeline] || current.pipeline} · ${current.current_step || "準備中"}`
+      : "閒置";
+    const currentMeta = current
+      ? `開始 ${fmtDate(current.started_at, true)}`
+      : runs[0]
+        ? `最近 ${PIPELINE_LABELS[runs[0].pipeline] || runs[0].pipeline} · ${timeAgo(runs[0].started_at)}`
+        : "尚無執行紀錄";
+    const etaText = eta.measured
+      ? `${eta.eta_at ? fmtDate(eta.eta_at, true) : "—"} · ${num(eta.stocks_per_hour, 1)} 檔／小時`
+      : "尚無新增檔數實測，下次抓取後更新";
     const totals = runs.reduce((acc, run) => {
       const duration = Number(run.duration_ms || 0);
       const api = Number(run.api_wait_ms || 0);
@@ -1391,48 +1587,30 @@
     }, { compute: 0, api: 0, limit: 0, retry: 0 });
     const totalTime = Math.max(1, totals.compute + totals.api + totals.limit + totals.retry);
     const bar = (value, color) => `<span style="width:${Math.max(1, (value / totalTime) * 100)}%;background:${color}"></span>`;
-    const stageCards = (payload.stages || []).map((stage) => {
-      const status = stage.status || "idle";
-      const meta = [
-        stage.duration_ms !== null && stage.duration_ms !== undefined ? `耗時 ${fmtMs(stage.duration_ms)}` : null,
-        stage.api_wait_ms ? `API ${fmtMs(stage.api_wait_ms)}` : null,
-        stage.rate_limit_wait_ms ? `限流 ${fmtMs(stage.rate_limit_wait_ms)}` : null,
-      ].filter(Boolean).join(" · ");
-      const metaText = stage.id === "snapshot" && stage.started_at
-        ? `凍結 ${fmtDate(stage.started_at, true)}`
-        : meta || "尚無執行紀錄";
-      return `
-        <article class="pipeline-stage ${status}">
-          <div class="pipeline-stage-head">
-            <span class="pipeline-dot"></span>
-            <strong>${esc(stage.label)}</strong>
-            <span class="pipeline-stage-status">${esc(pipelineStatus(status))}</span>
-          </div>
-          <p>${esc(stage.detail || "—")}</p>
-          <div class="pipeline-stage-meta">${esc(metaText)}</div>
-        </article>`;
-    }).join("");
     const coverageRows = [
-      ["daily_prices", coverage.datasets?.daily_prices],
-      ["monthly_revenue", coverage.datasets?.monthly_revenue],
-      ["institutional_flows", coverage.datasets?.institutional_flows],
-      ["daily_valuation", coverage.datasets?.daily_valuation],
-      ["shares", coverage.shares],
-      ["actions", coverage.actions],
-    ].map(([key, item]) => {
+      ["daily_prices", coverage.datasets?.daily_prices, totalStocks],
+      ["monthly_revenue", coverage.datasets?.monthly_revenue, totalStocks],
+      ["institutional_flows", coverage.datasets?.institutional_flows, totalStocks],
+      ["daily_valuation", coverage.datasets?.daily_valuation, totalStocks],
+      ["shares", coverage.shares, cleanStocks],
+      ["actions", coverage.actions, cleanStocks],
+    ].map(([key, item, denominator]) => {
       if (!item) return "";
       const stocks = Number(item.stocks || 0);
       const missing = Number(item.missing || 0);
-      const pctValue = totalStocks > 0 ? Math.min(1, stocks / totalStocks) : 0;
+      const pctValue = denominator > 0 ? Math.min(1, stocks / denominator) : 0;
       const note = missing > 0 ? `缺 ${missing.toLocaleString()}` : "完整";
-      return `<tr><td>${esc(COVERAGE_LABELS[key] || key)}</td><td class="num">${stocks.toLocaleString()}</td><td><div class="pipeline-bar"><span style="width:${Math.round(pctValue * 100)}%"></span></div></td><td class="num">${Number(item.rows || 0).toLocaleString()}</td><td class="mono-cell">${note}</td></tr>`;
+      const label = key === "actions"
+        ? `已查 ${stocks.toLocaleString()}（事件 ${Number(item.event_stocks || 0).toLocaleString()} 檔）`
+        : `${stocks.toLocaleString()} / ${denominator.toLocaleString()}`;
+      return `<tr><td>${esc(COVERAGE_LABELS[key] || key)}</td><td class="num">${label}</td><td><div class="pipeline-bar"><span style="width:${Math.round(pctValue * 100)}%"></span></div></td><td class="num">${Number(item.rows || item.events || 0).toLocaleString()}</td><td class="mono-cell">${note}</td></tr>`;
     }).join("");
-    const runRows = runs.slice(0, 8).map((run) => `
+    const runRows = runs.slice(0, 10).map((run) => `
       <tr>
         <td>${esc(PIPELINE_LABELS[run.pipeline] || run.pipeline || "—")}</td>
-        <td>${badge(run.status, pipelineStatus(run.status))}</td>
+        <td>${badge(run.status, run.status === "succeeded" ? "成功" : run.status === "failed" ? "失敗" : run.status || "未知")}</td>
         <td class="num">${fmtMs(run.duration_ms)}</td>
-        <td class="num">${Number(run.api_calls || 0).toLocaleString()}</td>
+        <td>${esc(pipelineTiming(run))}</td>
         <td class="num">${fmtMs(run.api_wait_ms)}</td>
         <td class="num">${fmtMs(run.rate_limit_wait_ms)}</td>
         <td class="mono-cell">${esc(run.started_at ? timeAgo(run.started_at) : "—")}</td>
@@ -1442,90 +1620,108 @@
         <div><strong>${esc(item.step || "—")}</strong><span>${esc(item.stage || "")}</span></div>
         <div class="num">${fmtMs(item.duration_ms)}</div>
       </div>`).join("") || '<div class="empty">尚無 step 紀錄</div>';
-    const snapshotStatus = snapshot ? snapshot.status : "none";
-    const snapshotId = snapshot ? snapshot.snapshot_id : "尚未建立";
-    const snapshotHash = snapshot ? String(snapshot.data_hash || "").slice(0, 8) : "—";
-    const currentBlock = current
-      ? `<span class="pipeline-live"><i></i>執行中</span><strong>${esc(PIPELINE_LABELS[current.pipeline] || current.pipeline)}</strong><span>${esc(current.current_step || "準備中")} · ${fmtDate(current.started_at, true)}</span>`
-      : `<span class="pipeline-live idle"><i></i>閒置</span><strong>等待下一次排程</strong><span>${runs[0] ? `最近 ${esc(PIPELINE_LABELS[runs[0].pipeline] || runs[0].pipeline)} · ${esc(timeAgo(runs[0].started_at))}` : "尚無執行紀錄"}</span>`;
+    const fold = (title, meta, body, open = false) => `
+      <details class="pipeline-fold" ${open ? "open" : ""}>
+        <summary><span>${title}</span><small>${meta}</small></summary>
+        <div class="pipeline-fold-body">${body}</div>
+      </details>`;
+
     root.innerHTML = `
       <div class="pipeline-shell">
-        <section class="pipeline-hero">
-          <div>
-            <span class="stage-badge ${snapshotStatus === "complete" ? "done" : "doing"}">DATA PIPELINE · READ ONLY</span>
-            <h2>流程要看得見，才知道卡在哪。</h2>
-            <p>抓取、清理、還原、曝露、回歸、風險與驗收的執行狀態。耗時拆成運算、API 等待、限流等待與鎖等待；資料版本固定在 snapshot。</p>
+        <section class="pipeline-head">
+          <div class="pipeline-head-main">
+            <span class="stage-badge ${snapshotStatus === "complete" ? "done" : "doing"}">PIPELINE · READ ONLY</span>
+            <h2>資料流程圖</h2>
+            <p>燈號代表結果能不能用；節點只顯示任務單位與已處理／處理中／未處理。目的、執行狀態與細項在 hover／點擊 tooltip。</p>
           </div>
-          <div class="pipeline-hero-meta">
-            <div class="pipeline-snapshot">
-              <span>目前資料版本</span>
+          <div class="pipeline-head-meta">
+            <div class="pipeline-meta-card">
+              <span>目前 snapshot</span>
               <strong>${esc(snapshotId)}</strong>
               <small>${esc(snapshotStatus)} · ${esc(snapshotHash)} · ${snapshot?.created_at ? fmtDate(snapshot.created_at, true) : "—"}</small>
             </div>
-            <div class="pipeline-coverage">
-              <span>股票覆蓋</span>
+            <div class="pipeline-meta-card">
+              <span>live 覆蓋</span>
               <strong>${cleanStocks.toLocaleString()} / ${totalStocks.toLocaleString()}</strong>
               <div class="pipeline-bar large"><span style="width:${Math.round(coveragePct * 100)}%"></span></div>
               <small>${pct(coveragePct, 1)} · 剩餘 ${Number(coverage.remaining || 0).toLocaleString()}</small>
             </div>
+            <div class="pipeline-meta-card">
+              <span>目前執行</span>
+              <strong>${esc(currentText)}</strong>
+              <small>${esc(currentMeta)}</small>
+            </div>
+            <div class="pipeline-meta-card">
+              <span>預估完成</span>
+              <strong>${eta.measured && eta.eta_at ? fmtDate(eta.eta_at, true) : "無法估計"}</strong>
+              <small>${esc(etaText)}</small>
+            </div>
           </div>
         </section>
 
-        <section class="pipeline-statusbar">
-          <div class="pipeline-current">${currentBlock}</div>
-          <div class="pipeline-eta">
-            <span>預估完成</span>
-            <strong>${eta.eta_at ? fmtDate(eta.eta_at, true) : "—"}</strong>
-            <small>${eta.stocks_per_hour ? `${num(eta.stocks_per_hour, 1)} 檔／小時 · ` : ""}${eta.eta_hours ? `約 ${num(eta.eta_hours, 1)} 小時` : "等待更多紀錄"}</small>
+        <section class="flow-canvas" aria-label="資料與模型流程">
+          <div class="flow-center">${flowNode(nodes.universe)}</div>
+          <div class="flow-split" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="flow-branches">
+            ${flowNode(nodes.price)}
+            ${flowNode(nodes.shares)}
+            ${flowNode(nodes.actions)}
+          </div>
+          <div class="flow-merge" aria-hidden="true"><i></i></div>
+          <div class="flow-center">${flowNode(nodes.clean)}</div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-center">${flowNode(nodes.gap)}</div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-center">${flowNode(nodes.snapshot)}</div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-layer-label">模型層 · 全部讀取同一個 snapshot</div>
+          <div class="flow-model-row">
+            ${flowNode(nodes.exposures)}
+            <span class="flow-harrow" aria-hidden="true"></span>
+            ${flowNode(nodes.regression)}
+            <span class="flow-harrow" aria-hidden="true"></span>
+            ${flowNode(nodes.risk)}
+            <span class="flow-harrow" aria-hidden="true"></span>
+            ${flowNode(nodes.validation)}
           </div>
         </section>
 
-        <section class="pipeline-flow">${stageCards}</section>
-
-        <div class="pipeline-columns">
-          <section class="panel">
-            <div class="panel-head"><div><h3>耗時拆解</h3><p>最近 ${runs.length} 次執行；運算與等待分開</p></div><span class="mono">${fmtMs(totalTime)}</span></div>
-            <div class="pipeline-stack">
-              <div class="pipeline-stack-row"><span>運算</span><div>${bar(totals.compute, "var(--teal)")}</div><b>${fmtMs(totals.compute)}</b></div>
-              <div class="pipeline-stack-row"><span>API 等待</span><div>${bar(totals.api, "var(--blue)")}</div><b>${fmtMs(totals.api)}</b></div>
-              <div class="pipeline-stack-row"><span>限流等待</span><div>${bar(totals.limit, "var(--amber)")}</div><b>${fmtMs(totals.limit)}</b></div>
-              <div class="pipeline-stack-row"><span>重試等待</span><div>${bar(totals.retry, "var(--red)")}</div><b>${fmtMs(totals.retry)}</b></div>
-            </div>
-            <p class="pipeline-footnote">${esc(eta.basis || "")}</p>
-          </section>
-
-          <section class="panel">
-            <div class="panel-head"><div><h3>覆蓋進度</h3><p>以股票主檔為分母</p></div><span class="mono">${cleanStocks.toLocaleString()} names</span></div>
-            <div class="table-wrap">
-              <table class="risk-table pipeline-table">
-                <thead><tr><th>資料</th><th class="num">股票</th><th>進度</th><th class="num">筆數</th><th>狀態</th></tr></thead>
-                <tbody>${coverageRows || '<tr><td colspan="5" class="empty">尚無資料</td></tr>'}</tbody>
-              </table>
-            </div>
-          </section>
+        <div class="pipeline-legend">
+          <span><i class="flow-dot ok"></i>正常</span>
+          <span><i class="flow-dot warn"></i>需注意</span>
+          <span><i class="flow-dot processing"></i>處理中</span>
+          <span><i class="flow-dot failed"></i>失敗／未通過</span>
+          <span><i class="flow-dot unprocessed"></i>未處理</span>
+          <span class="pipeline-legend-note">失敗數大於 0 才顯示；未知值顯示「未知」。</span>
         </div>
 
-        <div class="pipeline-columns">
-          <section class="panel">
-            <div class="panel-head"><div><h3>最近執行</h3><p>run 層級；舊排程可能沒有紀錄</p></div><span class="mono">${runs.length} runs</span></div>
-            <div class="table-wrap">
-              <table class="risk-table pipeline-table">
-                <thead><tr><th>Pipeline</th><th>狀態</th><th class="num">耗時</th><th class="num">API</th><th class="num">API 等待</th><th class="num">限流</th><th>開始</th></tr></thead>
-                <tbody>${runRows}</tbody>
-              </table>
-            </div>
-          </section>
-          <section class="panel">
-            <div class="panel-head"><div><h3>瓶頸</h3><p>最近 10 次 run 的 step 合計</p></div><span class="mono">top 4</span></div>
-            <div class="pipeline-bottlenecks">${bottleneckRows}</div>
-          </section>
-        </div>
-
-        <div class="config-banner risk-caveat">
-          <span>!</span>
-          <div><strong>唯讀頁；不從這裡觸發任意指令。</strong>日誌自 2026-12-09 09:00 起寫入；舊排程沒有 run 紀錄。Snapshot 只有 <code>status=complete</code> 才能作模型基準；目前顯示的是 <code>${esc(snapshotStatus)}</code>。</div>
-        </div>
+        ${fold("耗時拆解", `${fmtMs(totalTime)} · 最近 ${runs.length} 次`, `
+          <div class="pipeline-stack">
+            <div class="pipeline-stack-row"><span>運算</span><div>${bar(totals.compute, "var(--teal)")}</div><b>${fmtMs(totals.compute)}</b></div>
+            <div class="pipeline-stack-row"><span>API 等待</span><div>${bar(totals.api, "var(--blue)")}</div><b>${fmtMs(totals.api)}</b></div>
+            <div class="pipeline-stack-row"><span>限流等待</span><div>${bar(totals.limit, "var(--amber)")}</div><b>${fmtMs(totals.limit)}</b></div>
+            <div class="pipeline-stack-row"><span>重試等待</span><div>${bar(totals.retry, "var(--red)")}</div><b>${fmtMs(totals.retry)}</b></div>
+          </div>
+          <p class="pipeline-footnote">${esc(eta.basis || "")}</p>`)}
+        ${fold("覆蓋進度", `${cleanStocks.toLocaleString()} 檔 · ${coveragePct > 0 ? pct(coveragePct, 1) : "未知"}`, `
+          <div class="table-wrap">
+            <table class="risk-table pipeline-table">
+              <thead><tr><th>資料</th><th class="num">股票</th><th>進度</th><th class="num">筆數</th><th>狀態</th></tr></thead>
+              <tbody>${coverageRows || '<tr><td colspan="5" class="empty">未知</td></tr>'}</tbody>
+            </table>
+          </div>
+          <p class="pipeline-footnote">資料集以候選宇宙為分母；股數／公司行動以 clean_full 股票為分母。${coverage.actions?.missing ? `公司行動未查 ${coverage.actions.missing} 檔。` : ""}</p>`)}
+        ${fold("最近執行", `${runs.length} 次`, `
+          <div class="table-wrap">
+            <table class="risk-table pipeline-table">
+              <thead><tr><th>Pipeline</th><th>執行</th><th class="num">耗時</th><th>API</th><th class="num">API 等待</th><th class="num">限流</th><th>開始</th></tr></thead>
+              <tbody>${runRows}</tbody>
+            </table>
+          </div>`)}
+        ${fold("瓶頸", "top 4", `<div class="pipeline-bottlenecks">${bottleneckRows}</div>`)}
       </div>`;
+    bindPipelineDocument();
+    bindPipelineNodes();
   }
 
   async function renderPipeline() {
@@ -1547,7 +1743,7 @@
           state.pipeline = next;
           paintPipeline(next);
         } catch (error) {
-          // 保留上一次成功畫面，避免自動刷新閃爍。
+          // 保留上一次成功畫面。
         }
       }, 5000);
     } catch (error) {

@@ -15,6 +15,7 @@ from src.config import PROJECT_ROOT, load_config
 from src.web import history as history_api
 from src.web.app import ActionSpec, JobManager, app, pending_config_paths
 from src.web.auth import AdminAuth
+from src.web.pipeline import _eta
 
 
 @pytest.fixture(scope="module")
@@ -404,10 +405,21 @@ def test_pipeline_summary(client: TestClient) -> None:
     response = client.get("/api/pipeline")
     assert response.status_code == 200
     payload = response.json()
-    assert "stages" in payload
+    assert "nodes" in payload
     assert "coverage" in payload
-    assert len(payload["stages"]) >= 8
+    assert len(payload["nodes"]) >= 10
     assert payload["coverage"]["universe_total"] > 0
+    assert {node["unit"] for node in payload["nodes"]} <= {"股票", "事件", "執行"}
+    assert payload["coverage"]["datasets"]["daily_prices"]["missing"] == (
+        payload["coverage"]["universe_total"]
+        - payload["coverage"]["datasets"]["daily_prices"]["stocks"]
+    )
+    nodes = {node["id"]: node for node in payload["nodes"]}
+    assert nodes["actions"]["unit"] == "股票"
+    assert nodes["actions"]["counts"]["done"] == payload["coverage"]["actions"]["checked_stocks"]
+    assert nodes["actions"]["counts"]["unprocessed"] == payload["coverage"]["actions"]["missing"]
+    assert nodes["gap"]["unit"] == "事件"
+    assert payload["eta"]["measured"] in {True, False}
 
 
 def test_risk_summary(client: TestClient) -> None:
@@ -708,3 +720,10 @@ def test_history_check_marks_stale_and_validates_update_limit(
 
     invalid = client.post("/api/history/update", params={"limit": 0})
     assert invalid.status_code == 400
+
+
+def test_pipeline_eta_requires_measured_rate() -> None:
+    result = _eta([], 100)
+    assert result["measured"] is False
+    assert result["stocks_per_hour"] is None
+    assert result["eta_at"] is None

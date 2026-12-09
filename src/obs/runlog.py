@@ -202,6 +202,41 @@ class RunLogger:
             self._current = None
             self._write_run(status="running", current_step=None)
 
+    def record_step(
+        self,
+        name: str,
+        stage: str,
+        duration_ms: int,
+        *,
+        status: str = "succeeded",
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
+        """記錄一個已完成的子步驟（例如回歸與共變異數的內部計時）。"""
+        now = _now()
+        record = {
+            "schema_version": SCHEMA_VERSION,
+            "run_id": self.run_id,
+            "step": name,
+            "stage": stage,
+            "status": status,
+            "started_at": now,
+            "ended_at": now,
+            "duration_ms": max(0, int(duration_ms)),
+            "api_wait_ms": 0,
+            "rate_limit_wait_ms": 0,
+            "retry_wait_ms": 0,
+            "compute_ms": max(0, int(duration_ms)),
+            "api_calls": 0,
+            "api_errors": 0,
+            "cache_hits": 0,
+            "rate_limit_hits": 0,
+            "metadata": metadata or {},
+            "error_type": None,
+            "error_message": None,
+        }
+        with self.steps_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+
     def record_api(
         self,
         *,
@@ -267,6 +302,7 @@ class RunLogger:
                     0, duration_ms - api_wait_ms - rate_limit_wait_ms - retry_wait_ms
                 ),
                 "api_calls": sum(int(step.get("api_calls", 0)) for step in steps),
+                "cache_hits": sum(int(step.get("cache_hits", 0)) for step in steps),
                 "api_errors": sum(int(step.get("api_errors", 0)) for step in steps),
                 "rate_limit_hits": sum(
                     int(step.get("rate_limit_hits", 0)) for step in steps

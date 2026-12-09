@@ -86,24 +86,42 @@ uv run python -m src.risk.run \
 
 | snapshot | 狀態 | 股票 | 股數 | 備註 |
 |---|---|---:|---:|---|
-| `clean_full-20261209T085536+0800-8dc3f9f5` | incomplete | 306 | 231/306 | 06:50 治理 402；只作現況重現 |
+| `clean_full-20261209T085536+0800-8dc3f9f5` | incomplete | 306 | 231/306 | 06:50 治理 402；pre-fix 現況 |
+| `clean_full-20261209T100354+0800-1ac164ad` | incomplete | 306 | 231/306 | zero-price/1529 已修；公司行動 272/306；不作模型基準 |
 
-## 3. Pipeline 頁
+## 3. Pipeline 頁（流程圖）
 
 - 路由：`#/pipeline`；API：`GET /api/pipeline`。
 - 唯讀，不提供任意 shell 或觸發按鈕。
 - 每 5 秒更新；資料來自 run log、snapshot manifest、clean parquet metadata。
-- 顯示：
-  - 目前 snapshot、股票覆蓋、剩餘檔數
-  - 目前 run／step、耗時
-  - 10 個 stage 狀態（含跳空分類）
-  - 運算／API 等待／限流等待／重試等待拆解
-  - 每個 dataset 的覆蓋與筆數
-  - 最近 run 表
-  - 瓶頸 top 4
-  - ETA（每次抓取新增檔數中位數 ÷ 1 小時；沒有紀錄時用 55 檔／小時）
+- 主體是**有分支與箭頭**的流程圖，不是卡片列表：
+  - 股票清單 → 價量與營收／發行股數／公司行動（三分支）→ 清理與還原 → 跳空分類 → **資料快照** → 因子曝露 → 橫斷面回歸 → 風險模型 → 模型驗收。
+  - **快照在模型之前**；模型節點只讀同一個 snapshot。
+  - 抓取節點顯示 live 進度；下游節點顯示 snapshot 版本，兩者分開。
+- 節點只顯示：名稱、燈號、任務單位、已處理／處理中／未處理；失敗數 **>0 才顯示**。
+- 燈號代表**結果能不能用**，不是程式有沒有跑完：
 
-ETA 是估算，不承諾完成時間；遇到 402/429 應顯示限流，不繼續倒數。
+| 燈號 | 意義 |
+|---|---|
+| 綠 `ok` | 結果可用 |
+| 黃 `warn` | 需注意：未完成、未解釋、snapshot 不完整、資料過期 |
+| 藍 `processing` | 處理中 |
+| 紅 `failed` | 執行失敗或驗收未通過 |
+| 灰 `unprocessed` | 尚未處理 |
+
+- 每個節點任務單位固定：股票、事件或執行次數。
+- Hover 顯示 tooltip；**點擊可固定**，Esc／點擊外部關閉；觸控裝置用點擊。
+- Tooltip 綁定 `/api/pipeline`，顯示目的、主要功能、執行狀態、結果品質、資料版本、細項與失敗數。
+- 耗時、覆蓋表、最近執行、瓶頸收到下方 `<details>` 摺疊區。
+
+### 資料一致性規則
+
+- 公司行動與股數的「已查」包含沒有事件的股票；沒有事件不是缺資料。
+- 日行情／月營收覆蓋以候選宇宙為分母；股數／公司行動以 clean_full 股票為分母。
+- API 次數與等待若沒有紀錄，顯示「未知」，不當成 0；全部快取顯示「全部快取（N）」。
+- ETA 沒有新增檔數實測時顯示「無法估計」，不使用預設 55 檔／小時。
+- 模型節點耗時使用 step 層級：曝露、回歸、covariance、walk-forward 分開，不重複套用整次 run 時間。
+- 快照或資料超過門檻未更新，節點轉黃燈。
 
 ## 4. True-gap classifier v0（已實作）
 
@@ -166,7 +184,7 @@ uv run python -m src.data.gaps \
 ## 6. 目前限制
 
 - 日誌只從 2026-12-09 09:00 開始；之前排程沒有 run 紀錄。
-- Snapshot 目前只有一份 incomplete；治理仍在補。
+- Snapshot 目前有兩份 incomplete（08:55 pre-fix、10:03 fixed）；尚無 complete。
 - Pipeline 頁的 ETA 是粗略估算。
-- Classifier 尚未實作；目前只用 `action_quality` 與人工診斷。
+- Classifier v0 已實作；202 筆 unexplained 仍待人工複核。
 - 模型調參暫停，直到 snapshot 與 gap flags 穩定。

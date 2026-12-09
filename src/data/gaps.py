@@ -74,9 +74,14 @@ def _latest_raw(stock_id: str) -> pd.DataFrame:
     return frame.sort_index()
 
 
-def _load_actions() -> pd.DataFrame:
-    path = PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet"
-    if not path.is_file():
+def _load_actions(clean_dir: Path) -> pd.DataFrame:
+    candidates = [
+        clean_dir / "corporate_actions.parquet",
+        clean_dir / "governance" / "corporate_actions.parquet",
+        PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet",
+    ]
+    path = next((item for item in candidates if item.is_file()), None)
+    if path is None:
         return pd.DataFrame()
     frame = pd.read_parquet(path)
     frame["event_date"] = pd.to_datetime(frame["event_date"], errors="coerce")
@@ -303,7 +308,7 @@ def build_classification(clean_dir: Path) -> tuple[pd.DataFrame, dict[str, Any]]
         frame = pd.read_csv(candidates, dtype={"stock_id": "string"})
         if {"stock_id", "industry"} <= set(frame.columns):
             industry = frame.set_index("stock_id")["industry"].astype("string")
-    actions = _load_actions()
+    actions = _load_actions(clean_dir)
     stock_ids = set(prices["stock_id"].astype(str).unique())
     dividends = _load_dividends(stock_ids)
     rows: list[dict[str, Any]] = []

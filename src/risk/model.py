@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -20,6 +21,8 @@ class FactorModel:
     r2: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     n_obs: pd.Series = field(default_factory=lambda: pd.Series(dtype=float))
     dropped: tuple[str, ...] = ()
+    regression_ms: int = 0
+    covariance_ms: int = 0
 
 
 def _as_period(frame: pd.DataFrame) -> pd.DataFrame:
@@ -109,6 +112,7 @@ def fit_factor_model(
     specific_returns: dict[pd.Period, pd.Series] = {}
     r2: dict[pd.Period, float] = {}
     n_obs: dict[pd.Period, int] = {}
+    regression_started = time.perf_counter()
     for date, group in panel.groupby("date", sort=True):
         if len(group) < min_obs:
             continue
@@ -151,6 +155,8 @@ def fit_factor_model(
 
     if not factor_returns:
         raise ValueError("沒有足夠的橫斷面可估計因子模型")
+    regression_ms = int((time.perf_counter() - regression_started) * 1000)
+    covariance_started = time.perf_counter()
     factors = pd.DataFrame(factor_returns).T.sort_index()
     specific = pd.DataFrame(specific_returns).T.sort_index()
     covariance = ewma_cov(factors, halflife=halflife)
@@ -161,6 +167,7 @@ def fit_factor_model(
     )
     specific_var = specific_var.reindex(specific.columns)
     specific_var = specific_var.fillna(specific_var.median())
+    covariance_ms = int((time.perf_counter() - covariance_started) * 1000)
     return FactorModel(
         factor_returns=factors,
         specific_returns=specific,
@@ -170,6 +177,8 @@ def fit_factor_model(
         r2=pd.Series(r2).sort_index(),
         n_obs=pd.Series(n_obs).sort_index(),
         dropped=tuple(name for name in STYLE_FACTORS if name not in factor_names),
+        regression_ms=regression_ms,
+        covariance_ms=covariance_ms,
     )
 
 

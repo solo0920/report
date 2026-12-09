@@ -92,7 +92,7 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 - **技術指標**：SMA、布林、Ripster EMA Clouds、KD、RSI、MACD、成交量均線、波段高低點的參數與用途目錄；個股頁有 TradingView 風格「指標設定」抽屜；雙擊圖例可跳到該指標，參數變更即時預覽。
 - **交易策略**：策略目錄、搜尋／篩選、參數與狀態管理、市場型態 A–E 分級、個股訊號。
 - **風險模型**：reduced Barra-style 因子曝露、樣本外 bias、Ledoit-Wolf 基準與最近月歸因（prototype）。
-- **Pipeline**：唯讀流程頁，顯示 run／step 狀態、運算與 API 等待、限流、覆蓋進度、ETA 與目前 snapshot。
+- **Pipeline**：唯讀流程圖，顯示節點結果燈號、任務數、hover／點擊 tooltip、運算與 API 等待、覆蓋進度、ETA 與目前 snapshot。
 - **宇宙**：97 檔成分、搜尋／排序／篩選、CSV 匯出、產業／入選原因／Q5 貢獻圖。
 - **操作台**：Selftest、lint、資料抓取、特徵、主版本檢定、穩健性；即時 log。
 - **參數**：`config/main.yaml` 唯讀檢視，null／未設定會高亮。
