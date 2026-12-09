@@ -98,6 +98,7 @@
 - [x] 候選成功標準補上 full-sample 驗收、Ledoit-Wolf 對照與暖機規則
 - [x] 產業差距預估：1,000 檔約 4.6 pp；可達 5 pp 門檻
 - [x] 設定 500／1,000／2,218 檢查點（`scripts/checkpoint_full.sh`）
+- [x] 500 檢查點完成（502 檔；產業差距 12.88 pp；股數 281/502 僅作紀錄）
 - [ ] 樣本代表性改善後，先過 2019–2022 篩選與 full-sample 驗收，再各評估一次
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [x] 模型頁公式改 KaTeX、名稱／公式 hover tooltip、Pipeline 與模型字型 1.2x
