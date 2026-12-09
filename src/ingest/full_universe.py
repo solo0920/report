@@ -78,7 +78,7 @@ def run_full_ingest(cfg: Config, *, limit: int | None = None) -> dict[str, pd.Da
     )
     tables = build_clean_tables(full_cfg, universe, collected)
     tables["benchmark_index"] = build_benchmark_table(full_cfg, download_benchmark(full_cfg))
-    write_clean_tables(full_cfg, tables)
+    tables = write_clean_tables(full_cfg, tables)
     progress = (
         json.loads(progress_path.read_text(encoding="utf-8"))
         if progress_path.is_file()
@@ -122,7 +122,7 @@ def run_full_rebuild(cfg: Config) -> dict[str, pd.DataFrame]:
     print(f"rebuild from cache: {len(collected):,} stocks", flush=True)
     tables = build_clean_tables(full_cfg, universe, collected)
     tables["benchmark_index"] = build_benchmark_table(full_cfg, download_benchmark(full_cfg))
-    write_clean_tables(full_cfg, tables)
+    tables = write_clean_tables(full_cfg, tables)
     completed = int(tables["security_master"]["stock_id"].nunique())
     write_data_quality_report(
         full_cfg,

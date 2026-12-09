@@ -176,6 +176,26 @@
   const rich = (value) =>
     esc(value).replace(/`([^`]+)`/g, "<code>$1</code>");
 
+  const renderMath = (root = document) => {
+    if (!window.katex) return;
+    $$("[data-katex]", root).forEach((element) => {
+      if (element.dataset.katexRendered === "1") return;
+      const tex = element.getAttribute("data-katex") || "";
+      if (!tex) return;
+      try {
+        window.katex.render(tex, element, {
+          throwOnError: false,
+          displayMode: element.dataset.katexDisplay === "true",
+          strict: "ignore",
+        });
+        element.dataset.katexRendered = "1";
+        element.classList.add("katex-ready");
+      } catch (_) {
+        element.textContent = tex;
+      }
+    });
+  };
+
   const num = (value, digits = 2, signed = false) => {
     if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
     const text = Number(value).toFixed(digits);
@@ -1808,6 +1828,20 @@
       ? "未知"
       : Number(value).toFixed(digits);
 
+  const modelCaveat = (payload) => {
+    const readiness = payload.readiness || {};
+    const checks = readiness.model_checks || [];
+    const bias = checks.find((item) => item.id === "validation_bias") || {};
+    const interval = Array.isArray(bias.threshold)
+      ? `${modelMetric(bias.threshold[0])}–${modelMetric(bias.threshold[1])}`
+      : "未知";
+    const state = [
+      `data_ready=${readiness.data_ready ? "true" : "false"}`,
+      `model_validated=${readiness.model_validated ? "true" : "false"}`,
+    ].join("、");
+    return `${state}；bias ${modelMetric(bias.value)}，驗收區間 ${interval}。`;
+  };
+
   async function renderModels() {
     const root = pageRoot("models");
     root.innerHTML = '<div class="empty">載入模型目錄…</div>';
@@ -1842,14 +1876,19 @@
             <div class="model-card-head">
               <div>
                 <span class="model-type">${esc(model.type || "model")}</span>
-                <h3>${esc(model.name)} <small>${esc(model.version || "")}</small></h3>
+                <h3><span class="model-tip-target" data-model-tip="${esc(model.id)}" data-tip-kind="name" tabindex="0">${esc(model.name)}</span> <small>${esc(model.version || "")}</small></h3>
               </div>
               <span class="pill ${status}">${esc(model.status_label || MODEL_STATUS_LABELS[model.status] || model.status)}</span>
             </div>
-            <div class="model-formula"><code>${esc(model.formula || "未知")}</code></div>
+            <div class="model-formula model-tip-target" data-model-tip="${esc(model.id)}" data-tip-kind="formula" tabindex="0" aria-label="公式說明">
+              <span data-katex="${esc(model.formula || "")}">${esc(model.formula || "未知")}</span>
+            </div>
             <div class="model-meta-line">
               <span>snapshot <code>${esc(model.snapshot_id || "未知")}</code></span>
-              <span>model_ready <b>${model.model_ready ? "true" : "false"}</b></span>
+              ${isBaseline
+                ? '<span>baseline · 僅作風險預測對照</span>'
+                : `<span>data_ready <b class="${model.data_ready ? "ok" : "warn"}">${model.data_ready ? "true" : "false"}</b></span>
+                   <span>model_validated <b class="${model.model_validated ? "ok" : "warn"}">${model.model_validated ? "true" : "false"}</b></span>`}
             </div>
             <div class="model-metrics">
               ${metricRows.map(([label, value, extra]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b>${extra !== "—" ? `<small>${esc(extra)}</small>` : ""}</div>`).join("")}
@@ -1880,8 +1919,9 @@
             </div>
           </section>
           <div class="model-grid">${cards || '<div class="empty">尚無模型</div>'}</div>
-          <div class="config-banner risk-caveat"><span>!</span><div><strong>未通過不是 bug，是驗收結果。</strong>目前 Barra-style bias 1.222，仍超出 0.867–1.133；<code>model_ready=false</code>。不得作正式風險預測或最佳化。</div></div>
+          <div class="config-banner risk-caveat"><span>!</span><div><strong>未通過不是 bug，是驗收結果。</strong>${modelCaveat(payload)} 不得作正式風險預測或最佳化。</div></div>
         </div>`;
+      renderMath(root);
     } catch (error) {
       renderError(root, error);
     }
@@ -2458,6 +2498,7 @@
       const title = $("#doc-title");
       if (title) title.textContent = doc.title;
       prose.innerHTML = doc.html;
+      renderMath(prose);
     } catch (error) {
       prose.innerHTML = `<div class="empty"><strong>文件載入失敗</strong>${esc(error.message)}</div>`;
     }
@@ -2570,7 +2611,109 @@
     await showPage(state.page, true);
   }
 
+  let hoverTip = null;
+  let hoverTipBound = false;
+
+  const ensureHoverTip = () => {
+    if (hoverTip) return hoverTip;
+    hoverTip = document.createElement("div");
+    hoverTip.id = "hover-tip";
+    hoverTip.className = "hover-tip";
+    hoverTip.setAttribute("role", "tooltip");
+    hoverTip.hidden = true;
+    document.body.appendChild(hoverTip);
+    return hoverTip;
+  };
+
+  const modelById = (id) =>
+    (state.models?.models || []).find((item) => String(item.id) === String(id));
+
+  const modelTipHtml = (model, kind) => {
+    const cases = (model.use_cases || []).map((item) => `<li>${esc(item)}</li>`).join("");
+    const formula = model.formula
+      ? `<div class="hover-tip-formula" data-katex="${esc(model.formula)}"></div>`
+      : '<p class="hover-tip-empty">尚無公式</p>';
+    const formulaNote = model.formula_note
+      ? `<p>${esc(model.formula_note)}</p>`
+      : "";
+    const heading = kind === "formula" ? "公式說明" : "模型概念";
+    return `
+      <div class="hover-tip-head">
+        <div><span class="hover-tip-kicker">${esc(heading)}</span><strong>${esc(model.name)}</strong></div>
+        <span class="pill ${modelStatusClass(model.status)}">${esc(model.status_label || model.status || "")}</span>
+      </div>
+      <div class="hover-tip-meta">${esc(model.type || "model")} · ${esc(model.version || "")} · ${esc(model.snapshot_id || "無 snapshot")}</div>
+      <div class="hover-tip-section"><span>概念</span><p>${esc(model.concept || "尚未撰寫")}</p></div>
+      ${cases ? `<div class="hover-tip-section"><span>使用場景</span><ul>${cases}</ul></div>` : ""}
+      <div class="hover-tip-section"><span>公式與假設</span>${formula}${formulaNote}</div>
+      <div class="hover-tip-section"><span>驗收狀態</span><p>${model.type === "baseline" ? "baseline 僅作對照，不參與 model_validated" : `data_ready ${model.data_ready ? "true" : "false"} · model_validated ${model.model_validated ? "true" : "false"}`}</p></div>`;
+  };
+
+  const placeHoverTip = (event, anchor) => {
+    const tip = ensureHoverTip();
+    const pad = 14;
+    const point = event && Number.isFinite(event.clientX)
+      ? { x: event.clientX + 18, y: event.clientY + 18 }
+      : (() => {
+          const rect = anchor.getBoundingClientRect();
+          return { x: rect.left, y: rect.bottom + 8 };
+        })();
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    const width = tip.offsetWidth || 380;
+    const height = tip.offsetHeight || 320;
+    tip.style.left = `${Math.max(pad, Math.min(point.x, window.innerWidth - width - pad))}px`;
+    tip.style.top = `${Math.max(pad, Math.min(point.y, window.innerHeight - height - pad))}px`;
+  };
+
+  const showModelTip = (anchor, event, kind) => {
+    const model = modelById(anchor.dataset.modelTip);
+    if (!model) return;
+    const tip = ensureHoverTip();
+    tip.innerHTML = modelTipHtml(model, kind);
+    tip.hidden = false;
+    renderMath(tip);
+    placeHoverTip(event, anchor);
+  };
+
+  const hideModelTip = () => {
+    if (hoverTip) hoverTip.hidden = true;
+  };
+
+  const bindModelTips = () => {
+    if (hoverTipBound) return;
+    hoverTipBound = true;
+    document.addEventListener("mouseover", (event) => {
+      const anchor = event.target.closest("[data-model-tip]");
+      if (!anchor) return;
+      showModelTip(anchor, event, anchor.dataset.tipKind);
+    });
+    document.addEventListener("mousemove", (event) => {
+      if (!hoverTip || hoverTip.hidden) return;
+      if (!event.target.closest?.("[data-model-tip]")) return;
+      placeHoverTip(event, event.target);
+    });
+    document.addEventListener("mouseout", (event) => {
+      const anchor = event.target.closest("[data-model-tip]");
+      if (!anchor) return;
+      if (event.relatedTarget && anchor.contains(event.relatedTarget)) return;
+      hideModelTip();
+    });
+    document.addEventListener("focusin", (event) => {
+      const anchor = event.target.closest?.("[data-model-tip]");
+      if (anchor) showModelTip(anchor, null, anchor.dataset.tipKind);
+    });
+    document.addEventListener("focusout", (event) => {
+      if (event.target.closest?.("[data-model-tip]")) hideModelTip();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") hideModelTip();
+    });
+    window.addEventListener("scroll", hideModelTip, true);
+  };
+
   function bindEvents() {
+    bindModelTips();
     window.addEventListener("hashchange", () => showPage(currentPage()));
 
     document.addEventListener("click", (event) => {

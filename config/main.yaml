@@ -50,6 +50,11 @@ data:
   request_interval_seconds: 0.35
   max_retries: 4
   fetch_seed: 20261209
+  # 2025–2026 最終 holdout：實體寫入 data/holdout，研究 loader 只能讀 2024 以前。
+  holdout:
+    start: "2025-01-01"
+    end: "2026-12-31"
+    dir: "data/holdout"
   benchmark:
     dataset: "TaiwanStockTotalReturnIndex"
     data_id: "TAIEX"

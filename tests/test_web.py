@@ -441,6 +441,12 @@ def test_models_summary(client: TestClient) -> None:
     assert {model["status"] for model in payload["models"]} <= {
         "ok", "warn", "failed", "baseline", "unprocessed"
     }
+    barra = next(model for model in payload["models"] if model["id"] == "reduced_barra_v1")
+    assert "\\sigma_p^2" in barra["formula"]
+    assert barra["formula_note"]
+    assert barra["concept"]
+    assert "data_ready" in payload["readiness"]
+    assert "model_validated" in payload["readiness"]
 
 
 def test_indicator_catalog(client: TestClient) -> None:

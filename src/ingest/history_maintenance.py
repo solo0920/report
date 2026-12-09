@@ -123,10 +123,30 @@ def _expected_price(payload: dict[str, Any], market: str) -> str | None:
     return max(values) if values else None
 
 
-def _latest(table: pd.DataFrame, column: str) -> dict[str, Any]:
-    if table.empty or "stock_id" not in table or column not in table:
+def _latest_with_holdout(cfg: Config, table: str, column: str) -> dict[str, Any]:
+    """抓取排程用的最新日期；可讀 holdout 目錄，僅作 stale 判斷。
+
+    研究 loader 仍被 `src.data.holdout` 擋在 2024 以前；這裡只是 ingest
+    內部判斷「這檔股票的最新資料到哪」，避免 clean 切出 holdout 後
+    所有股票都被誤判為 stale。
+    """
+    from src.data.holdout import holdout_dir
+
+    clean = full_config(cfg).resolve_path("paths.clean_dir")
+    frames = []
+    for path in (
+        clean / f"{table}.parquet",
+        holdout_dir() / clean.name / f"{table}.parquet",
+    ):
+        if not path.is_file():
+            continue
+        frame = pd.read_parquet(path, columns=["stock_id", column])
+        if not frame.empty:
+            frames.append(frame)
+    if not frames:
         return {}
-    values = table.groupby("stock_id")[column].max()
+    merged = pd.concat(frames, ignore_index=True)
+    values = merged.groupby("stock_id")[column].max()
     return {str(key): value for key, value in values.items()}
 
 
@@ -162,31 +182,10 @@ def select_batch(
     if limit <= 0:
         return candidates.iloc[0:0].copy()
 
-    clean = full_config(cfg).resolve_path("paths.clean_dir")
-    last_price = _latest(
-        pd.read_parquet(clean / "daily_prices.parquet")
-        if (clean / "daily_prices.parquet").is_file()
-        else pd.DataFrame(),
-        "date",
-    )
-    last_revenue = _latest(
-        pd.read_parquet(clean / "monthly_revenue.parquet")
-        if (clean / "monthly_revenue.parquet").is_file()
-        else pd.DataFrame(),
-        "revenue_month",
-    )
-    last_inst = _latest(
-        pd.read_parquet(clean / "institutional_flows.parquet")
-        if (clean / "institutional_flows.parquet").is_file()
-        else pd.DataFrame(),
-        "date",
-    )
-    last_valuation = _latest(
-        pd.read_parquet(clean / "daily_valuation.parquet")
-        if (clean / "daily_valuation.parquet").is_file()
-        else pd.DataFrame(),
-        "date",
-    )
+    last_price = _latest_with_holdout(cfg, "daily_prices", "date")
+    last_revenue = _latest_with_holdout(cfg, "monthly_revenue", "revenue_month")
+    last_inst = _latest_with_holdout(cfg, "institutional_flows", "date")
+    last_valuation = _latest_with_holdout(cfg, "daily_valuation", "date")
     checked = _checked_payload()
     expected_revenue = checked.get("twse_revenue_month")
 
@@ -303,7 +302,7 @@ def run_incremental(
         except Exception as exc:  # noqa: BLE001 - 基準更新失敗不阻斷個股批次
             print(f"基準指數更新失敗，保留舊資料：{exc}", flush=True)
     with _step(logger, "write_tables", "clean"):
-        write_clean_tables(full_cfg, tables)
+        tables = write_clean_tables(full_cfg, tables)
         write_data_quality_report(
             full_cfg,
             tables,

@@ -1,4 +1,4 @@
-# 模型目錄：數字由 report 自動讀取；這裡只放結構、公式、輸入與限制。
+# 模型目錄：數字由 report 自動讀取；這裡只放結構、公式、輸入、限制與 tooltip 文案。
 models:
   - id: reduced_barra_v1
     name: Reduced Barra-style
@@ -6,7 +6,13 @@ models:
     type: risk_model
     status: prototype
     metric: factor
-    formula: "sigma_p^2 = w^T X F X^T w + w^T D w"
+    formula: '\sigma_p^2 = \mathbf{w}^{\top} X F X^{\top} \mathbf{w} + \mathbf{w}^{\top} D \mathbf{w}'
+    concept: "用市場、Beta、動能、殘差波動、流動性、Value、Size 與產業曝露，解釋股票的共同風險；特異風險放在 D。"
+    formula_note: "w 是投資組合權重；X 是股票對因子的曝露矩陣；F 是因子 covariance；D 是特異變異數對角矩陣。第一項是共同因子風險，第二項是特異風險。"
+    use_cases:
+      - "投資組合事前波動預測"
+      - "風險歸因與風險貢獻"
+      - "部位限制與風險預算（驗收通過後）"
     report: reports/risk_v1_snapshot_306_complete/summary.json
     rationale: docs/models/reduced_barra_v1.md
     factors:
@@ -29,7 +35,7 @@ models:
       - "不是 Barra 官方模型，只是 reduced model"
       - "free float 未取得；Size 用總市值"
       - "產業為現行分類，非 PIT"
-      - "177 筆 gap flags 仍 open；model_ready=false"
+      - "gap flags 預設排除；data_ready／model_validated 見卡片"
       - "bias 未通過；不可作正式風險預測或最佳化"
   - id: ledoit_wolf
     name: Ledoit-Wolf
@@ -37,7 +43,12 @@ models:
     type: baseline
     status: baseline
     metric: ledoit_wolf
-    formula: "Sigma_LW = shrinkage(Sample, Target)"
+    formula: '\Sigma_{LW} = (1-\delta) S + \delta\,\mu I'
+    concept: "把樣本 covariance 向縮減目標收縮，降低估計誤差；作為風險模型的基準，不是因子模型。"
+    formula_note: "S 是樣本 covariance；μ 是平均變異數；δ 是收縮強度（由 Ledoit-Wolf 公式估計）；I 是單位矩陣。"
+    use_cases:
+      - "風險預測基準"
+      - "檢查因子模型是否真的優於簡單收縮"
     report: reports/risk_v1_snapshot_306_complete/summary.json
     rationale: docs/models/ledoit_wolf.md
     factors: []
@@ -52,7 +63,12 @@ models:
     type: baseline
     status: baseline
     metric: historical
-    formula: "sigma_p = std(w^T r_{t-60:t})"
+    formula: '\hat{\sigma}_p = \operatorname{std}_{t-60:t}\left(\mathbf{w}^{\top}\mathbf{r}_t\right)'
+    concept: "直接用投資組合過去 60 個月報酬的標準差當風險預測；不看因子結構。"
+    formula_note: "w 是權重；r_t 是股票月報酬；std 是樣本標準差，窗期為過去 60 個月。"
+    use_cases:
+      - "最簡單的歷史波動基準"
+      - "檢查模型是否只是複製過去波動"
     report: reports/risk_v1_snapshot_306_complete/summary.json
     rationale: docs/models/historical_equal_weight.md
     factors: []
@@ -68,7 +84,12 @@ models:
     type: risk_model
     status: prototype
     metric: factor
-    formula: "sigma_p^2 = w^T X F X^T w + w^T D w"
+    formula: '\sigma_p^2 = \mathbf{w}^{\top} X F X^{\top} \mathbf{w} + \mathbf{w}^{\top} D \mathbf{w}'
+    concept: "與 g7 相同的 reduced model，但產業從 7 組拆成 12 組，測試次產業共同變異是否被低估。"
+    formula_note: "公式結構與 g7 相同；差別只在 X 的產業曝露由 7 組改成 12 組。"
+    use_cases:
+      - "次產業共同風險的候選模型"
+      - "與 g7 對照，不作為預設"
     report: reports/risk_v1_snapshot_306_complete_g12/summary.json
     rationale: docs/models/reduced_barra_g12.md
     factors:
@@ -89,6 +110,6 @@ models:
       - industry
     limitations:
       - "候選模型，不是預設"
-      - "只用 2019–2022 選參；2023–2024 僅輔助"
-      - "2019–2022 bias 1.287，仍未通過"
-      - "177 筆 gap flags 仍 open；model_ready=false"
+      - "2019–2022 已多次使用，只能當探索性篩選，不是最終驗收"
+      - "2019–2022 bias 1.287；full-sample 驗收仍未通過"
+      - "gap flags 預設排除；data_ready／model_validated 見卡片"

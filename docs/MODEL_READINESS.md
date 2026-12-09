@@ -1,7 +1,7 @@
 # Model Readiness：可量化條件
 
-> `complete` 只代表資料覆蓋完成；`model_ready` 不是單一旗標，而是兩個獨立條件的交集：  
-> **`data_ready`（資料能不能用）** 與 **`model_validated`（模型有沒有過驗收）**。  
+> `complete` 只代表資料覆蓋完成；`model_ready` 不是單一旗標，而是兩個獨立條件的交集：
+> **`data_ready`（資料能不能用）** 與 **`model_validated`（模型有沒有過驗收）**。
 > 門檻在 `config/model_readiness.yaml`，由 `python -m src.data.readiness` 計算。
 
 ## 1. `data_ready`
@@ -11,9 +11,10 @@
 | snapshot 狀態 | complete | complete | ✅ |
 | 未解決 flags 影響的股票月份比例 | ≤ 1% | 0.19%（39 / 20,694） | ✅ |
 | 無股數股票占比 | ≤ 10% | 8.17%（25 / 306） | ✅ |
-| 樣本產業占比最大差距 | ≤ 5 pp | **29.71 pp（電子）** | ❌ |
+| 樣本產業占比最大差距 | ≤ 5 pp | **29.71 pp（電子，snapshot 306）** | ❌ |
 
 目前 **`data_ready=false`**：唯一卡點是樣本產業偏斜，不是 flags 或股數占比。
+工作區 `clean_full` 已 362 檔，產業差距降到約 **22.2 pp**；要等下一個 freeze snapshot 才會反映在 readiness。
 
 ## 2. `model_validated`
 
@@ -23,6 +24,20 @@
 | 2025–2026 holdout 未使用 | true | true | ✅ |
 
 目前 **`model_validated=false`**：bias 未通過。
+
+### bias 區間各自用在哪裡
+
+| 用途 | 期間 | 區間 | 性質 |
+|---|---|---|---|
+| 生產驗收（`model_validated`） | 2016–2024 全樣本 | **0.867–1.133** | 唯一正式門檻 |
+| 候選探索篩選 | 2019–2022 | 0.80–1.20 | 已多次使用，**不是**驗收 |
+| 輔助 guardrail | 2023–2024 | 不比 baseline 差 >0.05 | 只看是否惡化 |
+| 最終 holdout | 2025–2026 | 0.867–1.133 | 一次性，不回頭調參 |
+
+- 2019–2022 已被 g7／g12／半衰期／shrinkage 反覆看過，因此 0.80–1.20 只能當**探索性篩選**。
+- 任何候選要進最終 holdout，仍必須通過 full-sample 0.867–1.133 的 `model_validated`。
+- 區間衝突時，以生產驗收與最終 holdout 為準；不得挑對自己有利的一套。
+- 明細：`docs/HOLDOUT_PROTOCOL.md`、`docs/STRUCTURAL_CANDIDATES.md`。
 
 ## 3. `model_ready`
 
@@ -46,7 +61,7 @@ model_ready = data_ready AND model_validated
 
 - 177 筆 open/data-error flags 預設排除；`risk.gap_review` 指向 `gap_review_decisions.csv`。
 - g12 仍是候選，不升預設。
-- 2025–2026 保留最終 holdout，不調參、不評估。
+- 2025–2026 保留最終 holdout；資料已實體切到 `data/holdout/`，研究 loader 只讀 2024 以前。
 - 不因 `model_ready=false` 而手動放行；要改善樣本與模型，不是改門檻。
 
 ## 6. 指令

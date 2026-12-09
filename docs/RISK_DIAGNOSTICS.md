@@ -84,15 +84,15 @@
 
 `download_universe` 與 `history_maintenance` 已改為 **group×industry 分層、優先補代表性不足的層**，seed 固定為 `data.fetch_seed`。
 
-目前 306 檔仍是舊順序抓出來的，不能說現在有代表性：
+目前工作區 362 檔仍是舊順序抓出來的，不能說現在有代表性：
 
-| 產業 (g7) | 全候選 | 目前 306 | 下一批 55 | 加入後 |
+| 產業 (g7) | 全候選 | 目前 362 | 下一批 55 | 加入後 |
 |---|---:|---:|---:|---:|
-| 電子 | 40.2% | 10.5% | +36 | 18.8% |
-| 傳產 | 16.2% | 39.5% | +3 | 34.3% |
-| 其他 | 25.1% | 39.2% | +10 | 36.0% |
+| 電子 | 40.2% | 18.0% | +36 | 24.2% |
+| 傳產 | 16.2% | 35.1% | +0 | 30.5% |
+| 其他 | 25.1% | 34.8% | +10 | 32.6% |
 
-新順序會先補電子，但 306 檔的偏斜不會因為改程式就消失；要等後續批次把覆蓋拉近全候選。明細：`reports/risk_diagnostics/SAMPLE_REPRESENTATIVENESS.md`。
+最大產業差距已從 29.7 pp 降到 22.2 pp，但偏斜不會因為改程式就消失；要等後續批次把覆蓋拉近全候選。明細：`reports/risk_diagnostics/SAMPLE_REPRESENTATIVENESS.md`。
 
 ## 8. 25 檔無股數的影響
 
@@ -104,3 +104,15 @@
 - 不硬補中位數或產業均值；先找 24 檔下市股股數來源。
 
 明細：`reports/risk_diagnostics/SHARES_MISSING.md`。
+
+## 9. Holdout 隔離與產業差距
+
+- 2025–2026 已從 `data/clean_full/` 切到 `data/holdout/`；風險 loader 只讀 2024-12-31 以前。
+- 研究區間若 end ≥ 2025-01-01，`src.data.holdout` 會直接拋 `HoldoutAccessError`。
+- 已凍結 snapshot 可能仍含 2025+ 的列；loader 以日期保護阻擋，不修改 snapshot。
+- 工作區 362–363 檔的最大產業差距約 **22.2 pp**（snapshot 306 為 29.7 pp）。
+- 分層順序模擬：500 檔約 11.6 pp、1,000 檔約 4.6 pp、2,218 檔 0 pp；若 72 檔下市股最後仍無資料，最終約 2,146 檔、差距約 2.51 pp。
+- 因此 5 pp 門檻可達，但 500 檔時仍應維持 `data_ready=false`；不得提前放寬。
+- 下市股沒有產業分類，全部落在「其他」；這是 target 定義的一部分，報告需標明。
+
+明細：`reports/risk_diagnostics/INDUSTRY_GAP_PROJECTION.md`、`docs/HOLDOUT_PROTOCOL.md`。

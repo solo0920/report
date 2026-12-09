@@ -281,9 +281,9 @@ def download_universe(
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """抓取宇宙內每檔股票的所有資料集，並記錄進度。
 
-    先抓歷史下市股，再抓現行股；若免費額度中斷，至少優先補齊最難取得的
-    下市樣本（降低生存者偏誤）。`limit` 限制本次新增抓取的股票數（已快取者不計）。
-    `new_only=True` 時只處理尚未完整快取的股票，不載入既有快取，供分批抓取使用。
+    依 group×industry 分層、優先補代表性不足的層；同層內用固定 seed 隨機。
+    `limit` 限制本次新增抓取的股票數（已快取者不計）。`new_only=True` 時只處理
+    尚未完整快取的股票，不載入既有快取，供分批抓取使用。
     """
     ordered = universe.copy()
     client = FinMindClient(cfg)
@@ -703,13 +703,29 @@ def _clean_valuation(stock_id: str, rows: list[dict[str, Any]]) -> pd.DataFrame:
     ].reset_index(drop=True)
 
 
-def write_clean_tables(cfg: Config, tables: dict[str, pd.DataFrame]) -> None:
+def write_clean_tables(
+    cfg: Config, tables: dict[str, pd.DataFrame]
+) -> dict[str, pd.DataFrame]:
+    """寫出 clean tables；2025+ 的列分流到 holdout，回傳研究期間 tables。"""
+    from src.data.holdout import holdout_dir, split_frame, write_holdout_tables
+
     clean_dir = cfg.resolve_path("paths.clean_dir")
     clean_dir.mkdir(parents=True, exist_ok=True)
+    holdout_root = holdout_dir() / clean_dir.name
+    research_tables: dict[str, pd.DataFrame] = {}
+    holdout_tables: dict[str, pd.DataFrame] = {}
     for name, frame in tables.items():
+        research, holdout = split_frame(frame)
+        research_tables[name] = research
+        if not holdout.empty:
+            holdout_tables[name] = holdout
         path = clean_dir / f"{name}.parquet"
-        frame.to_parquet(path, index=False)
-        print(f"  wrote {path} ({len(frame):,} rows)", flush=True)
+        research.to_parquet(path, index=False)
+        suffix = f"；holdout +{len(holdout):,}" if not holdout.empty else ""
+        print(f"  wrote {path} ({len(research):,} rows{suffix})", flush=True)
+    if holdout_tables:
+        write_holdout_tables(holdout_root, holdout_tables)
+    return research_tables
 
 
 def write_data_quality_report(
@@ -845,7 +861,7 @@ def run_ingest(cfg: Config, version: str | None = None) -> dict[str, pd.DataFram
     tables = build_clean_tables(cfg, universe, collected)
     print("[benchmark] 抓取 TAIEX 報酬指數", flush=True)
     tables["benchmark_index"] = build_benchmark_table(cfg, download_benchmark(cfg))
-    write_clean_tables(cfg, tables)
+    tables = write_clean_tables(cfg, tables)
     progress_path = cfg.resolve_path("data.raw_dir") / "progress.json"
     progress = json.loads(progress_path.read_text(encoding="utf-8")) if progress_path.exists() else {}
     if progress.get("rate_limited") or progress.get("completed", 0) < progress.get("total", 0):

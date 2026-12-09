@@ -19,6 +19,7 @@
 - `docs/MODEL_READINESS.md`：model_ready 量化條件與目前結果
 - `docs/STRUCTURAL_CANDIDATES.md`：預先登記的兩個結構性候選
 - `docs/CHECKPOINTS.md`：500／1,000／2,218 資料檢查點
+- `docs/HOLDOUT_PROTOCOL.md`：2025–2026 實體隔離、讀取保護與一次性驗證
 - `docs/PRICE_ADJUSTMENT_REVIEW.md`：還原價、減資／分割與異常報酬查核
 - `docs/ADJUSTMENT_IMPACT.md`：公司行動修正前後 pilot 差異
 - `docs/OFFICIAL_DATA_SPIKE.md`：官方資料授權與歷史涵蓋查核

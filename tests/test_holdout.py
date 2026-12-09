@@ -1,0 +1,67 @@
+"""2025–2026 holdout 隔離測試。"""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from src.config import PROJECT_ROOT
+from src.data.holdout import (
+    HoldoutAccessError,
+    assert_research_window,
+    holdout_dir,
+    split_frame,
+    window,
+)
+from src.risk.data import load_risk_data
+
+
+def test_research_window_stops_before_holdout() -> None:
+    assert_research_window("2013-01-01", "2024-12-31")
+    with pytest.raises(HoldoutAccessError):
+        assert_research_window("2013-01-01", "2025-01-01")
+    with pytest.raises(HoldoutAccessError):
+        assert_research_window("2025-01-02", "2025-12-31")
+
+
+def test_risk_loader_rejects_holdout_before_reading() -> None:
+    with pytest.raises(HoldoutAccessError):
+        load_risk_data(
+            PROJECT_ROOT / "data" / "clean_full",
+            start="2013-01-01",
+            end="2025-12-31",
+        )
+
+
+def test_split_frame_routes_2025_rows() -> None:
+    start, _ = window()
+    frame = pd.DataFrame(
+        {
+            "stock_id": ["1101", "1101", "1101"],
+            "date": pd.to_datetime(["2024-12-31", "2025-01-02", "2025-02-03"]),
+            "close": [1.0, 2.0, 3.0],
+        }
+    )
+    research, holdout = split_frame(frame)
+    assert research["date"].max() < start
+    assert holdout["date"].min() >= start
+    assert len(research) == 1
+    assert len(holdout) == 2
+
+
+def test_clean_full_has_no_holdout_rows() -> None:
+    path = PROJECT_ROOT / "data" / "clean_full" / "daily_prices.parquet"
+    if not path.is_file():
+        pytest.skip("本機沒有 clean_full")
+    dates = pd.read_parquet(path, columns=["date"])["date"]
+    _, holdout_start = window()
+    assert pd.to_datetime(dates).max() < holdout_start
+
+
+def test_holdout_dir_contains_2025_rows_when_migrated() -> None:
+    path = holdout_dir() / "clean_full" / "daily_prices.parquet"
+    if not path.is_file():
+        pytest.skip("尚未執行 holdout split")
+    dates = pd.to_datetime(pd.read_parquet(path, columns=["date"])["date"])
+    start, _ = window()
+    assert dates.min() >= start

@@ -26,13 +26,6 @@ def _json(path: Path) -> dict[str, Any]:
     return payload if isinstance(payload, dict) else {}
 
 
-def _model_ready(snapshot_id: str | None) -> bool:
-    if not snapshot_id:
-        return False
-    path = PROJECT_ROOT / "data" / "snapshots" / "clean_full" / snapshot_id / "manifest.json"
-    return bool(_json(path).get("model_ready"))
-
-
 def _status(metric: dict[str, Any], *, model_type: str, snapshot_ready: bool) -> tuple[str, str]:
     if not metric:
         return "unprocessed", "未執行"
@@ -54,14 +47,23 @@ def payload() -> dict[str, Any]:
     review = _json(PROJECT_ROOT / "reports" / "data_quality" / "gap_review_summary.json")
     open_flags = int((review.get("by_decision", {}) or {}).get("open", 0))
     cards: list[dict[str, Any]] = []
+    readiness_cache: dict[tuple[str | None, str], dict[str, Any]] = {}
     for entry in entries:
-        report_path = PROJECT_ROOT / str(entry.get("report", ""))
+        report_rel = str(entry.get("report", ""))
+        report_path = PROJECT_ROOT / report_rel
         report = _json(report_path)
         validation = report.get("validation", {}) or {}
         metric_name = str(entry.get("metric", "factor"))
         metric = validation.get(metric_name, {}) or {}
         snapshot_id = report.get("snapshot_id")
-        ready = _model_ready(snapshot_id)
+        key = (snapshot_id, report_rel)
+        if key not in readiness_cache:
+            readiness_cache[key] = evaluate(snapshot_id=snapshot_id, report=report_rel)
+        readiness = readiness_cache[key]
+        is_baseline = str(entry.get("type", "")) == "baseline"
+        data_ready = bool(readiness.get("data_ready"))
+        model_validated = None if is_baseline else bool(readiness.get("model_validated"))
+        ready = False if is_baseline else bool(readiness.get("model_ready"))
         status, status_label = _status(
             metric, model_type=str(entry.get("type", "")), snapshot_ready=ready
         )
@@ -72,10 +74,12 @@ def payload() -> dict[str, Any]:
             else ""
         )
         limitations = list(entry.get("limitations", []) or [])
-        if snapshot_id and not ready:
-            limitations.append("snapshot model_ready=false")
+        if snapshot_id and not is_baseline and not data_ready:
+            limitations.append("data_ready=false；樣本代表性未通過")
+        if snapshot_id and not is_baseline and model_validated is False:
+            limitations.append("model_validated=false；bias 未通過")
         if open_flags > 0 and entry.get("id") == "reduced_barra_v1":
-            limitations.append(f"gap flags open {open_flags} 筆")
+            limitations.append(f"gap flags open {open_flags} 筆（預設排除）")
         cards.append(
             {
                 "id": entry.get("id"),
@@ -95,7 +99,12 @@ def payload() -> dict[str, Any]:
                 "report_generated_at": report.get("generated_at"),
                 "snapshot_id": snapshot_id,
                 "snapshot_status": report.get("snapshot_status"),
+                "data_ready": data_ready,
+                "model_validated": model_validated,
                 "model_ready": ready,
+                "concept": entry.get("concept"),
+                "formula_note": entry.get("formula_note"),
+                "use_cases": entry.get("use_cases", []),
                 "metrics": {
                     "bias": metric.get("bias"),
                     "lower": metric.get("lower"),
@@ -121,14 +130,9 @@ def payload() -> dict[str, Any]:
                 },
             }
         )
-    readiness = {}
-    if cards:
-        report_path = str(cards[0].get("report_path") or "")
-        if report_path:
-            readiness = evaluate(
-                snapshot_id=cards[0].get("snapshot_id"),
-                report=report_path,
-            )
+    readiness = readiness_cache.get(
+        (cards[0].get("snapshot_id"), str(entries[0].get("report", ""))) if cards and entries else (None, "")
+    ) or {}
     return {
         "generated_at": report_generated_at(),
         "open_flags": open_flags,

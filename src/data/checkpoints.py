@@ -104,6 +104,7 @@ def write_report(
         "snapshot_id": snapshot_id,
         "coverage": coverage,
         "readiness": readiness,
+        "bias_record_only": True,
         "model": {
             "bias": factor.get("bias"),
             "lower": factor.get("lower"),
@@ -117,7 +118,7 @@ def write_report(
             .get("bias"),
             "mean_obs": risk.get("mean_obs"),
         },
-        "note": "checkpoint 診斷；不在此調參，2025–2026 holdout 未使用。",
+        "note": "checkpoint 診斷；bias 僅供紀錄，不得用於調參；2025–2026 holdout 未使用。",
     }
     out = PROJECT_ROOT / str(_config().get("report_dir", "reports/checkpoints"))
     out.mkdir(parents=True, exist_ok=True)
@@ -141,6 +142,8 @@ def write_report(
         f"- model_ready：**{readiness.get('model_ready')}**",
         "",
         "## 模型（僅記錄，不調參）",
+        "",
+        "> **bias 僅供紀錄，不是判斷或調參依據。** 檢查點之間只看覆蓋率與樣本代表性。",
         "",
         f"- 等權 bias：{payload['model']['bias']}",
         f"- 2019–2022：{payload['model']['bias_2019_2022']}",

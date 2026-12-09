@@ -89,17 +89,20 @@
 - [x] 全市場抓取改為 group×industry 分層隨機（`data.fetch_seed`）
 - [x] 量化 25 檔無股數：24 檔下市；無 Size 1.171 vs 有 Size 1.219
 - [x] model_ready 改為量化條件（`config/model_readiness.yaml`；目前 false）
+- [x] model_ready 拆分為 data_ready／model_validated；目前兩者皆 false
 - [ ] 樣本代表性與 bias 通過後才 model_ready=true
 - [x] 模型改良候選：g12 產業（2019–2022 選參；1.287，未通過）
 - [x] 風險模型診斷：資料 ablation、年度 bias、半衰期、樣本分布
 - [ ] 決定 g12 是否升為預設；等 model_ready
 - [x] 預先登記兩個結構性候選（日頻因子報酬、波動 regime 調整）
+- [x] 候選成功標準補上 full-sample 驗收、Ledoit-Wolf 對照與暖機規則
+- [x] 產業差距預估：1,000 檔約 4.6 pp；可達 5 pp 門檻
 - [x] 設定 500／1,000／2,218 檢查點（`scripts/checkpoint_full.sh`）
-- [ ] 樣本代表性改善後，只在驗證期各評估一次
+- [ ] 樣本代表性改善後，先過 2019–2022 篩選與 full-sample 驗收，再各評估一次
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
-- [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout
+- [x] 確認 2025–2026 為最終 holdout；已切到 `data/holdout/` 並加讀取保護
 - [x] Reduced Barra-style 模型骨架（曝露、橫斷面回歸、factor covariance、specific risk、歸因、Ledoit-Wolf）
 - [~] 風險模型 prototype 驗證（等權 bias 1.192、市值加權 1.229，尚未通過）
 - [x] Size 因子接入（184/209 檔有股數；free float 仍缺）

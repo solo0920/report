@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 
 from src.config import PROJECT_ROOT
+from src.data.holdout import assert_research_window
 
 
 @dataclass
@@ -46,8 +47,13 @@ def _month_end(frame: pd.DataFrame, value: str) -> pd.DataFrame:
     return data.pivot(index="month", columns="stock_id", values=value).sort_index()
 
 
-def _raw_close(stock_ids: list[str]) -> pd.DataFrame:
-    """從原始 FinMind JSON 取未還原收盤價；找不到時回傳空表。"""
+def _raw_close(
+    stock_ids: list[str],
+    *,
+    start: str,
+    end: str,
+) -> pd.DataFrame:
+    """從原始 FinMind JSON 取未還原收盤價；只保留研究期間。"""
     directory = PROJECT_ROOT / "data" / "raw" / "finmind" / "TaiwanStockPrice"
     rows: list[pd.DataFrame] = []
     for stock_id in stock_ids:
@@ -71,10 +77,14 @@ def _raw_close(stock_ids: list[str]) -> pd.DataFrame:
         rows.append(frame.loc[:, ["stock_id", "date", "close_raw"]])
     if not rows:
         return pd.DataFrame(columns=["stock_id", "date", "close_raw"])
-    return pd.concat(rows, ignore_index=True).dropna(subset=["date", "close_raw"])
+    frame = pd.concat(rows, ignore_index=True).dropna(subset=["date", "close_raw"])
+    frame = frame.loc[
+        (frame["date"] >= pd.Timestamp(start)) & (frame["date"] <= pd.Timestamp(end))
+    ]
+    return frame
 
 
-def _shares(clean_dir: Path) -> pd.DataFrame:
+def _shares(clean_dir: Path, *, start: str, end: str) -> pd.DataFrame:
     paths = [
         clean_dir / "shareholding.parquet",
         clean_dir / "governance" / "shareholding.parquet",
@@ -85,6 +95,9 @@ def _shares(clean_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=["stock_id", "date", "shares"])
     frame = pd.read_parquet(path)
     frame["date"] = pd.to_datetime(frame["date"])
+    frame = frame.loc[
+        (frame["date"] >= pd.Timestamp(start)) & (frame["date"] <= pd.Timestamp(end))
+    ]
     return frame.loc[:, ["stock_id", "date", "shares"]].dropna()
 
 
@@ -120,8 +133,14 @@ def load_risk_data(
     start: str = "2013-01-01",
     end: str = "2024-12-31",
     use_shares: bool = True,
+    allow_holdout: bool = False,
 ) -> RiskData:
-    """建立月頻報酬、估值、ADV、總市值與產業資料。"""
+    """建立月頻報酬、估值、ADV、總市值與產業資料。
+
+    `allow_holdout` 只供未來的專用 holdout 驗證腳本使用；一般研究與診斷
+    傳入 2025 以後的日期會直接拋出 `HoldoutAccessError`。
+    """
+    assert_research_window(start, end, allow_holdout=allow_holdout)
     prices = _read(clean_dir / "daily_prices.parquet")
     if prices.empty:
         raise FileNotFoundError(f"缺少 {clean_dir / 'daily_prices.parquet'}")
@@ -168,8 +187,12 @@ def load_risk_data(
         if {"stock_id", "industry"} <= set(frame.columns):
             industry = frame.set_index("stock_id")["industry"].astype("string")
 
-    raw = _raw_close(list(close.columns))
-    shares = _shares(clean_dir) if use_shares else pd.DataFrame(columns=["stock_id", "date", "shares"])
+    raw = _raw_close(list(close.columns), start=start, end=end)
+    shares = (
+        _shares(clean_dir, start=start, end=end)
+        if use_shares
+        else pd.DataFrame(columns=["stock_id", "date", "shares"])
+    )
     market_cap = pd.DataFrame(index=close.index, columns=close.columns, dtype=float)
     shares_available = not shares.empty
     if not raw.empty and not shares.empty:
