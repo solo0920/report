@@ -1155,6 +1155,12 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <main class="stock-shell">
     <header class="stock-head">
       <a href="/#/universe" class="back-link">← 宇宙</a>
+      <div>
+        <div class="eyebrow">STOCK PROFILE · 描述性資訊</div>
+        <h1>{_escape(title)}</h1>
+        <p id="stock-meta" class="stock-meta">載入中…</p>
+      </div>
+      <div class="stock-version">結果版本 <strong>{_escape(resolved)}</strong></div>
     </header>
     <nav class="stock-tabs" aria-label="個股分頁">
       <button type="button" data-stock-tab="technical" class="active">技術分析</button>

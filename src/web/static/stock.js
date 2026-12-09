@@ -140,6 +140,14 @@
   }
 
   function renderMeta(profile) {
+    const status = profile.group === "delisted" ? "下市" : "現行";
+    $("#stock-meta").innerHTML = [
+      profile.industry,
+      status,
+      `上市 ${profile.listing_date || "—"}`,
+      profile.delisting_date ? `下市 ${profile.delisting_date}` : "",
+      `資料至 ${profile.coverage.price_end || "—"}`,
+    ].filter(Boolean).map(esc).join(" · ");
     renderChartTopbar(profile);
   }
 
@@ -1382,10 +1390,7 @@
       renderMeta(profile);
       renderResearch(profile);
     } catch (error) {
-      const symbol = $("#stock-chart-symbol");
-      const market = $("#stock-chart-market");
-      if (symbol) symbol.textContent = code;
-      if (market) market.textContent = `載入失敗：${error.message}`;
+      $("#stock-meta").textContent = `載入失敗：${error.message}`;
     }
     try {
       const fundamentals = await loadFundamentals();

@@ -10,6 +10,9 @@ body {
 .eyebrow { color: #64748b; font-size: 10px; letter-spacing: .14em; }
 h1 { margin: 4px 0; font-size: 26px; }
 h2 { font-size: 15px; margin: 24px 0 10px; color: #cbd5e1; }
+.stock-meta { margin: 0; color: #8b98a9; font-size: 12px; }
+.stock-version { color: #64748b; font-size: 11px; white-space: nowrap; }
+.stock-version strong { color: #5eead4; }
 .stock-tabs { display: flex; gap: 6px; margin: 22px 0 16px; border-bottom: 1px solid #1f2a37; }
 .stock-tabs button {
   background: transparent; color: #8b98a9; border: 0; padding: 9px 13px;
