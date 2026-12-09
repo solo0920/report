@@ -112,14 +112,12 @@
   function renderChartTopbar(profile) {
     const symbol = $("#stock-chart-symbol");
     const market = $("#stock-chart-market");
-    const asof = $("#stock-chart-asof");
     if (symbol) symbol.textContent = `${profile.stock_id} ${profile.name || ""}`.trim();
     if (market) {
       const status = profile.group === "delisted" ? "下市" : "上市";
       const venue = { twse: "TWSE", tpex: "TPEx" }[profile.market] || profile.market || "";
       market.textContent = [venue, status, profile.industry].filter(Boolean).join(" · ");
     }
-    if (asof) asof.textContent = `資料至 ${profile.coverage?.price_end || "—"}`;
   }
 
   function updateChartOhlc(row, previous = null) {

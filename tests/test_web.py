@@ -529,7 +529,7 @@ def test_stock_page_has_no_forbidden_terms_or_single_stock_performance(
     assert 'data-stock-tab="technical" class="active"' in page.text
     assert 'data-stock-volume' in page.text
     assert 'stock-indicator-bar' in page.text
-    assert 'stock-chart-topbar' in page.text
+    assert 'stock-chart-hud-head' in page.text
     assert "lightweight-charts.standalone.production.js" in page.text
     assert "/static/stock.js" in page.text
     assert "katex.min.js" in page.text

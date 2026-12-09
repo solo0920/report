@@ -1184,13 +1184,6 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供；財報比率另見財務分析。</p>
     </section>
     <section id="stock-technical" class="stock-panel active">
-      <div class="stock-chart-topbar">
-        <div class="stock-chart-id">
-          <strong id="stock-chart-symbol">—</strong>
-          <span id="stock-chart-market"></span>
-        </div>
-        <span id="stock-chart-asof" class="stock-chart-asof"></span>
-      </div>
       <div class="stock-controls stock-indicator-bar">
         <span>指標</span>
         <button type="button" data-stock-overlay="sma" class="active">均線</button>
@@ -1206,7 +1199,13 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <div class="stock-chart-stage">
         <div id="stock-chart" class="stock-chart"></div>
         <div class="stock-chart-hud">
-          <div id="stock-chart-ohlc" class="stock-chart-ohlc"></div>
+          <div class="stock-chart-hud-head">
+            <div class="stock-chart-id">
+              <strong id="stock-chart-symbol">—</strong>
+              <span id="stock-chart-market"></span>
+            </div>
+            <div id="stock-chart-ohlc" class="stock-chart-ohlc"></div>
+          </div>
           <div id="stock-legend" class="stock-legend"></div>
         </div>
       </div>
