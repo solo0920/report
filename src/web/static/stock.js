@@ -419,6 +419,12 @@
     }
   }
 
+  function scheduleChartResize() {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resizeCharts());
+    });
+  }
+
   function baseOptions(height, textColor = "#8b98a9") {
     return {
       layout: {
@@ -1109,7 +1115,7 @@
       document.body.classList.toggle("stock-sidebar-open", open);
       toggle.setAttribute("aria-expanded", String(open));
       sidebar.setAttribute("aria-hidden", String(!open));
-      if (open) resizeCharts();
+      scheduleChartResize();
     });
     const add = $("#sidebar-add");
     const form = $("#sidebar-add-form");
