@@ -1203,10 +1203,12 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <button type="button" data-stock-osc="rsi">RSI</button>
         <button type="button" data-stock-osc="macd">MACD</button>
       </div>
-      <div id="stock-chart-ohlc" class="stock-chart-ohlc stock-chart-ohlc-bar"></div>
       <div class="stock-chart-stage">
         <div id="stock-chart" class="stock-chart"></div>
-        <div id="stock-legend" class="stock-legend stock-legend-overlay"></div>
+        <div class="stock-chart-hud">
+          <div id="stock-chart-ohlc" class="stock-chart-ohlc"></div>
+          <div id="stock-legend" class="stock-legend"></div>
+        </div>
       </div>
       <div class="stock-controls">
         <span>週期</span>

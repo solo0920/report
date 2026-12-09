@@ -257,13 +257,15 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .stock-ohlc-change.pos { color: #5eead4; }
 .stock-ohlc-change.neg { color: #fb7185; }
 .stock-indicator-bar { margin-top: 0; margin-bottom: 4px; }
-.stock-chart-ohlc-bar { margin: 0 2px 6px; justify-content: flex-start; }
 .stock-chart-stage { position: relative; }
-.stock-legend-overlay { position: absolute; z-index: 2; top: 8px; left: 10px; max-width: calc(100% - 86px); margin: 0; padding: 6px 9px; flex-direction: column; align-items: flex-start; gap: 3px; border: 1px solid rgba(31,42,55,.8); border-radius: 8px; background: rgba(7,11,16,.76); pointer-events: auto; }
-.stock-legend-overlay:empty { display: none; }
-.stock-legend-overlay .legend-item { color: #8b98a9; font-size: 10px; line-height: 1.35; }
+.stock-chart-hud { position: absolute; z-index: 3; top: 8px; left: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: calc(100% - 86px); pointer-events: none; }
+.stock-chart-hud > * { pointer-events: auto; }
+.stock-chart-hud .stock-chart-ohlc { width: fit-content; max-width: 100%; padding: 4px 8px; border: 1px solid rgba(31,42,55,.8); border-radius: 6px; background: rgba(7,11,16,.76); }
+.stock-chart-hud .stock-legend { width: fit-content; max-width: 100%; margin: 0; padding: 6px 9px; flex-direction: column; align-items: flex-start; gap: 3px; border: 1px solid rgba(31,42,55,.8); border-radius: 8px; background: rgba(7,11,16,.76); }
+.stock-chart-hud .stock-legend:empty { display: none; }
+.stock-chart-hud .stock-legend .legend-item { color: #8b98a9; font-size: 10px; line-height: 1.35; }
 @media (max-width: 860px) {
   .stock-chart-topbar { align-items: flex-start; }
   .stock-chart-ohlc { font-size: 11px; }
-  .stock-legend-overlay { max-width: calc(100% - 76px); }
+  .stock-chart-hud { max-width: calc(100% - 76px); }
 }
