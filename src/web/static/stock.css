@@ -44,7 +44,7 @@ h2 { font-size: 15px; margin: 24px 0 10px; color: #cbd5e1; }
 .param-actions { display: flex; align-items: center; gap: 10px; }
 .param-actions button { background: transparent; color: #8b98a9; border: 1px solid #1f2a37; border-radius: 8px; padding: 6px 11px; font: inherit; font-size: 11px; cursor: pointer; }
 .param-actions button.primary { color: #05201c; background: #5eead4; border-color: transparent; }
-.stock-controls { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: #64748b; font-size: 11px; }
+.stock-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; color: #64748b; font-size: 11px; }
 .stock-controls button {
   background: #0b1119; color: #8b98a9; border: 1px solid #1f2a37;
   border-radius: 8px; padding: 5px 10px; cursor: pointer; font: inherit;

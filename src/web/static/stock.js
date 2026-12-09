@@ -26,6 +26,8 @@
     settingsTimer: null,
     seriesTabs: new Map(),
     emaCloudCleanup: null,
+    volumeVisible: true,
+    volumeSeries: [],
   };
   const DEFAULT_PARAMS = {
     sma: [5, 20, 60, 120, 240],
@@ -394,10 +396,12 @@
     };
   }
 
-  function lineSeries(chart, color, width = 1, tab = "", paneIndex = 0) {
-    const series = chart.addSeries(LightweightCharts.LineSeries, {
+  function lineSeries(chart, color, width = 1, tab = "", paneIndex = 0, priceScaleId = null) {
+    const options = {
       color, lineWidth: width, priceLineVisible: false, lastValueVisible: false,
-    }, paneIndex);
+    };
+    if (priceScaleId) options.priceScaleId = priceScaleId;
+    const series = chart.addSeries(LightweightCharts.LineSeries, options, paneIndex);
     if (tab) state.seriesTabs.set(series, tab);
     return series;
   }
@@ -508,6 +512,27 @@
     chartOptions.autoSize = false;
     chartOptions.width = chartElement.clientWidth;
     const priceChart = LightweightCharts.createChart(chartElement, chartOptions);
+    const volume = priceChart.addSeries(LightweightCharts.HistogramSeries, {
+      priceScaleId: "volume",
+      priceFormat: { type: "volume" },
+      priceLineVisible: false,
+      lastValueVisible: false,
+    }, 0);
+    volume.setData(rows.map((row) => ({
+      time: iso(row.date), value: row.volume,
+      color: row.close >= row.open ? "rgba(94,234,212,.42)" : "rgba(251,113,133,.42)",
+    })));
+    const volumeMa = lineSeries(priceChart, "#fbbf24", 1, "volume", 0, "volume");
+    volumeMa.setData(rows.map((row) => {
+      const value = indicatorByDate.get(iso(row.date))?.volume_ma;
+      return value === null || value === undefined ? null : { time: iso(row.date), value };
+    }).filter(Boolean));
+    state.volumeSeries = [volume, volumeMa];
+    state.volumeSeries.forEach((series) => series.applyOptions({ visible: state.volumeVisible }));
+    priceChart.priceScale("volume").applyOptions({
+      scaleMargins: { top: 0.8, bottom: 0 },
+      borderVisible: false,
+    });
     const candle = priceChart.addSeries(LightweightCharts.CandlestickSeries, {
       upColor: "#5eead4", downColor: "#fb7185", borderVisible: false,
       wickUpColor: "#5eead4", wickDownColor: "#fb7185",
@@ -562,29 +587,16 @@
     state.charts.price = priceChart;
     priceChart.subscribeDblClick(handleIndicatorDblClick);
 
-    const volume = priceChart.addSeries(LightweightCharts.HistogramSeries, {
-      priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false,
-    }, 1);
-    volume.setData(rows.map((row) => ({
-      time: iso(row.date), value: row.volume,
-      color: row.close >= row.open ? "#134e4a" : "#7f1d1d",
-    })));
-    const volumeMa = lineSeries(priceChart, "#fbbf24", 1, "volume", 1);
-    volumeMa.setData(rows.map((row) => {
-      const value = indicatorByDate.get(iso(row.date))?.volume_ma;
-      return value === null || value === undefined ? null : { time: iso(row.date), value };
-    }).filter(Boolean));
-
     if (state.osc === "kd") {
       for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
-        const line = lineSeries(priceChart, color, 1.2, "kd", 2);
+        const line = lineSeries(priceChart, color, 1.2, "kd", 1);
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
         }).filter(Boolean));
       }
     } else if (state.osc === "rsi") {
-      const line = lineSeries(priceChart, "#c084fc", 1.2, "rsi", 2);
+      const line = lineSeries(priceChart, "#c084fc", 1.2, "rsi", 1);
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.rsi;
         return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -592,7 +604,7 @@
     } else if (state.osc === "macd") {
       const histogram = priceChart.addSeries(LightweightCharts.HistogramSeries, {
         priceLineVisible: false, lastValueVisible: false,
-      }, 2);
+      }, 1);
       histogram.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.histogram;
         return value === null || value === undefined ? null : {
@@ -601,7 +613,7 @@
         };
       }).filter(Boolean));
       for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
-        const line = lineSeries(priceChart, color, 1.1, "macd", 2);
+        const line = lineSeries(priceChart, color, 1.1, "macd", 1);
         line.setData(rows.map((row) => {
           const value = indicatorByDate.get(iso(row.date))?.[key];
           return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -610,10 +622,8 @@
     }
     const setPaneHeights = () => {
       const panes = priceChart.panes();
-      // 順序會影響分配；先副圖、最後主圖，避免 volume 被壓成細條。
-      if (panes[2]) panes[2].setHeight(150);
-      if (panes[1]) panes[1].setHeight(120);
-      if (panes[0]) panes[0].setHeight(660);
+      if (panes[1]) panes[1].setHeight(150);
+      if (panes[0]) panes[0].setHeight(790);
     };
     setTimeout(setPaneHeights, 80);
     setTimeout(setPaneHeights, 400);
@@ -639,7 +649,7 @@
     legend.push(["#fbbf24", `量均${state.params?.volumeMa || 20}`, "volume"]);
     const legendRoot = $("#stock-legend");
     if (legendRoot) {
-      legendRoot.innerHTML = legend.map(([color, label, tab]) => `<span class="legend-item" data-legend-tab="${esc(tab)}" title="雙擊開啟指標設定"><i style="background:${color}"></i>${esc(label)}</span>`).join("");
+      legendRoot.innerHTML = legend.map(([color, label, tab]) => `<span class="legend-item" data-legend-tab="${esc(tab)}" title="雙擊開啟指標設定"${tab === "volume" && !state.volumeVisible ? " hidden" : ""}><i style="background:${color}"></i>${esc(label)}</span>`).join("");
     }
     if (state.pendingLocate) {
       const date = state.pendingLocate;
@@ -1240,6 +1250,16 @@
         button.classList.toggle("active", state.pivots);
         state.technicalLoaded = true;
         loadTechnical();
+      });
+    });
+    document.querySelectorAll("[data-stock-volume]").forEach((button) => {
+      button.addEventListener("click", () => {
+        state.volumeVisible = !state.volumeVisible;
+        button.classList.toggle("active", state.volumeVisible);
+        state.volumeSeries.forEach((series) => series.applyOptions({ visible: state.volumeVisible }));
+        document.querySelectorAll('#stock-legend [data-legend-tab="volume"]').forEach((item) => {
+          item.hidden = !state.volumeVisible;
+        });
       });
     });
     document.querySelectorAll("[data-event-type]").forEach((button) => {

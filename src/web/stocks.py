@@ -1165,6 +1165,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <button type="button" data-stock-osc="rsi">RSI</button>
         <button type="button" data-stock-osc="macd">MACD</button>
         <button type="button" data-stock-pivot="on" class="active">波段高低</button>
+        <button type="button" data-stock-volume class="active">成交量</button>
       </div>
       <div class="stock-controls">
         <span>策略</span>
