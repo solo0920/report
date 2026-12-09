@@ -194,3 +194,5 @@ def test_void_allows_new_claim_only_without_results(tmp_path) -> None:
     )
     assert replacement["run_id"] != claim["run_id"]
     assert (tmp_path / f"run_record.{claim['run_id']}.void.json").is_file()
+    log = (tmp_path / "void_log.json").read_text(encoding="utf-8")
+    assert "laptop crashed before load" in log

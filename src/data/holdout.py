@@ -182,6 +182,7 @@ def void_holdout_run(
     ]
     if existing:
         raise HoldoutClaimError(f"已有輸出檔案，不得 void：{', '.join(existing)}")
+    record_hash = hashlib.sha256(record_path.read_bytes()).hexdigest()
     record.update(
         {
             "status": "void",
@@ -192,6 +193,25 @@ def void_holdout_run(
         }
     )
     _write_record(record_path, record, exclusive=False)
+    log_path = record_path.parent / "void_log.json"
+    entries = []
+    if log_path.is_file():
+        try:
+            loaded = json.loads(log_path.read_text(encoding="utf-8"))
+            entries = loaded if isinstance(loaded, list) else []
+        except (OSError, json.JSONDecodeError):
+            entries = []
+    entries.append(
+        {
+            "run_id": run_id,
+            "voided_at": record["voided_at"],
+            "reason": reason,
+            "approved_by": approved_by,
+            "no_results_confirmed": True,
+            "record_sha256_before_void": record_hash,
+        }
+    )
+    log_path.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return record
 
 
