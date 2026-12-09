@@ -1184,26 +1184,29 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供；財報比率另見財務分析。</p>
     </section>
     <section id="stock-technical" class="stock-panel active">
-      <div class="stock-technical-layout">
-        <aside class="stock-indicator-sidebar" aria-label="技術指標">
-          <div class="stock-indicator-title">指標</div>
-          <div class="stock-indicator-group">
-            <span>主圖</span>
-            <button type="button" data-stock-overlay="sma" class="active">均線</button>
-            <button type="button" data-stock-overlay="bollinger">布林</button>
-            <button type="button" data-stock-overlay="ema_clouds">EMA 雲</button>
-            <button type="button" data-stock-ema-lines>EMA 線</button>
-            <button type="button" data-stock-pivot="on" class="active">波段高低</button>
-            <button type="button" data-stock-volume class="active">成交量</button>
-          </div>
-          <div class="stock-indicator-group">
-            <span>副圖</span>
-            <button type="button" data-stock-osc="kd" class="active">KD</button>
-            <button type="button" data-stock-osc="rsi">RSI</button>
-            <button type="button" data-stock-osc="macd">MACD</button>
-          </div>
-        </aside>
+      <div class="stock-chart-topbar">
+        <div class="stock-chart-id">
+          <strong id="stock-chart-symbol">—</strong>
+          <span id="stock-chart-market"></span>
+          <span id="stock-chart-asof" class="stock-chart-asof"></span>
+        </div>
+        <div id="stock-chart-ohlc" class="stock-chart-ohlc"></div>
+      </div>
+      <div class="stock-controls stock-indicator-bar">
+        <span>指標</span>
+        <button type="button" data-stock-overlay="sma" class="active">均線</button>
+        <button type="button" data-stock-overlay="bollinger">布林</button>
+        <button type="button" data-stock-overlay="ema_clouds">EMA 雲</button>
+        <button type="button" data-stock-ema-lines>EMA 線</button>
+        <button type="button" data-stock-pivot="on" class="active">波段高低</button>
+        <button type="button" data-stock-volume class="active">成交量</button>
+        <button type="button" data-stock-osc="kd" class="active">KD</button>
+        <button type="button" data-stock-osc="rsi">RSI</button>
+        <button type="button" data-stock-osc="macd">MACD</button>
+      </div>
+      <div class="stock-chart-stage">
         <div id="stock-chart" class="stock-chart"></div>
+        <div id="stock-legend" class="stock-legend stock-legend-overlay"></div>
       </div>
       <div class="stock-controls">
         <span>週期</span>
@@ -1219,7 +1222,6 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         </select>
         <span id="stock-signal-summary" class="faint"></span>
       </div>
-      <div id="stock-legend" class="stock-legend"></div>
       <p class="faint" style="margin:8px 2px 0;font-size:9px">
       技術分析合併本地最新資料（clean_full＋holdout）做描述性顯示；
       研究報告、風險模型與 Q5 仍只使用 2024-12-31 以前。

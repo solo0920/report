@@ -109,6 +109,38 @@
     }
   }
 
+  function renderChartTopbar(profile) {
+    const symbol = $("#stock-chart-symbol");
+    const market = $("#stock-chart-market");
+    const asof = $("#stock-chart-asof");
+    if (symbol) symbol.textContent = `${profile.stock_id} ${profile.name || ""}`.trim();
+    if (market) {
+      const status = profile.group === "delisted" ? "下市" : "上市";
+      const venue = { twse: "TWSE", tpex: "TPEx" }[profile.market] || profile.market || "";
+      market.textContent = [venue, status, profile.industry].filter(Boolean).join(" · ");
+    }
+    if (asof) asof.textContent = `資料至 ${profile.coverage?.price_end || "—"}`;
+  }
+
+  function updateChartOhlc(row, previous = null) {
+    const root = $("#stock-chart-ohlc");
+    if (!root) return;
+    if (!row) {
+      root.innerHTML = '<span class="faint">—</span>';
+      return;
+    }
+    const change = previous ? Number(row.close) - Number(previous.close) : null;
+    const changePct = change !== null && Number(previous?.close) ? change / Number(previous.close) : null;
+    const changeClass = change === null ? "faint" : change >= 0 ? "pos" : "neg";
+    root.innerHTML = [
+      ["O", row.open],
+      ["H", row.high],
+      ["L", row.low],
+      ["C", row.close],
+    ].map(([label, value]) => `<span class="stock-ohlc-item"><i>${label}</i>${num(value, 2)}</span>`).join("") +
+      `<span class="stock-ohlc-change ${changeClass}">${change === null ? "—" : `${num(change, 2, true)}（${pct(changePct, 2, true)}）`}</span>`;
+  }
+
   function renderMeta(profile) {
     const status = profile.group === "delisted" ? "下市" : "現行";
     $("#stock-meta").innerHTML = [
@@ -118,6 +150,7 @@
       profile.delisting_date ? `下市 ${profile.delisting_date}` : "",
       `資料至 ${profile.coverage.price_end || "—"}`,
     ].filter(Boolean).map(esc).join(" · ");
+    renderChartTopbar(profile);
   }
 
   function renderBasic(profile, fundamentals) {
@@ -553,6 +586,17 @@
     candle.setData(rows.map((row) => ({
       time: iso(row.date), open: row.open, high: row.high, low: row.low, close: row.close,
     })));
+    const rowByTime = new Map(rows.map((row, index) => [iso(row.date), { row, previous: rows[index - 1] || null }]));
+    updateChartOhlc(rows.at(-1), rows.at(-2));
+    priceChart.subscribeCrosshairMove((param) => {
+      const bar = param.seriesData.get(candle);
+      if (bar) {
+        const entry = rowByTime.get(iso(bar.time));
+        updateChartOhlc(bar, entry?.previous || null);
+      } else {
+        updateChartOhlc(rows.at(-1), rows.at(-2));
+      }
+    });
     state.candleSeries = candle;
     state.markerPrimitive = null;
     if (state.pivots && pivots.length) {
@@ -641,25 +685,24 @@
     setTimeout(setPaneHeights, 80);
     setTimeout(setPaneHeights, 400);
     $("#stock-chart-note").textContent = `${rows.length} 筆 · 還原價 · 週期 ${state.freq} · ${state.osc.toUpperCase()}`;
+    const params = state.params || DEFAULT_PARAMS;
     const legend = [];
     if (state.overlays.has("sma")) {
-      smaKeys.forEach((key, index) => {
-        legend.push([smaColors[index % smaColors.length], `SMA${key.split("_")[1]}`, "sma"]);
-      });
+      const windows = smaKeys.map((key) => key.split("_")[1]).join(" / ");
+      legend.push([smaColors[0], `SMA ${windows}`, "sma"]);
     }
     if (state.overlays.has("bollinger")) {
-      legend.push(["#94a3b8", "布林上／下", "bollinger"], ["#64748b", "布林中", "bollinger"]);
+      legend.push(["#94a3b8", `BOLL ${params.bollWindow} / ${params.bollStd}σ`, "bollinger"]);
     }
     if (state.overlays.has("ema_clouds")) {
-      emaCloudPairs(state.params).forEach(([shortWindow, longWindow], index) => {
-        const style = EMA_CLOUD_STYLES[index % EMA_CLOUD_STYLES.length];
-        legend.push([style.up, `EMA 雲 ${shortWindow}/${longWindow}`, "ema_clouds"]);
-      });
+      const pairs = emaCloudPairs(params).map(([shortWindow, longWindow]) => `${shortWindow}/${longWindow}`).join(" · ");
+      legend.push([EMA_CLOUD_STYLES[0].up, `EMA 雲 ${pairs}`, "ema_clouds"]);
     }
-    if (state.osc === "kd") legend.push(["#fbbf24", `K${state.params?.kdWindow || ""}`, "kd"], ["#60a5fa", `D${state.params?.kdD || ""}`, "kd"]);
-    if (state.osc === "rsi") legend.push(["#c084fc", `RSI${state.params?.rsiWindow || ""}`, "rsi"]);
-    if (state.osc === "macd") legend.push(["#5eead4", "MACD", "macd"], ["#fbbf24", "Signal", "macd"], ["#64748b", "Histogram", "macd"]);
-    legend.push(["#fbbf24", `量均${state.params?.volumeMa || 20}`, "volume"]);
+    if (state.osc === "kd") legend.push(["#fbbf24", `KD ${params.kdWindow} / ${params.kdK} / ${params.kdD}`, "kd"]);
+    if (state.osc === "rsi") legend.push(["#c084fc", `RSI ${params.rsiWindow}`, "rsi"]);
+    if (state.osc === "macd") legend.push(["#5eead4", `MACD ${params.macdFast} / ${params.macdSlow} / ${params.macdSignal}`, "macd"]);
+    if (state.pivots) legend.push(["#fbbf24", `波段高低 ${params.pivotLeft} / ${params.pivotRight}`, "pivots"]);
+    legend.push(["#fbbf24", `成交量 · 量均 ${params.volumeMa}`, "volume"]);
     const legendRoot = $("#stock-legend");
     if (legendRoot) {
       legendRoot.innerHTML = legend.map(([color, label, tab]) => `<span class="legend-item" data-legend-tab="${esc(tab)}" title="雙擊開啟指標設定"${tab === "volume" && !state.volumeVisible ? " hidden" : ""}><i style="background:${color}"></i>${esc(label)}</span>`).join("");
