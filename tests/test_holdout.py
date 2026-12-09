@@ -8,9 +8,13 @@ import pytest
 from src.config import PROJECT_ROOT
 from src.data.holdout import (
     HoldoutAccessError,
+    HoldoutAlreadyRunError,
     assert_research_window,
+    claim_holdout_run,
     holdout_dir,
+    mark_holdout_status,
     split_frame,
+    verify_holdout_claim,
     window,
 )
 from src.risk.data import load_risk_data
@@ -65,3 +69,37 @@ def test_holdout_dir_contains_2025_rows_when_migrated() -> None:
     dates = pd.to_datetime(pd.read_parquet(path, columns=["date"])["date"])
     start, _ = window()
     assert dates.min() >= start
+
+
+def test_holdout_claim_is_one_shot(tmp_path) -> None:
+    record = tmp_path / "run_record.json"
+    claim = claim_holdout_run(
+        snapshot_id="clean_full-test",
+        record_path=record,
+        allow_dirty=True,
+    )
+    assert record.is_file()
+    assert claim["model_config_sha256"]
+    with pytest.raises(HoldoutAlreadyRunError):
+        claim_holdout_run(
+            snapshot_id="clean_full-test",
+            record_path=record,
+            allow_dirty=True,
+        )
+    assert_research_window(
+        "2025-01-01",
+        "2026-12-31",
+        allow_holdout=True,
+        holdout_run_id=claim["run_id"],
+        record_path=record,
+    )
+    with pytest.raises(HoldoutAccessError):
+        assert_research_window(
+            "2025-01-01",
+            "2026-12-31",
+            allow_holdout=True,
+            record_path=record,
+        )
+    mark_holdout_status(claim["run_id"], "completed", record_path=record)
+    with pytest.raises(HoldoutAlreadyRunError):
+        verify_holdout_claim(claim["run_id"], record_path=record)

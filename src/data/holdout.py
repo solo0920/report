@@ -9,7 +9,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
+import subprocess
+import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,11 +24,25 @@ import yaml
 from src.config import PROJECT_ROOT
 
 HOLDOUT_CONFIG = PROJECT_ROOT / "config" / "main.yaml"
+HOLDOUT_RECORD = PROJECT_ROOT / "reports" / "holdout" / "run_record.json"
+DEFAULT_MODEL_CONFIGS = (
+    "config/main.yaml",
+    "config/models.yaml",
+    "config/model_readiness.yaml",
+)
 DATE_COLUMNS = ("date", "revenue_month", "month", "signal_date", "entry_date")
 
 
 class HoldoutAccessError(RuntimeError):
     """研究程式試圖讀取 2025–2026 holdout。"""
+
+
+class HoldoutAlreadyRunError(RuntimeError):
+    """已有一次性 holdout 執行紀錄；不得重跑。"""
+
+
+class HoldoutClaimError(RuntimeError):
+    """無法建立 holdout claim（git 髒、設定缺檔等）。"""
 
 
 def _config() -> dict[str, Any]:
@@ -47,11 +66,176 @@ def holdout_dir() -> Path:
     return path if path.is_absolute() else PROJECT_ROOT / path
 
 
+def _git(*args: str) -> str | None:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=PROJECT_ROOT,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip()
+
+
+def _git_state() -> tuple[str | None, bool]:
+    commit = _git("rev-parse", "HEAD")
+    status = _git("status", "--porcelain")
+    return commit, bool(status)
+
+
+def _hash_configs(paths: tuple[str, ...]) -> tuple[str, list[str]]:
+    digest = hashlib.sha256()
+    used: list[str] = []
+    for item in paths:
+        path = Path(item)
+        path = path if path.is_absolute() else PROJECT_ROOT / path
+        if not path.is_file():
+            raise HoldoutClaimError(f"模型設定檔不存在：{path}")
+        label = str(path.relative_to(PROJECT_ROOT)) if path.is_relative_to(PROJECT_ROOT) else str(path)
+        digest.update(label.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+        used.append(label)
+    return digest.hexdigest(), used
+
+
+def _snapshot_data_hash(snapshot_id: str) -> str | None:
+    path = PROJECT_ROOT / "data" / "snapshots" / "clean_full" / snapshot_id / "manifest.json"
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("data_hash")
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _write_record(path: Path, payload: dict[str, Any], *, exclusive: bool) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | (os.O_EXCL if exclusive else os.O_TRUNC)
+    try:
+        handle = os.open(path, flags, 0o644)
+    except FileExistsError as exc:
+        raise HoldoutAlreadyRunError(
+            f"已有 holdout 執行紀錄：{path}；一次性驗證不得重跑。"
+        ) from exc
+    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+        json.dump(payload, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+
+
+def claim_holdout_run(
+    *,
+    snapshot_id: str,
+    model_configs: tuple[str, ...] = DEFAULT_MODEL_CONFIGS,
+    record_path: Path = HOLDOUT_RECORD,
+    allow_dirty: bool = False,
+    note: str = "",
+) -> dict[str, Any]:
+    """在讀取 holdout 前建立一次性紀錄；已有紀錄直接拒絕。
+
+    claim 必須在 `load_risk_data(allow_holdout=True)` 之前呼叫；紀錄含
+    模型設定雜湊、git commit、snapshot ID 與時間，事後可驗證。
+    """
+    if record_path.exists():
+        raise HoldoutAlreadyRunError(
+            f"已有 holdout 執行紀錄：{record_path}；一次性驗證不得重跑。"
+        )
+    commit, dirty = _git_state()
+    if not commit:
+        raise HoldoutClaimError("無法取得 git commit；holdout 驗證必須在 git repo 內執行。")
+    if dirty and not allow_dirty:
+        raise HoldoutClaimError(
+            "git working tree 有未提交變更；先 commit 再 claim holdout，確保結果可追溯。"
+        )
+    config_hash, config_files = _hash_configs(model_configs)
+    holdout_start, holdout_end = window()
+    run_id = uuid.uuid4().hex
+    payload = {
+        "run_id": run_id,
+        "status": "claimed",
+        "claimed_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "git_commit": commit,
+        "git_dirty_at_claim": dirty,
+        "model_config_sha256": config_hash,
+        "model_config_files": config_files,
+        "snapshot_id": snapshot_id,
+        "snapshot_data_hash": _snapshot_data_hash(snapshot_id),
+        "holdout_start": holdout_start.date().isoformat(),
+        "holdout_end": holdout_end.date().isoformat(),
+        "note": note or "one-shot final holdout; rerun forbidden",
+    }
+    _write_record(record_path, payload, exclusive=True)
+    return payload
+
+
+def load_holdout_record(record_path: Path = HOLDOUT_RECORD) -> dict[str, Any] | None:
+    if not record_path.is_file():
+        return None
+    try:
+        payload = json.loads(record_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def verify_holdout_claim(
+    run_id: str,
+    *,
+    record_path: Path = HOLDOUT_RECORD,
+    check_code: bool = True,
+) -> dict[str, Any]:
+    """確認 run_id 的 claim 存在、尚未完成，且程式與設定未變。"""
+    record = load_holdout_record(record_path)
+    if not record:
+        raise HoldoutAccessError(
+            f"找不到 holdout claim：{record_path}；先 claim 才能讀 2025–2026。"
+        )
+    if record.get("run_id") != run_id:
+        raise HoldoutAccessError("holdout run_id 不符；不得用其他 run 的 claim 讀資料。")
+    if record.get("status") not in {"claimed", "running"}:
+        raise HoldoutAlreadyRunError(
+            f"holdout 紀錄狀態為 {record.get('status')}；一次性驗證不得重跑。"
+        )
+    if check_code:
+        commit, _ = _git_state()
+        if commit != record.get("git_commit"):
+            raise HoldoutClaimError("git commit 與 claim 紀錄不符；不得在事後改程式重跑。")
+        config_hash, _ = _hash_configs(tuple(record.get("model_config_files") or ()))
+        if config_hash != record.get("model_config_sha256"):
+            raise HoldoutClaimError("模型設定與 claim 紀錄不符；不得在事後改參數重跑。")
+    return record
+
+
+def mark_holdout_status(
+    run_id: str,
+    status: str,
+    *,
+    result: dict[str, Any] | None = None,
+    record_path: Path = HOLDOUT_RECORD,
+) -> dict[str, Any]:
+    """更新 claim 狀態；只寫同一份紀錄，不產生第二次 claim。"""
+    record = load_holdout_record(record_path)
+    if not record:
+        raise HoldoutAccessError(f"找不到 holdout 紀錄：{record_path}")
+    if record.get("run_id") != run_id:
+        raise HoldoutAccessError("holdout run_id 不符")
+    record["status"] = status
+    record["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    if result is not None:
+        record["result"] = result
+    _write_record(record_path, record, exclusive=False)
+    return record
+
+
 def assert_research_window(
     start: str | pd.Timestamp,
     end: str | pd.Timestamp,
     *,
     allow_holdout: bool = False,
+    holdout_run_id: str | None = None,
+    record_path: Path = HOLDOUT_RECORD,
 ) -> None:
     """擋下任何與 holdout 重疊的研究區間。
 
@@ -59,6 +243,11 @@ def assert_research_window(
     避免「只多讀一天」變成事實上使用 holdout。
     """
     if allow_holdout:
+        if not holdout_run_id:
+            raise HoldoutAccessError(
+                "allow_holdout=True 需要先 claim_holdout_run() 並傳入 holdout_run_id。"
+            )
+        verify_holdout_claim(holdout_run_id, record_path=record_path)
         return
     holdout_start, _ = window()
     start_ts = pd.Timestamp(start)
@@ -165,7 +354,20 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "status":
         root = holdout_dir()
-        payload: dict[str, Any] = {"dir": str(root), "tables": {}}
+        payload: dict[str, Any] = {"dir": str(root), "tables": {}, "run_record": None}
+        record = load_holdout_record()
+        if record:
+            payload["run_record"] = {
+                key: record.get(key)
+                for key in (
+                    "run_id",
+                    "status",
+                    "claimed_at",
+                    "git_commit",
+                    "snapshot_id",
+                    "model_config_sha256",
+                )
+            }
         for path in sorted(root.glob("**/*.parquet")):
             frame = pd.read_parquet(path)
             column = _date_column(frame)

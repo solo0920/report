@@ -104,6 +104,8 @@
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [x] 確認 2025–2026 為最終 holdout；已切到 `data/holdout/` 並加讀取保護
+- [x] holdout 一次性 claim 鎖（設定雜湊、git commit、snapshot ID；重跑拒絕）
+- [x] holdout 23 個月檢定力與判定規則（0.71–1.29＋Ledoit-Wolf／MAE／MALE）
 - [x] Reduced Barra-style 模型骨架（曝露、橫斷面回歸、factor covariance、specific risk、歸因、Ledoit-Wolf）
 - [~] 風險模型 prototype 驗證（等權 bias 1.192、市值加權 1.229，尚未通過）
 - [x] Size 因子接入（184/209 檔有股數；free float 仍缺）

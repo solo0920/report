@@ -134,13 +134,19 @@ def load_risk_data(
     end: str = "2024-12-31",
     use_shares: bool = True,
     allow_holdout: bool = False,
+    holdout_run_id: str | None = None,
 ) -> RiskData:
     """建立月頻報酬、估值、ADV、總市值與產業資料。
 
     `allow_holdout` 只供未來的專用 holdout 驗證腳本使用；一般研究與診斷
     傳入 2025 以後的日期會直接拋出 `HoldoutAccessError`。
     """
-    assert_research_window(start, end, allow_holdout=allow_holdout)
+    assert_research_window(
+        start,
+        end,
+        allow_holdout=allow_holdout,
+        holdout_run_id=holdout_run_id,
+    )
     prices = _read(clean_dir / "daily_prices.parquet")
     if prices.empty:
         raise FileNotFoundError(f"缺少 {clean_dir / 'daily_prices.parquet'}")
