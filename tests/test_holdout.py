@@ -196,3 +196,32 @@ def test_void_allows_new_claim_only_without_results(tmp_path) -> None:
     assert (tmp_path / f"run_record.{claim['run_id']}.void.json").is_file()
     log = (tmp_path / "void_log.json").read_text(encoding="utf-8")
     assert "laptop crashed before load" in log
+
+
+def test_bias_vs_ledoit_boundary_is_inclusive() -> None:
+    at_threshold = decide_holdout(
+        months=23,
+        bias=1.25,
+        ledoit_bias=0.80,
+        mae=0.010,
+        ledoit_mae=0.011,
+        male=0.10,
+        ledoit_male=0.11,
+    )
+    check = next(item for item in at_threshold["checks"] if item["id"] == "bias_vs_ledoit")
+    assert check["value"] == pytest.approx(0.05)
+    assert check["pass"] is True
+    assert at_threshold["passed"] is True
+
+    just_over = decide_holdout(
+        months=23,
+        bias=1.2501,
+        ledoit_bias=0.80,
+        mae=0.010,
+        ledoit_mae=0.011,
+        male=0.10,
+        ledoit_male=0.11,
+    )
+    over_check = next(item for item in just_over["checks"] if item["id"] == "bias_vs_ledoit")
+    assert over_check["pass"] is False
+    assert just_over["passed"] is False

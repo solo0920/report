@@ -46,7 +46,7 @@
 3. `load_risk_data(allow_holdout=True)` 會驗證 `run_id`、git commit、設定雜湊與 snapshot；任一不符就拒絕。
 4. 執行中先標 `running`，結束後標 `completed` 或 `failed`；`failed` 也保留鎖，不得重跑。
 5. 若程式在 claim 後崩潰且**尚未產生任何績效數字**，可依 4.1 標為 `void`；其他情況一律視為已用掉一次性機會。
-6. claim 前先 commit 程式；claim 後立即把 `run_record.json` commit 並 push（會成為 claim commit 的後代），commit message 附上紀錄的 SHA-256。驗證時允許 HEAD 是 claim commit 的後代，但 claim 之後只能新增／修改紀錄檔與 void 檔，不能夾帶程式或設定變更。
+6. claim 前先 commit **並 push** 程式；claim 後立即把 `run_record.json` commit 並 push（會成為 claim commit 的後代），commit message 附上紀錄的 SHA-256。驗證時允許 HEAD 是 claim commit 的後代，但 claim 之後只能新增／修改紀錄檔與 void 檔，不能夾帶程式或設定變更。
 7. `claim_holdout_run()` 也會檢查 git 歷史中是否已有 `run_record.json`；即使把工作區檔案刪掉，只要歷史有紀錄就不能重新 claim。
 8. **holdout 結束日在 claim 時固定**；`assert_research_window()` 會拒絕超過紀錄中 `holdout_end` 的區間。之後資料再多，也不能把 2027 以後的月份加進同一次驗證。
 
