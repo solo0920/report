@@ -38,6 +38,29 @@
   - TAIEX 報酬指數 CSV（資料集 11871）只有近期交易日。
 - **TAIFEX OpenAPI** 同樣沒有 2013–2024 每日歷史：期貨／選擇權日行情、三大法人、大額交易人只有最新交易日；僅有 3 日 tick、21 日 Put/Call、26 日匯率與月／年聚合。入口只連結期交所網站使用條款，部分資料集在 data.gov.tw 以 OGDL 1.0 釋出並標示同一 OAS 端點，使用前需逐端點核對。
 - **TWSE／TPEx／TAIFEX 網站查詢頁、歷史頁與 MOPS 網站頁不屬於 OpenAPI 授權範圍**；網站條款限制未經同意的自動化擷取，不能作為 bulk 歷史資料源。
+
+### 2.2 TWTAUU 減資恢復買賣參考價（2026-12-09 查核）
+
+- **TWSE 頁面：** `https://www.twse.com.tw/zh/announcement/reduction/twtauu.html`
+  - 標題「股票減資恢復買賣參考價格」，資料自民國 100-01-01（2011-01-01）起。
+  - 欄位：恢復買賣日期、股票代號、名稱、停止買賣前收盤價、恢復買賣參考價、漲停、跌停、開盤競價基準、除權參考價、減資原因、詳細資料。
+  - 頁面提供 HTML／CSV 下載。
+- **TPEx 對應頁：** `https://www.tpex.org.tw/zh-tw/announce/market/reduction/reference.html`
+- **TWSE 使用條款：** `https://www.twse.com.tw/zh/terms/use.html`
+  - 第 6 條：非依同意之方式，禁止透過自動化裝置、指令碼、爬蟲等方式下載網站資料。
+  - 第 8 條：網站內容受智慧財產權保護；除事前書面同意外，不得重製、散布、公開傳輸等；但已授權「政府資料開放平臺」提供之資料不在此限。
+
+**評估：**
+
+1. **TWTAUU 並不是「沒有授權」；它是「未經同意不得自動化下載／再散布」。** 頁面本身提供 CSV 給使用者手動下載，資料也正好涵蓋 2011 起，足以補 177 筆 TWSE 減資事件。
+2. 目前沒有在 TWSE OpenAPI 或 data.gov.tw 找到同資料集；因此不能把它當成 OGDL 自動化來源。
+3. 依本專案規則，**不得寫爬蟲自動抓 TWTAUU**。若要使用：
+   - 可由使用者在瀏覽器**手動下載 CSV**，僅供本機核對；
+   - 只保存衍生後的 before/after 參考價與核對紀錄，不把原始 CSV 放進 repo、demo 或對外服務；
+   - 若要常態化、自動化或對外散布，應向 TWSE 取得書面同意，或改用有授權的資料商。
+4. TPEx 減資事件同樣比照辦理，使用 TPEx 對應頁手動核對，不自動化抓取。
+
+**結論：** 177 筆中的 TWSE 減資事件，可以用 TWTAUU **手動 CSV** 做人工核對；但不能把 TWTAUU 當成 automated data source。這比「完全不可用」精確，也比「可以爬」保守。
 - `twstock`、`tw_stocker` 等第三方／開源專案的**程式碼授權不等於資料授權**；其抓取來源仍受上游網站條款限制。
 - `stock-strategies-only` 是策略研究專案，不是資料源。
 - **FinMind 對照：** `TaiwanStockTotalReturnIndex`（`TAIEX`）實測 2013-01-02–2024-12-31 共 2,933 筆，可作為 D4 市場基準；依 FinMind 條款使用並顯名。

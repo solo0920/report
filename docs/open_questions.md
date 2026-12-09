@@ -40,14 +40,14 @@ config 或程式；`OPEN` 表示尚未決策。**
 | Q28 | 新聞與公開資訊觀測站重大訊息可得性 | OPEN | 先實測 FinMind 免費層與官方合法管道，再決定是否做 UI；不得爬網站 |
 | Q29 | 財報資料是否有可驗證公告日 | OPEN | FinMind 三大報表可用但只有期別；個股頁財務分析僅描述、標示公告日未確認，不用於回測 |
 | Q30 | FinMind 贊助頁條款核對與展示範圍詢問 | OPEN | 使用者處理；見 DATA_TERMS 第 7、8 節 |
-| Q31 | TWSE／TPEx／TAIFEX OpenAPI 與 MOPS 官方資料管道與條款 | OPEN | TWSE／TPEx OpenAPI 與 data.gov.tw 為 OGDL 1.0；TAIFEX OpenAPI 需逐端點核對；網站查詢頁禁止自動化；歷史 bulk 不足，詳見 `docs/OPENAPI_EVALUATION.md` |
+| Q31 | TWSE／TPEx／TAIFEX OpenAPI 與 MOPS 官方資料管道與條款 | OPEN | TWSE／TPEx OpenAPI 與 data.gov.tw 為 OGDL 1.0；TAIFEX 需逐端點核對；TWTAUU 減資參考價頁禁止自動化下載，但可手動 CSV 核對；歷史 bulk 不足 |
 | Q32 | FinMind 維護時段（週日 00:00–03:00）時區 | OPEN | 確認前抓取排程避開兩個時區 |
 | Q33 | Named Tunnel 所需網域（第二階段） | OPEN | 選做；Quick Tunnel 訪客用 allowed-mail |
 | Q34 | Demo 報告可公開欄位白名單 | DEFAULT | 只放 Tier 1／已授權來源的處理後資訊；原始序列與金額留在本機 |
 | Q35 | 管理者 Google OAuth 與 session | RESOLVED | `src/web/auth.py`；Authorization Code + PKCE + state；allowlist 預設 `solo4study@gmail.com`；7 天 session 持久化於 `.run/sessions.json`（只存 token 雜湊） |
 | Q36 | R3 1–2 月合併方法 | RESOLVED | Jan+Feb 營收合併為 2 月觀察，移除 1 月；11 期年度網格、lag=11、σ window=11、年化 11 期 |
 | Q37 | Holm／BH 檢定家族 | RESOLVED | factor（SURP、外資／投信、交乘）與 robustness（R1/R2/R4/R6）各自校正；p 值用常態近似 |
-| Q38 | 完整宇宙還原價與減資／分割 | OPEN | Pilot 與 306 檔快取已套用；1529 漏抓已補（402 at 1264、排序中斷）；zero-price 已改缺值；2,218 檔候選仍待抓取 |
+| Q38 | 完整宇宙還原價與減資／分割 | OPEN | Pilot 與 306 檔快取已套用；1529 漏抓已補；177 筆 open flags；TWTAUU 可手動 CSV 核對，但不得自動化；2,218 檔候選仍待抓取 |
 | Q39 | 歷史市值／自由流通股數來源 | DEFAULT | 總市值用 `NumberOfSharesIssued × 未還原收盤`；209 檔中 184 檔有股數；free float 仍缺 |
 
 ## TASKS D1–D6 ↔ Open Questions 對照

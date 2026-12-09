@@ -1,6 +1,6 @@
 # Barra-style 風險模型（reduced）
 
-產生時間：2026-12-09T10:45:05.218010
+產生時間：2026-12-09T14:19:44.279144
 資料：`/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747` · 2013-01-01–2024-12-31
 - Snapshot：`clean_full-20261209T104354+0800-a07ba747`（status=complete）
 - Data hash：`a07ba747f02844b338775bc327cb748754206977ff7160ad5fb3e70b18cf46ff`
@@ -8,6 +8,7 @@
 ## 模型
 
 - 因子：market, beta, momentum, resid_vol, liquidity, value, size, ind_傳產, ind_消費運輸, ind_營建, ind_生技, ind_能源, ind_金融, ind_電子
+- 產業分組：g7；factor covariance shrinkage：0.00
 - 市場因子：cap-weighted（與 TAIEX 月報酬相關 0.976）
 - 被移除的 style：無
 - 月數：131

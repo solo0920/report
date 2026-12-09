@@ -14,7 +14,7 @@ import pandas as pd
 from src.config import PROJECT_ROOT, load_config
 from src.obs.runlog import RunLogger
 from src.obs.runlog import run as run_log
-from src.risk.data import RiskData, load_risk_data
+from src.risk.data import RiskData, apply_gap_mask, load_risk_data
 from src.risk.exposures import compute_exposures
 from src.risk.model import (
     attribution,
@@ -252,6 +252,7 @@ def walk_forward(
             historical_frame["realized"], historical_frame["predicted_vol"]
         )
     if not all_frame.empty:
+        result["monthly"] = equal_frame.to_dict("records")
         random_biases = []
         for _, group in all_frame.loc[
             all_frame["portfolio"].str.startswith("random_")
@@ -300,10 +301,16 @@ def run(
     industry_scheme: str = "g7",
     covariance_shrinkage: float = 0.0,
     common_residual: bool = False,
+    gap_review: Path | None = None,
     logger: RunLogger | None = None,
 ) -> dict[str, Any]:
     with _step(logger, "load_data", "risk"):
         data = load_risk_data(clean_dir, start=start, end=end)
+        gap_excluded = (
+            apply_gap_mask(data.monthly_returns, gap_review)
+            if gap_review is not None
+            else 0
+        )
     with _step(logger, "exposures", "exposure"):
         exposures = compute_exposures(data, industry_scheme=industry_scheme)
         if common_residual:
@@ -422,6 +429,8 @@ def run(
         "industry_scheme": industry_scheme,
         "factor_cov_shrinkage": covariance_shrinkage,
         "common_residual": common_residual,
+        "gap_review": str(gap_review) if gap_review else None,
+        "gap_excluded": gap_excluded,
         "market_factor_correlation": market_correlation,
         "months": int(len(model.factor_returns)),
         "mean_r2": float(model.r2.mean()) if len(model.r2) else None,
@@ -440,6 +449,9 @@ def run(
         "corporate_actions_available": governance_actions.is_file()
         or (PROJECT_ROOT / "data" / "clean" / "corporate_actions.parquet").is_file(),
     }
+    monthly = validation.pop("monthly", [])
+    if monthly:
+        pd.DataFrame(monthly).to_csv(output / "validation_monthly.csv", index=False)
     with _step(logger, "write_summary", "report"):
         (output / "summary.json").write_text(
             json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -548,6 +560,7 @@ def main() -> None:
     parser.add_argument("--cov-shrinkage", type=float, default=None)
     parser.add_argument("--factor-halflife", type=float, default=None)
     parser.add_argument("--common-residual", action="store_true")
+    parser.add_argument("--gap-review", default=None, help="gap review decisions CSV")
     args = parser.parse_args()
     cfg = load_config()
     start = args.start or str(cfg.get("risk.start", "2013-01-01"))
@@ -579,6 +592,7 @@ def main() -> None:
             if args.cov_shrinkage is not None
             else float(cfg.get("risk.factor_cov_shrinkage", 0.0)),
             common_residual=args.common_residual,
+            gap_review=PROJECT_ROOT / args.gap_review if args.gap_review else None,
             logger=logger,
         )
         logger.finish(

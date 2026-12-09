@@ -136,6 +136,8 @@ uv run python -m src.risk.run \
 
 **10:43 complete snapshot：** `clean_full-20261209T104354+0800-a07ba747`（306/306 已查、149 公司行動、281 檔有股數）等權 bias **1.222**、市值加權 1.237、平均檔數 **191.6**。資料覆蓋提升讓 bias 從 1.504 降到 1.222，但仍超出 0.867–1.133；`model_ready=false`。
 
+**資料 ablation：** 固定 306 檔後，old processing 1.526；只加 zero-price 1.526、只加 actions 1.516、只加 shares 1.241。**bias 1.5 → 1.22 的主因是 Size／股數覆蓋，不是資料變多。** 含 177 flags 1.222、排除 flags 1.219，差距很小。詳見 `docs/RISK_DIAGNOSTICS.md`。
+
 **g12 候選（只用 2019–2022 選參）：** 等權 **1.217**、市值加權 **1.202**、2019–2022 **1.292**、2023–2024 0.683、R² 0.278。比 g7 略好，但 2019–2022 仍未進入 0.80–1.20；保留為候選，不改預設。covariance shrinkage 0.5 讓 2019–2022 升到 1.384，因此不採用。
 
 **共同殘差因子＋shrinkage：** g12 + `resid_common` + shrink 0.5 可把整體 bias 降到 **1.102**、市值加權 0.947，但 2019–2022 仍 **1.292**。所有變體都停在 1.28–1.29，指向 2020 波動 regime，而不是產業分組或 covariance 收縮；因此不升為預設。
@@ -234,6 +236,7 @@ reports/risk_v1/
 ## 10. 參考
 
 - `docs/BARRA_RISK_MODEL_EVALUATION.md`
+- `docs/RISK_DIAGNOSTICS.md`：資料 ablation、年度 bias、半衰期、樣本分布
 - `docs/PRICE_ADJUSTMENT_REVIEW.md`
 - `docs/ADJUSTMENT_IMPACT.md`
 - `src/risk/`

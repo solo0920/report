@@ -1,0 +1,134 @@
+{
+  "generated_at": "2026-12-09T14:19:05.796164",
+  "clean_dir": "/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747",
+  "snapshot_id": "clean_full-20261209T104354+0800-a07ba747",
+  "snapshot_status": "complete",
+  "data_hash": "a07ba747f02844b338775bc327cb748754206977ff7160ad5fb3e70b18cf46ff",
+  "config_hash": "3972a47f37cd63baa69b91ecc306edc8caff9f81f9f7076b2ae759352e285a4b",
+  "start": "2013-01-01",
+  "end": "2024-12-31",
+  "factor_names": [
+    "market",
+    "beta",
+    "momentum",
+    "resid_vol",
+    "liquidity",
+    "value",
+    "size",
+    "ind_傳產",
+    "ind_消費運輸",
+    "ind_營建",
+    "ind_生技",
+    "ind_能源",
+    "ind_金融",
+    "ind_電子"
+  ],
+  "dropped_style_factors": [],
+  "market_mode": "cap_weighted",
+  "industry_scheme": "g7",
+  "factor_cov_shrinkage": 0.0,
+  "common_residual": false,
+  "gap_review": "/Users/leesolomon/projects/report/reports/data_quality/gap_review_decisions.csv",
+  "gap_excluded": 55,
+  "market_factor_correlation": 0.9764872187642003,
+  "months": 131,
+  "mean_r2": 0.2287665462290553,
+  "mean_obs": 191.61068702290078,
+  "specific_vol_median": 0.005550431567099091,
+  "validation": {
+    "months": 108,
+    "factor": {
+      "bias": 1.219230848450961,
+      "lower": 0.8666388917818048,
+      "upper": 1.1333611082181951,
+      "months": 108
+    },
+    "factor_common": {
+      "bias": 1.3067475299693454,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "ledoit_wolf": {
+      "bias": 1.6015710562044454,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "historical": {
+      "bias": 1.2212842702237965,
+      "lower": 0.8478744969615588,
+      "upper": 1.1521255030384412,
+      "months": 83
+    },
+    "factor_cap": {
+      "bias": 1.2368660553491861,
+      "lower": 0.8666388917818048,
+      "upper": 1.1333611082181951,
+      "months": 108
+    },
+    "random_portfolios": {
+      "count": 20,
+      "median": 1.2035199253595543,
+      "p10": 1.1390381776505651,
+      "p90": 1.2752258609347704,
+      "within_interval": 0.1
+    },
+    "periods": {
+      "2019–2022": {
+        "bias": 1.2979014733288439,
+        "lower": 0.7999583376727071,
+        "upper": 1.200041662327293,
+        "months": 48
+      },
+      "2023–2024": {
+        "bias": 0.6878603627158416,
+        "lower": 0.7170983680970834,
+        "upper": 1.2829016319029165,
+        "months": 24
+      }
+    }
+  },
+  "attribution": {
+    "date": "2024-12",
+    "total": -0.023947281229350158,
+    "actual": -0.023947281229350182,
+    "reconciliation": 2.42861286636753e-17,
+    "items": {
+      "market": 0.051324887092486886,
+      "beta": 0.0007256904579077527,
+      "momentum": 0.0009396897972771564,
+      "resid_vol": 0.0001546327973927969,
+      "liquidity": -1.2258778558185757e-05,
+      "value": -0.00026740626311155086,
+      "size": -0.0012283487554930683,
+      "ind_傳產": -0.05366371402841463,
+      "ind_消費運輸": -0.0019835480031544974,
+      "ind_營建": -0.004474342919119232,
+      "ind_生技": -0.0004896059739373173,
+      "ind_能源": -0.001712947126874537,
+      "ind_金融": -0.0011488650335678985,
+      "ind_電子": -0.002307292154072049,
+      "specific": -0.009803852338111785
+    },
+    "risk_share": {
+      "market": 0.991709121811051,
+      "beta": 0.005509513558468792,
+      "momentum": 0.005788927085794345,
+      "resid_vol": -0.007512480443179274,
+      "liquidity": 0.04540789873135982,
+      "value": 0.00017032122407597476,
+      "size": -0.0484037589227548,
+      "ind_傳產": 0.012695611875276687,
+      "ind_消費運輸": -0.0072276654195122265,
+      "ind_營建": -0.0013298172577101218,
+      "ind_生技": -0.001711435662829915,
+      "ind_能源": 0.0011444359491199704,
+      "ind_金融": 0.0004884504030197157,
+      "ind_電子": -0.027316855370487083,
+      "specific": 0.030587732438306463
+    }
+  },
+  "shares_available": true,
+  "corporate_actions_available": true
+}

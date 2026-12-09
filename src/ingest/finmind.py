@@ -330,10 +330,16 @@ def build_clean_tables(
     cfg: Config,
     universe: pd.DataFrame,
     collected: dict[str, dict[str, list[dict[str, Any]]]],
+    *,
+    actions: pd.DataFrame | None = None,
+    zero_price_missing: bool = True,
 ) -> dict[str, pd.DataFrame]:
-    """將原始 JSON 轉為專案 schema 定義的 clean 表。"""
+    """將原始 JSON 轉為專案 schema 定義的 clean 表。
+
+    `actions` 與 `zero_price_missing` 只供研究對照；預設行為不變。
+    """
     meta = universe.set_index("stock_id")
-    corporate_actions = _load_corporate_actions()
+    corporate_actions = actions if actions is not None else _load_corporate_actions()
     price_frames: list[pd.DataFrame] = []
     revenue_frames: list[pd.DataFrame] = []
     flow_frames: list[pd.DataFrame] = []
@@ -351,6 +357,7 @@ def build_clean_tables(
             stock_data.get("TaiwanStockPrice", []),
             stock_data.get("TaiwanStockDividendResult", []),
             stock_actions,
+            zero_price_missing=zero_price_missing,
         )
         if prices.empty:
             continue
@@ -426,6 +433,8 @@ def _clean_prices(
     rows: list[dict[str, Any]],
     dividends: list[dict[str, Any]],
     actions: pd.DataFrame | None = None,
+    *,
+    zero_price_missing: bool = True,
 ) -> pd.DataFrame:
     if not rows:
         return pd.DataFrame()
@@ -435,10 +444,16 @@ def _clean_prices(
         frame[column] = pd.to_numeric(frame[column], errors="coerce")
     frame["Trading_Volume"] = pd.to_numeric(frame["Trading_Volume"], errors="coerce")
     frame = frame.dropna(subset=["date"]).sort_values("date")
-    # 價格 0 代表缺值／暫停交易，不可當成真實價格；保留日期但轉成 NaN，
-    # 讓日報酬在缺口後為 NaN，而不是跨缺口產生假報酬。
-    for column in ("open", "max", "min", "close"):
-        frame.loc[frame[column] <= 0, column] = pd.NA
+    if zero_price_missing:
+        # 價格 0 代表缺值／暫停交易，不可當成真實價格；保留日期但轉成 NaN，
+        # 讓日報酬在缺口後為 NaN，而不是跨缺口產生假報酬。
+        for column in ("open", "max", "min", "close"):
+            frame.loc[frame[column] <= 0, column] = pd.NA
+    else:
+        # 舊行為：直接移除零價格／零成交量列（只供 ablation 對照）。
+        frame = frame[
+            (frame["close"] > 0) & (frame["Trading_Volume"].fillna(0.0) > 0)
+        ]
     if frame["close"].notna().sum() == 0:
         return pd.DataFrame()
 

@@ -1,6 +1,6 @@
 # Barra-style 風險模型（reduced）
 
-產生時間：2026-12-09T13:43:43.762890
+產生時間：2026-12-09T14:20:05.794728
 資料：`/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747` · 2013-01-01–2024-12-31
 - Snapshot：`clean_full-20261209T104354+0800-a07ba747`（status=complete）
 - Data hash：`a07ba747f02844b338775bc327cb748754206977ff7160ad5fb3e70b18cf46ff`

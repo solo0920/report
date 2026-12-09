@@ -43,3 +43,7 @@ config/code_drafts/
 # 編輯器
 .vscode/
 .idea/
+
+# 大型 ablation 中間資料，可由 scripts/risk_data_ablation.py 重跑
+reports/risk_ablation/data/
+reports/risk_ablation/risk/

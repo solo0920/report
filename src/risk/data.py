@@ -88,6 +88,32 @@ def _shares(clean_dir: Path) -> pd.DataFrame:
     return frame.loc[:, ["stock_id", "date", "shares"]].dropna()
 
 
+def apply_gap_mask(
+    monthly_returns: pd.DataFrame,
+    decisions_path: Path,
+    *,
+    decisions: tuple[str, ...] = ("open", "exclude_data_error"),
+) -> int:
+    """把指定 gap 決策的股票月份設為缺值；回傳遮罩筆數。"""
+    if not decisions_path.is_file():
+        return 0
+    frame = pd.read_csv(decisions_path)
+    if not {"stock_id", "date", "decision"} <= set(frame.columns):
+        return 0
+    subset = frame.loc[frame["decision"].astype(str).isin(decisions)]
+    count = 0
+    for row in subset.itertuples(index=False):
+        try:
+            month = pd.Timestamp(row.date).to_period("M")
+        except (TypeError, ValueError):
+            continue
+        stock = str(row.stock_id)
+        if month in monthly_returns.index and stock in monthly_returns.columns:
+            monthly_returns.loc[month, stock] = float("nan")
+            count += 1
+    return count
+
+
 def load_risk_data(
     clean_dir: Path,
     *,

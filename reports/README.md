@@ -14,6 +14,9 @@
 | `risk_v1_snapshot_306_fixed/` | 以 10:03 zero-price/1529 修正後 incomplete snapshot 重跑（等權 bias 1.504；不可作基準） |
 | `risk_v1_snapshot_306_complete/` | 以 10:43 complete snapshot 重跑（等權 bias 1.222；`model_ready=false`，仍不可作基準） |
 | `risk_v1_snapshot_306_complete_g12/` | g12 產業候選（等權 bias 1.217；2019–22 1.292；未通過） |
+| `risk_v1_snapshot_306_complete_exclflags/` | 排除 open/data-error flags 的對照（bias 1.219） |
+| `risk_ablation/` | 固定 306 檔的資料處理 ablation（zero-price／actions／shares） |
+| `risk_diagnostics/` | 月度／年度 bias、半衰期敏感度、產業分布與 flags 對照 |
 | `data_quality/` | True-gap classifier v0：`gap_classification.csv`、`gap_summary.json`、`GAP_REVIEW.md` |
 | `dev/` | 預設開發輸出（`research.output_version = dev`） |
 | 其他版本 | 例如後續完整宇宙版本 |

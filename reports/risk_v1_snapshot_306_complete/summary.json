@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-09T10:45:05.218010",
+  "generated_at": "2026-12-09T14:19:44.279144",
   "clean_dir": "/Users/leesolomon/projects/report/data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747",
   "snapshot_id": "clean_full-20261209T104354+0800-a07ba747",
   "snapshot_status": "complete",
@@ -25,6 +25,11 @@
   ],
   "dropped_style_factors": [],
   "market_mode": "cap_weighted",
+  "industry_scheme": "g7",
+  "factor_cov_shrinkage": 0.0,
+  "common_residual": false,
+  "gap_review": null,
+  "gap_excluded": 0,
   "market_factor_correlation": 0.9764872187642003,
   "months": 131,
   "mean_r2": 0.2287665462290553,
