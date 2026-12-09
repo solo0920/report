@@ -16,6 +16,7 @@ def test_runlog_records_steps_and_api_metrics(tmp_path: Path, monkeypatch) -> No
     with runlog.run("test_pipeline", trigger="manual") as logger:
         with logger.step("fetch", "fetch"):
             runlog.record_api(duration_ms=120, status=200)
+            runlog.record_api(duration_ms=0, status=200, cache_hit=True)
             runlog.record_wait("retry", 30)
         logger.finish(counts={"rows": 10})
     rows = runlog.load_index()
@@ -23,6 +24,7 @@ def test_runlog_records_steps_and_api_metrics(tmp_path: Path, monkeypatch) -> No
     assert rows[0]["pipeline"] == "test_pipeline"
     assert rows[0]["counts"]["rows"] == 10
     assert rows[0]["api_calls"] == 1
+    assert rows[0]["cache_hits"] == 1
     assert rows[0]["api_wait_ms"] == 120
     steps = runlog.load_steps(rows[0]["run_id"])
     assert steps[0]["step"] == "fetch"

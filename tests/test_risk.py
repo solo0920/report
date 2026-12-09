@@ -137,3 +137,5 @@ def test_size_is_included_when_market_cap_available() -> None:
     model = fit_factor_model(exposures, returns, market_cap, min_obs=20)
     assert "size" in model.factor_names
     assert "size" not in model.dropped
+    assert model.regression_ms >= 0
+    assert model.covariance_ms >= 0

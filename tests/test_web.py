@@ -727,3 +727,15 @@ def test_pipeline_eta_requires_measured_rate() -> None:
     assert result["measured"] is False
     assert result["stocks_per_hour"] is None
     assert result["eta_at"] is None
+    measured = _eta(
+        [
+            {
+                "pipeline": "fetch_full",
+                "status": "succeeded",
+                "counts": {"stocks_added": 10},
+            }
+        ],
+        100,
+    )
+    assert measured["measured"] is True
+    assert measured["stocks_per_hour"] == 10
