@@ -1,7 +1,9 @@
 # Barra-style 風險模型（reduced）
 
-產生時間：2026-12-09T09:03:54.486492
+產生時間：2026-12-09T09:18:42.907312
 資料：`data/clean_full` · 2013-01-01–2024-12-31
+- Snapshot：`未指定（live clean dir）`（status=—）
+- Data hash：`—`
 
 ## 模型
 
@@ -68,6 +70,6 @@
 - 這是 reduced model，不是 Barra 官方模型。
 - 曝露已落後一期，避免同月 look-ahead；因子報酬以月底曝露解釋次月報酬。
 - 若 `shares_available=False`，Size 被移除；不能稱為完整 Barra-style。
-- 公司行動已套用到 pilot 與 209 檔快取；2,218 檔候選仍需逐檔確認。
+- 公司行動已套用到 pilot 與 306 檔快取；2,218 檔候選仍需逐檔確認。
 - 驗證區間依月數變動；24 個月檢定力弱。
 - 隨機組合的 bias 分布是描述性壓力檢定，不是獨立統計檢定。

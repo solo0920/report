@@ -1,6 +1,10 @@
 {
-  "generated_at": "2026-12-09T09:03:54.486492",
+  "generated_at": "2026-12-09T09:18:42.907312",
   "clean_dir": "data/clean_full",
+  "snapshot_id": null,
+  "snapshot_status": null,
+  "data_hash": null,
+  "config_hash": null,
   "start": "2013-01-01",
   "end": "2024-12-31",
   "factor_names": [

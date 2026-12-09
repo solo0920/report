@@ -96,7 +96,7 @@ uv run python -m src.risk.run \
 - 顯示：
   - 目前 snapshot、股票覆蓋、剩餘檔數
   - 目前 run／step、耗時
-  - 9 個 stage 狀態
+  - 10 個 stage 狀態（含跳空分類）
   - 運算／API 等待／限流等待／重試等待拆解
   - 每個 dataset 的覆蓋與筆數
   - 最近 run 表

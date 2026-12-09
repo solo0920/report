@@ -380,6 +380,8 @@ def current_run() -> dict[str, Any] | None:
         payload = json.loads(CURRENT_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
+    if payload.get("status") != "running":
+        return None
     pid = payload.get("pid")
     if isinstance(pid, int):
         try:
