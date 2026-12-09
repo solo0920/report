@@ -396,6 +396,7 @@ def payload() -> dict[str, Any]:
     gap_unresolved = int(gap_summary.get("unexplained", 0))
     zero_price_rows = int(gap_summary.get("zero_price_rows", 0))
     shares_done = int(coverage["shares"]["stocks"])
+    shares_checked = int(coverage["shares"]["checked"])
     actions_done = int(coverage["actions"]["checked_stocks"])
 
     def model_node(
@@ -576,34 +577,37 @@ def payload() -> dict[str, Any]:
                 "processing"
                 if current and current.get("pipeline") == "governance_shares"
                 else "warn"
-                if clean_stocks - shares_done > 0
-                or not shares_run
+                if shares_checked < clean_stocks or shares_done < clean_stocks
                 else "ok"
             ),
             status_label=(
                 "處理中"
                 if current and current.get("pipeline") == "governance_shares"
                 else "需注意"
-                if clean_stocks - shares_done > 0 or not shares_run
+                if shares_checked < clean_stocks or shares_done < clean_stocks
                 else "正常"
             ),
-            reason=f"{shares_done:,} / {clean_stocks:,} 檔有股數；缺 {max(0, clean_stocks - shares_done):,} 檔",
+            reason=(
+                f"{shares_checked:,} / {clean_stocks:,} 已查；"
+                f"{shares_done:,} 有股數、{max(0, clean_stocks - shares_done):,} 查無資料"
+            ),
             counts=_counts(
-                done=shares_done,
+                done=shares_checked,
                 processing=1
                 if current and current.get("pipeline") == "governance_shares"
                 else 0,
-                unprocessed=max(0, clean_stocks - shares_done),
+                unprocessed=max(0, clean_stocks - shares_checked),
             ),
             purpose="提供總發行股數，計算總市值與 Size 因子。",
             how="FinMind TaiwanStockShareholding；只算總市值，free float 仍缺。",
             details=[
                 f"股數 {coverage['shares']['rows']:,} 筆",
-                f"覆蓋 {shares_done:,} / {clean_stocks:,} 檔",
+                f"已查 {shares_checked:,} / {clean_stocks:,} 檔",
+                f"有資料 {shares_done:,} 檔；查無資料 {max(0, clean_stocks - shares_done):,} 檔",
                 "free float 未取得；Size 只代表總市值",
             ],
             execution_status=_execution(shares_run, current, "governance_shares"),
-            result_quality="需注意" if clean_stocks - shares_done > 0 else "可用",
+            result_quality="需注意" if shares_done < clean_stocks else "可用",
             last_run=shares_run,
             age_hours=_age_hours(shares_run.get("started_at") if shares_run else None),
             snapshot_id=snapshot_id,
