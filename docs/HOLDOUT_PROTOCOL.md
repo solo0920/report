@@ -45,7 +45,26 @@
 2. claim 時 git working tree 必須乾淨；有未提交變更就拒絕，確保可追溯。
 3. `load_risk_data(allow_holdout=True)` 會驗證 `run_id`、git commit、設定雜湊與 snapshot；任一不符就拒絕。
 4. 執行中先標 `running`，結束後標 `completed` 或 `failed`；`failed` 也保留鎖，不得重跑。
-5. 若程式在 claim 後崩潰，紀錄仍是 claimed／running；視為已用掉一次性機會，必須在文件中說明，不能刪檔重來。
+5. 若程式在 claim 後崩潰且**尚未產生任何績效數字**，可依 4.1 標為 `void`；其他情況一律視為已用掉一次性機會。
+6. claim 前先 commit 程式；claim 後立即把 `run_record.json` commit 並 push（會成為 claim commit 的後代），commit message 附上紀錄的 SHA-256。驗證時允許 HEAD 是 claim commit 的後代，但 claim 之後只能新增／修改紀錄檔與 void 檔，不能夾帶程式或設定變更。
+7. `claim_holdout_run()` 也會檢查 git 歷史中是否已有 `run_record.json`；即使把工作區檔案刪掉，只要歷史有紀錄就不能重新 claim。
+8. **holdout 結束日在 claim 時固定**；`assert_research_window()` 會拒絕超過紀錄中 `holdout_end` 的區間。之後資料再多，也不能把 2027 以後的月份加進同一次驗證。
+
+### 4.1 技術性 `void`
+
+`void` 只適用於**程式錯誤、路徑錯、記憶體不足、claim 後尚未載入資料**等技術性失敗，而且必須確認：
+
+- 尚未輸出任何績效數字、圖表或報告。
+- 沒有用 holdout 結果做任何模型決策。
+
+流程：
+
+1. 呼叫 `void_holdout_run()`，註明 `reason`、`approved_by`、`no_results_confirmed=True`，並傳入可能的輸出路徑；任何檔案已存在就拒絕。
+2. 舊紀錄會被歸檔為 `run_record.<run_id>.void.json`，新 claim 才能建立。
+3. 在 `void_log.json` 記錄時間、理由、簽核人與舊紀錄雜湊。
+4. 將舊紀錄、void 檔與新 claim 一起 commit／push。
+
+`void` 不是結果不好時的逃生門；看到 bias 或任何績效後才 void，視為違反協定。
 
 ## 5. 檢定力與區間
 
@@ -63,6 +82,8 @@ sqrt(chi2(0.975, 23) / 23) = 1.287
 
 實際月報酬有肥尾與序列相關，上面的區間只是近似，不是精確檢定。
 
+即使通過 0.71–1.29，也只能說「沒有明顯偏誤」，**不代表模型好**。對外描述必須保留這句，不能寫成「模型已通過驗證」或「風險預測準確」。
+
 ## 6. 判定規則（跑之前寫死）
 
 ### 6.1 資料處理
@@ -74,7 +95,7 @@ sqrt(chi2(0.975, 23) / 23) = 1.287
 ### 6.2 必須同時滿足
 
 1. **bias 在 0.71–1.29**（23 個月近似 95% 區間）。
-2. **不劣於 Ledoit-Wolf**：holdout bias 不得比 Ledoit-Wolf 同期 bias 差超過 **0.05**。
+2. **離 1 的距離不劣於 Ledoit-Wolf**：比較 `|bias − 1|`，不是比較 bias 本身；候選的距離不得比 Ledoit-Wolf 同期距離差超過 **0.05**。例如 bias 1.25 與 0.80 離 1 的距離相近，不能只因為 1.25 > 0.80 就判定較差。
 3. **預測／實現波動誤差不增加**：
    - `MAE = mean(|predicted_vol - realized_vol|)` 不得比 Ledoit-Wolf 差超過 **10%**。
    - `MALE = mean(|ln(realized_vol / predicted_vol)|)` 不得比 Ledoit-Wolf 差超過 **10%**。
@@ -85,7 +106,7 @@ sqrt(chi2(0.975, 23) / 23) = 1.287
 
 | 結果 | 判定 | 下一步 |
 |---|---|---|
-| 全部通過 | holdout-confirmed research model | 可與 `model_validated` 一併列為 research candidate；仍不是正式上線，需標資料範圍與限制 |
+| 全部通過 | holdout 無明顯偏誤 | 可列為 research candidate；仍不是「模型好」或正式上線，需標資料範圍與限制 |
 | bias 通過、相對或波動誤差失敗 | 未通過 | 保留現行 baseline；不因 holdout 結果調參 |
 | bias 失敗 | 未通過 | 保留現行 baseline，或退役此模型 |
 | 資料品質不足 | N/A | 只修資料處理，不調模型；結果不得選擇性引用 |

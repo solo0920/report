@@ -1712,7 +1712,7 @@
             ${flowNode(nodes.shares)}
             ${flowNode(nodes.actions)}
           </div>
-          <div class="flow-merge" aria-hidden="true"><i></i></div>
+          <div class="flow-merge" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
           <div class="flow-center">${flowNode(nodes.clean)}</div>
           <div class="flow-arrow" aria-hidden="true"></div>
           <div class="flow-center">${flowNode(nodes.gap)}</div>

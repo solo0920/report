@@ -12,7 +12,7 @@ holdout:
   months_expected: 23
   bias_lower: 0.71
   bias_upper: 1.29
-  max_bias_gap_vs_ledoit: 0.05
+  max_abs_bias_gap_vs_ledoit: 0.05
   max_mae_increase_ratio: 0.10
   max_male_increase_ratio: 0.10
   require_same_data_rules: true

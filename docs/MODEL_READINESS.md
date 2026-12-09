@@ -37,6 +37,7 @@
 - 2019–2022 已被 g7／g12／半衰期／shrinkage 反覆看過，因此 0.80–1.20 只能當**探索性篩選**。
 - 任何候選要進最終 holdout，仍必須通過 full-sample 0.867–1.133 的 `model_validated`。
 - 區間衝突時，以生產驗收與最終 holdout 為準；不得挑對自己有利的一套。
+- 最終 holdout 的 0.71–1.29 只代表「沒有明顯偏誤」，不代表模型好；通過仍不等於可正式上線。
 - 明細：`docs/HOLDOUT_PROTOCOL.md`、`docs/STRUCTURAL_CANDIDATES.md`。
 
 ## 3. `model_ready`

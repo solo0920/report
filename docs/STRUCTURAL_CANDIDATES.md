@@ -33,7 +33,7 @@
 
 1. **2019–2022 探索性篩選**：bias 進入 0.80–1.20。
 2. **Full-sample 驗收**：2016–2024 bias 進入 **0.867–1.133**。
-3. **不劣於 Ledoit-Wolf**：2019–2022 與 full-sample 的 bias 都不高於 Ledoit-Wolf 同期值。
+3. **不劣於 Ledoit-Wolf**：看 `|bias − 1|`，不是 raw bias；2019–2022 與 full-sample 的距離都不大於 Ledoit-Wolf 同期值 + 0.05。
 4. **預測／實現波動誤差不增加**：
    - `MAE = mean(|predicted_vol - realized_vol|)` 不高於 baseline。
    - `MALE = mean(|ln(realized_vol / predicted_vol)|)` 不高於 baseline。

@@ -935,9 +935,13 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .flow-split i:nth-child(1) { left: 0; }
 .flow-split i:nth-child(2) { left: 50%; }
 .flow-split i:nth-child(3) { left: 100%; }
-.flow-merge { width: min(516px, 80%); height: 28px; position: relative; flex: 0 0 auto; }
+.flow-merge { width: min(516px, 80%); height: 28px; margin-top: 10px; position: relative; flex: 0 0 auto; }
 .flow-merge::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: var(--flow-line); }
 .flow-merge::after { content: ""; position: absolute; left: 50%; top: 0; width: 1.5px; height: 28px; background: var(--flow-line); }
+.flow-merge span { position: absolute; top: -10px; width: 1.5px; height: 10px; background: var(--flow-line); transform: translateX(-50%); }
+.flow-merge span:nth-child(1) { left: 0; }
+.flow-merge span:nth-child(2) { left: 50%; }
+.flow-merge span:nth-child(3) { left: 100%; }
 .flow-merge i { position: absolute; bottom: -1px; left: 50%; transform: translateX(-50%); border-left: 3.5px solid transparent; border-right: 3.5px solid transparent; border-top: 5px solid var(--flow-line); }
 .flow-harrow { width: 26px; height: 1.5px; background: var(--flow-line); position: relative; flex: 0 0 auto; }
 .flow-harrow::after { content: ""; position: absolute; right: -1px; top: -3px; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; border-left: 5px solid var(--flow-line); }

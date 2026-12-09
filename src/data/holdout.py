@@ -85,6 +85,29 @@ def _git_state() -> tuple[str | None, bool]:
     return commit, bool(status)
 
 
+def _record_git_path(record_path: Path) -> str | None:
+    path = record_path if record_path.is_absolute() else PROJECT_ROOT / record_path
+    return str(path.relative_to(PROJECT_ROOT)) if path.is_relative_to(PROJECT_ROOT) else None
+
+
+def _git_has_record(record_path: Path) -> bool:
+    relative = _record_git_path(record_path)
+    if not relative:
+        return False
+    history = _git("log", "--all", "--format=%H", "--", relative)
+    return bool(history)
+
+
+def _is_ancestor(base: str, head: str) -> bool:
+    result = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", base, head],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
 def _hash_configs(paths: tuple[str, ...]) -> tuple[str, list[str]]:
     digest = hashlib.sha256()
     used: list[str] = []
@@ -125,6 +148,53 @@ def _write_record(path: Path, payload: dict[str, Any], *, exclusive: bool) -> No
         stream.write("\n")
 
 
+def void_holdout_run(
+    run_id: str,
+    *,
+    reason: str,
+    approved_by: str,
+    no_results_confirmed: bool,
+    output_paths: tuple[str, ...] = (),
+    record_path: Path = HOLDOUT_RECORD,
+) -> dict[str, Any]:
+    """技術性失敗且尚未產生任何結果時，將 claim 標為 void。
+
+    這是唯一不消耗一次性機會的例外；必須明確確認沒有輸出任何績效數字，
+    並留下理由與簽核人。已 completed／failed 的紀錄不得 void。
+    """
+    record = load_holdout_record(record_path)
+    if not record:
+        raise HoldoutAccessError(f"找不到 holdout 紀錄：{record_path}")
+    if record.get("run_id") != run_id:
+        raise HoldoutAccessError("holdout run_id 不符")
+    if record.get("status") not in {"claimed", "running"}:
+        raise HoldoutClaimError(
+            f"狀態為 {record.get('status')}；只有尚未產生結果的 claimed／running 可 void。"
+        )
+    if not reason.strip() or not approved_by.strip():
+        raise HoldoutClaimError("void 必須註明理由與簽核人。")
+    if not no_results_confirmed:
+        raise HoldoutClaimError("void 必須明確確認尚未輸出任何績效數字。")
+    existing = [
+        item
+        for item in output_paths
+        if (Path(item) if Path(item).is_absolute() else PROJECT_ROOT / item).exists()
+    ]
+    if existing:
+        raise HoldoutClaimError(f"已有輸出檔案，不得 void：{', '.join(existing)}")
+    record.update(
+        {
+            "status": "void",
+            "voided_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+            "void_reason": reason,
+            "void_approved_by": approved_by,
+            "no_results_confirmed": True,
+        }
+    )
+    _write_record(record_path, record, exclusive=False)
+    return record
+
+
 def claim_holdout_run(
     *,
     snapshot_id: str,
@@ -138,7 +208,17 @@ def claim_holdout_run(
     claim 必須在 `load_risk_data(allow_holdout=True)` 之前呼叫；紀錄含
     模型設定雜湊、git commit、snapshot ID 與時間，事後可驗證。
     """
-    if record_path.exists():
+    existing = load_holdout_record(record_path)
+    if existing and existing.get("status") == "void":
+        if not (existing.get("no_results_confirmed") and existing.get("void_approved_by")):
+            raise HoldoutAlreadyRunError(
+                f"已有 holdout 紀錄但 void 欄位不完整：{record_path}"
+            )
+        archive = record_path.with_name(f"run_record.{existing['run_id']}.void.json")
+        if archive.exists():
+            raise HoldoutAlreadyRunError(f"void 紀錄已存在：{archive}")
+        record_path.replace(archive)
+    elif record_path.exists() or _git_has_record(record_path):
         raise HoldoutAlreadyRunError(
             f"已有 holdout 執行紀錄：{record_path}；一次性驗證不得重跑。"
         )
@@ -199,9 +279,29 @@ def verify_holdout_claim(
             f"holdout 紀錄狀態為 {record.get('status')}；一次性驗證不得重跑。"
         )
     if check_code:
-        commit, _ = _git_state()
-        if commit != record.get("git_commit"):
+        base = str(record.get("git_commit") or "")
+        head = _git("rev-parse", "HEAD")
+        if not base or not head or not _is_ancestor(base, head):
             raise HoldoutClaimError("git commit 與 claim 紀錄不符；不得在事後改程式重跑。")
+        changed = _git("diff", "--name-only", f"{base}..{head}") or ""
+        record_git_path = _record_git_path(record_path)
+        unexpected = [
+            line
+            for line in changed.splitlines()
+            if line
+            and line != record_git_path
+            and line != "reports/holdout/void_log.json"
+            and not (
+                line.startswith("reports/holdout/run_record.")
+                and line.endswith(".void.json")
+            )
+        ]
+        if unexpected:
+            raise HoldoutClaimError(
+                "claim 之後有非紀錄檔的 commit 變更："
+                + ", ".join(unexpected[:5])
+                + "；不得在事後改程式或設定重跑。"
+            )
         config_hash, _ = _hash_configs(tuple(record.get("model_config_files") or ()))
         if config_hash != record.get("model_config_sha256"):
             raise HoldoutClaimError("模型設定與 claim 紀錄不符；不得在事後改參數重跑。")
@@ -247,7 +347,15 @@ def assert_research_window(
             raise HoldoutAccessError(
                 "allow_holdout=True 需要先 claim_holdout_run() 並傳入 holdout_run_id。"
             )
-        verify_holdout_claim(holdout_run_id, record_path=record_path)
+        record = verify_holdout_claim(holdout_run_id, record_path=record_path)
+        fixed_end = record.get("holdout_end")
+        if not fixed_end:
+            raise HoldoutAccessError("holdout claim 沒有固定結束日；不得讀取。")
+        if pd.Timestamp(end) > pd.Timestamp(fixed_end):
+            raise HoldoutAccessError(
+                f"holdout 結束日已在 claim 時固定為 {fixed_end}；"
+                f"不得延伸到 {pd.Timestamp(end).date()}。"
+            )
         return
     holdout_start, _ = window()
     start_ts = pd.Timestamp(start)
@@ -431,7 +539,7 @@ def decide_holdout(
     expected_months = int(thresholds.get("months_expected", 23))
     lower = float(thresholds.get("bias_lower", 0.71))
     upper = float(thresholds.get("bias_upper", 1.29))
-    bias_gap = float(thresholds.get("max_bias_gap_vs_ledoit", 0.05))
+    bias_gap = float(thresholds.get("max_abs_bias_gap_vs_ledoit", 0.05))
     mae_tolerance = float(thresholds.get("max_mae_increase_ratio", 0.10))
     male_tolerance = float(thresholds.get("max_male_increase_ratio", 0.10))
     checks = [
@@ -451,10 +559,10 @@ def decide_holdout(
         },
         {
             "id": "bias_vs_ledoit",
-            "label": "bias 不劣於 Ledoit-Wolf",
-            "value": bias - ledoit_bias,
+            "label": "bias 離 1 的距離不劣於 Ledoit-Wolf",
+            "value": abs(bias - 1) - abs(ledoit_bias - 1),
             "threshold": bias_gap,
-            "pass": bias <= ledoit_bias + bias_gap,
+            "pass": abs(bias - 1) <= abs(ledoit_bias - 1) + bias_gap + 1e-12,
         },
         {
             "id": "mae_vs_ledoit",
@@ -474,7 +582,7 @@ def decide_holdout(
     passed = all(item["pass"] for item in checks)
     return {
         "passed": passed,
-        "verdict": "holdout_confirmed" if passed else "not_validated",
+        "verdict": "holdout_no_obvious_bias" if passed else "not_validated",
         "checks": checks,
         "next_step": (
             "可列為 research candidate；仍需 data_ready 與 model_validated，且不得重跑 holdout。"

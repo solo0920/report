@@ -9,6 +9,7 @@ from src.config import PROJECT_ROOT
 from src.data.holdout import (
     HoldoutAccessError,
     HoldoutAlreadyRunError,
+    HoldoutClaimError,
     assert_research_window,
     claim_holdout_run,
     decide_holdout,
@@ -16,6 +17,7 @@ from src.data.holdout import (
     mark_holdout_status,
     split_frame,
     verify_holdout_claim,
+    void_holdout_run,
     window,
 )
 from src.risk.data import load_risk_data
@@ -101,6 +103,14 @@ def test_holdout_claim_is_one_shot(tmp_path) -> None:
             allow_holdout=True,
             record_path=record,
         )
+    with pytest.raises(HoldoutAccessError):
+        assert_research_window(
+            "2025-01-01",
+            "2027-01-31",
+            allow_holdout=True,
+            holdout_run_id=claim["run_id"],
+            record_path=record,
+        )
     mark_holdout_status(claim["run_id"], "completed", record_path=record)
     with pytest.raises(HoldoutAlreadyRunError):
         verify_holdout_claim(claim["run_id"], record_path=record)
@@ -117,7 +127,7 @@ def test_holdout_decision_rule_is_pre_registered() -> None:
         ledoit_male=0.11,
     )
     assert good["passed"] is True
-    assert good["verdict"] == "holdout_confirmed"
+    assert good["verdict"] == "holdout_no_obvious_bias"
 
     wide_bias = decide_holdout(
         months=23,
@@ -131,6 +141,17 @@ def test_holdout_decision_rule_is_pre_registered() -> None:
     assert wide_bias["passed"] is False
     assert wide_bias["next_step"].startswith("保留現行 baseline")
 
+    direction = decide_holdout(
+        months=23,
+        bias=1.25,
+        ledoit_bias=0.80,
+        mae=0.010,
+        ledoit_mae=0.011,
+        male=0.10,
+        ledoit_male=0.11,
+    )
+    assert direction["passed"] is True
+
     worse_vol = decide_holdout(
         months=23,
         bias=1.0,
@@ -141,3 +162,35 @@ def test_holdout_decision_rule_is_pre_registered() -> None:
         ledoit_male=0.11,
     )
     assert worse_vol["passed"] is False
+
+
+def test_void_allows_new_claim_only_without_results(tmp_path) -> None:
+    record = tmp_path / "run_record.json"
+    claim = claim_holdout_run(
+        snapshot_id="clean_full-test",
+        record_path=record,
+        allow_dirty=True,
+    )
+    with pytest.raises(HoldoutClaimError):
+        void_holdout_run(
+            claim["run_id"],
+            reason="laptop crashed",
+            approved_by="owner",
+            no_results_confirmed=False,
+            record_path=record,
+        )
+    voided = void_holdout_run(
+        claim["run_id"],
+        reason="laptop crashed before load",
+        approved_by="owner",
+        no_results_confirmed=True,
+        record_path=record,
+    )
+    assert voided["status"] == "void"
+    replacement = claim_holdout_run(
+        snapshot_id="clean_full-test",
+        record_path=record,
+        allow_dirty=True,
+    )
+    assert replacement["run_id"] != claim["run_id"]
+    assert (tmp_path / f"run_record.{claim['run_id']}.void.json").is_file()
