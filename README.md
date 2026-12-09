@@ -16,6 +16,7 @@
 - Barra-style 風險模型評估：[docs/BARRA_RISK_MODEL_EVALUATION.md](docs/BARRA_RISK_MODEL_EVALUATION.md)
 - Barra-style 風險模型實作：[docs/RISK_MODEL_IMPLEMENTATION.md](docs/RISK_MODEL_IMPLEMENTATION.md)
 - Pipeline 與執行紀錄：[docs/PIPELINE_SPEC.md](docs/PIPELINE_SPEC.md)
+- 跳空分類：[reports/data_quality/GAP_REVIEW.md](reports/data_quality/GAP_REVIEW.md)
 - 還原價與減資／分割查核：[docs/PRICE_ADJUSTMENT_REVIEW.md](docs/PRICE_ADJUSTMENT_REVIEW.md)
 - 修正前後 pilot 差異：[docs/ADJUSTMENT_IMPACT.md](docs/ADJUSTMENT_IMPACT.md)
 - 進度追蹤：[docs/TASKS.md](docs/TASKS.md)

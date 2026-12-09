@@ -167,6 +167,7 @@
 - `clean_full` 209 檔：112 筆／36 檔 >11%，但 `residual_action_jumps` 為 **0**；多為小型股／DR 真實跳空
 - **1529 樂事綠能**：FinMind 有 2018-12-22 減資事件（2.36 → 21.45），事件表原本沒有；06:50 抓取在 1264 遇 402 後中斷，1529 排在後面未檢查。已補抓並重建，`close_adj` 不再 +853%。
 - **零價格**：`_clean_prices()` 已把 OHLC ≤0 轉成 NaN，不再刪列；日報酬缺口後為 NaN。`daily_prices` OHLC schema 改為 nullable。
+- **Classifier v0**：`src/data/gaps.py` 已用 7%／10% 分期、原始價與還原價雙軌；停牌／DR 不自動放行。593 事件中 202 筆仍 unexplained、4 筆股票股利 outlier；輸出 `reports/data_quality/GAP_REVIEW.md`。
 
 2,218 檔候選尚未抓取；目前只完成 pilot 97 檔與 209 檔快取。`pilot_v1_method` 未被覆寫，新版本 `pilot_v1_adjusted` 已用原參數重跑，主結論不變。
 

@@ -263,6 +263,17 @@ def payload() -> dict[str, Any]:
             ),
         },
         {
+            "id": "gap",
+            "label": "跳空分類",
+            "detail": "true-gap classifier",
+            **_stage_status(
+                "gap_classifier",
+                "validate",
+                latest_by_pipeline=latest_by_pipeline,
+                current=current,
+            ),
+        },
+        {
             "id": "exposures",
             "label": "因子曝露",
             "detail": "monthly exposures",

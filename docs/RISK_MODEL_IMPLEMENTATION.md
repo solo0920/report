@@ -205,14 +205,15 @@ reports/risk_v1/
 
 ## 8. 目前限制
 
-1. 全市場快取只有 209 檔（候選 2,218 檔）；`clean_full` 不是完整宇宙。
-2. Size 只有 184 檔有股數；free float 仍缺，不能算真正 free-float 市值。
+1. 全市場快取只有 306 檔（候選 2,218 檔）；`clean_full` 不是完整宇宙。
+2. Size 只有 231/306 檔有股數；free float 仍缺，不能算真正 free-float 市值。
 3. 財報 PIT 未完成，Value 只用 PBR／PER／殖利率，沒有完整 B/P、E/P 財報口徑。
 4. 產業為現行分類，非 PIT；只有 7 個大類，無法捕捉半導體／零組件／光電等次產業的共同變異。
 5. 樣本外 bias 未通過；目前 306 檔 snapshot 等權 1.509、2019–2022 1.613、2023–2024 0.879，顯示資料版本與共同風險都仍不穩定。
-6. `clean_full` 仍有 128 筆 |日報酬| >11%（zero-price 修正後由 164 降下）；specific risk 以常態 EWMA 估計，對肥尾與流動性衝擊偏低。
-7. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
-8. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
+6. `clean_full` 仍有 128 筆 |日報酬| >11%（zero-price 修正後由 164 降下）；True-gap classifier v0 仍有 202 筆 unexplained、4 筆股票股利 outlier。人工複核前不得用這些資料調參。
+7. specific risk 以常態 EWMA 估計，對肥尾與流動性衝擊偏低。
+8. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
+9. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
 
 ## 9. 下一步
 

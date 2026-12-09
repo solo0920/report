@@ -105,7 +105,7 @@ uv run python -m src.risk.run \
 
 ETA 是估算，不承諾完成時間；遇到 402/429 應顯示限流，不繼續倒數。
 
-## 4. True-gap classifier（下一階段）
+## 4. True-gap classifier v0（已實作）
 
 規則必須避免「停牌／DR 直接放行」：
 
@@ -117,6 +117,31 @@ ETA 是估算，不承諾完成時間；遇到 402/429 應顯示限流，不繼�
    - 低價股需按 tick 與參考價計算，不能只用固定百分比。
 4. 停牌、DR、ETF、新掛牌只能當**標籤**；沒有參考價或其他證據，仍標 `unexplained`。
 5. 輸出 verdict、confidence、evidence、action；不自動刪除。
+
+執行：
+
+```bash
+uv run python -m src.data.gaps \
+  --clean-dir data/clean_full \
+  --output reports/data_quality
+```
+
+2026-12-09 結果：
+
+| verdict | 筆數 |
+|---|---:|
+| `known_capital_reduction` | 63 |
+| `known_dividend` | 312 |
+| `known_split` | 1 |
+| `ipo_first_5d` | 11 |
+| `stock_dividend_adjusted_outlier` | 4 |
+| `unexplained_limit_breach` | 171 |
+| `unexplained_resumption` | 31 |
+
+- 事件 593 筆／212 檔；`unexplained` 202 筆（`investigate`）。
+- 零價格列 6,190 筆／144 檔，已轉 NaN，不再當事件。
+- 停牌後恢復與 DR 沒有被自動放行；仍列 `unexplained_resumption`／`unexplained_special_regime`。
+- 4 筆股票股利調整後仍 >11%，標 `stock_dividend_adjusted_outlier`，待人工確認股利調整公式。
 
 ## 5. 本次資料修復
 

@@ -79,7 +79,8 @@
 - [x] 手動資料快照（306 檔 incomplete）與版本摘要
 - [x] run／step 執行紀錄（JSONL）與 FinMind API 計時
 - [x] Pipeline 唯讀頁（`#/pipeline`、`GET /api/pipeline`）
-- [ ] True-gap classifier（7%／10% 分期、不得僅憑停牌／DR 放行）
+- [x] True-gap classifier v0（593 事件、202 unexplained、4 股票股利 outlier）
+- [ ] 人工複核 202 unexplained 與 4 股票股利 outlier
 - [ ] 治理 coverage 補齊並凍結 complete snapshot
 - [ ] 模型頁（每模型一張卡）
 - [ ] 1566 發行股數空白原因與替代資料

@@ -1398,6 +1398,9 @@
         stage.api_wait_ms ? `API ${fmtMs(stage.api_wait_ms)}` : null,
         stage.rate_limit_wait_ms ? `限流 ${fmtMs(stage.rate_limit_wait_ms)}` : null,
       ].filter(Boolean).join(" · ");
+      const metaText = stage.id === "snapshot" && stage.started_at
+        ? `凍結 ${fmtDate(stage.started_at, true)}`
+        : meta || "尚無執行紀錄";
       return `
         <article class="pipeline-stage ${status}">
           <div class="pipeline-stage-head">
@@ -1406,7 +1409,7 @@
             <span class="pipeline-stage-status">${esc(pipelineStatus(status))}</span>
           </div>
           <p>${esc(stage.detail || "—")}</p>
-          <div class="pipeline-stage-meta">${esc(meta || "尚無執行紀錄")}</div>
+          <div class="pipeline-stage-meta">${esc(metaText)}</div>
         </article>`;
     }).join("");
     const coverageRows = [
