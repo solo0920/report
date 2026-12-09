@@ -77,4 +77,5 @@ uv run python -m src.data.readiness \
 
 - 500、1,000、2,218 檔：各跑一次完整診斷並記錄；中途只更新覆蓋率與樣本代表性。
 - 檢查點不是調參機會；看到 bias 也不能改參數。
+- checkpoint snapshot 以 `incomplete` 建立，`data_ready` 的 snapshot 條件不會通過；500／1,000 只看覆蓋率，不期待 model-ready。
 - 明細：`docs/CHECKPOINTS.md`。

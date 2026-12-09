@@ -49,3 +49,4 @@
 - 500 檢查點已完成：`reports/checkpoints/checkpoint_500.md`；股數僅 281/502、公司行動 307/502，bias 只作紀錄，不與 306 snapshot 比較。
 - 下一個檢查點：1,000。
 - 1,000 前 `data_ready` 預期仍為 false，不調模型。
+- 注意：checkpoint snapshot 以 `incomplete` 凍結，`data_ready` 的 `snapshot_complete` 條件不會通過；1,000 檢查點應看產業差距、股數與覆蓋率，不期待 `data_ready` 轉綠。最終 2,218 的 complete snapshot 才可能通過全部門檻。
