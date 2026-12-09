@@ -30,7 +30,27 @@ def _count() -> int:
     return int(pd.read_parquet(path, columns=["stock_id"])["stock_id"].nunique())
 
 
-def _coverage() -> dict[str, Any]:
+def _snapshot_coverage(snapshot_id: str | None) -> dict[str, Any]:
+    if not snapshot_id:
+        return {}
+    path = (
+        PROJECT_ROOT
+        / "data"
+        / "snapshots"
+        / "clean_full"
+        / snapshot_id
+        / "manifest.json"
+    )
+    if not path.is_file():
+        return {}
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return manifest.get("coverage", {}) or {}
+
+
+def _coverage(snapshot_id: str | None = None) -> dict[str, Any]:
     master = pd.read_parquet(PROJECT_ROOT / "data" / "clean_full" / "security_master.parquet")
     ids = set(master["stock_id"].astype(str))
     candidates = pd.read_csv(
@@ -42,17 +62,29 @@ def _coverage() -> dict[str, Any]:
     sample = candidates.loc[candidates["stock_id"].astype(str).isin(ids)]["group7"].value_counts(
         normalize=True
     )
-    shares = pd.read_parquet(PROJECT_ROOT / "data" / "clean" / "shareholding.parquet")
-    shares_ids = set(shares["stock_id"].astype(str))
-    actions_cov = (
-        json.loads(
-            (PROJECT_ROOT / "data" / "clean" / "corporate_actions_coverage.json").read_text(
-                encoding="utf-8"
-            )
-        ).get("stocks", {})
-        if (PROJECT_ROOT / "data" / "clean" / "corporate_actions_coverage.json").is_file()
-        else {}
-    )
+    snapshot_coverage = _snapshot_coverage(snapshot_id)
+    if snapshot_coverage:
+        shares_count = int(snapshot_coverage.get("shareholding_stocks", 0))
+        shares_missing = int(
+            snapshot_coverage.get("shareholding_missing", max(0, len(ids) - shares_count))
+        )
+        actions_checked = int(
+            (snapshot_coverage.get("corporate_action_coverage") or {}).get("checked", 0)
+        )
+    else:
+        shares = pd.read_parquet(PROJECT_ROOT / "data" / "clean" / "shareholding.parquet")
+        shares_count = shares["stock_id"].astype(str).nunique()
+        shares_missing = len(ids) - shares_count
+        actions_cov = (
+            json.loads(
+                (PROJECT_ROOT / "data" / "clean" / "corporate_actions_coverage.json").read_text(
+                    encoding="utf-8"
+                )
+            ).get("stocks", {})
+            if (PROJECT_ROOT / "data" / "clean" / "corporate_actions_coverage.json").is_file()
+            else {}
+        )
+        actions_checked = len(actions_cov) if isinstance(actions_cov, dict) else 0
     status = candidates.set_index(candidates["stock_id"].astype(str))["status"]
     delisted = sum(str(status.get(stock, "")) == "delisted" for stock in ids)
     return {
@@ -60,9 +92,9 @@ def _coverage() -> dict[str, Any]:
         "universe_total": len(candidates),
         "delisted": delisted,
         "delisted_ratio": delisted / max(1, len(ids)),
-        "shares": len(shares_ids),
-        "shares_missing": len(ids - shares_ids),
-        "actions_checked": len(actions_cov) if isinstance(actions_cov, dict) else 0,
+        "shares": shares_count,
+        "shares_missing": shares_missing,
+        "actions_checked": actions_checked,
         "industry": {
             "full": full.round(4).to_dict(),
             "sample": sample.round(4).to_dict(),
@@ -93,7 +125,7 @@ def write_report(
     snapshot_id: str,
     risk_report: Path,
 ) -> dict[str, Any]:
-    coverage = _coverage()
+    coverage = _coverage(snapshot_id)
     readiness = evaluate(snapshot_id=snapshot_id, report=str(risk_report.relative_to(PROJECT_ROOT)))
     risk = json.loads(risk_report.read_text(encoding="utf-8"))
     validation = risk.get("validation", {}) or {}

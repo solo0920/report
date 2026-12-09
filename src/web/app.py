@@ -52,6 +52,9 @@ DOCS: dict[str, dict[str, str]] = {
     "demo": {"title": "DEMO MODE · 展示層", "path": "docs/DEMO_MODE_SPEC.md"},
     "profile": {"title": "STOCK PROFILE · 個股頁", "path": "docs/STOCK_PROFILE_SPEC.md"},
     "spike": {"title": "OFFICIAL DATA SPIKE · 官方查核", "path": "docs/OFFICIAL_DATA_SPIKE.md"},
+    "readiness": {"title": "MODEL READINESS · 驗收門檻", "path": "docs/MODEL_READINESS.md"},
+    "holdout": {"title": "HOLDOUT · 最終驗證協定", "path": "docs/HOLDOUT_PROTOCOL.md"},
+    "checkpoints": {"title": "CHECKPOINTS · 資料檢查點", "path": "docs/CHECKPOINTS.md"},
 }
 
 DATA_FILES: tuple[dict[str, str], ...] = (
