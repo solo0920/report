@@ -1185,7 +1185,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <div id="stock-legend" class="stock-legend"></div>
       <p class="faint" style="margin:8px 2px 0;font-size:9px">
       技術分析優先使用本地最新快取（clean_full）；該檔尚無完整資料時回退 pilot。
-      研究報告與 Q5 仍使用凍結版本。</p>
+      研究報告與 Q5 仍使用凍結版本。2025–2026 保留為最終 holdout，不併入研究圖表。</p>
       <button type="button" id="indicator-settings-open" class="indicator-settings-button">⚙ 指標設定</button>
       <div id="indicator-settings" class="indicator-modal" aria-hidden="true">
         <div class="indicator-modal-backdrop" data-close-settings></div>
