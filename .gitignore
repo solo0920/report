@@ -16,6 +16,7 @@ data/clean/*
 data/features/*
 data/clean_full/
 data/holdout/
+data/parquet/
 data/snapshots/
 data/features_full/
 data/universe/

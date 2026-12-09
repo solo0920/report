@@ -64,4 +64,7 @@ data/parquet/daily_prices/
 
 - 2354 等非 pilot 股票已可透過個股搜尋與 `/stocks/{code}` 開啟；先前是 stock page/search 只查 pilot 97 檔。
 - 全市場快取已抓到 553 / 2,218，資料下載仍在進行。
-- 本文件是儲存設計；base + current 尚未實作，現階段仍以 `data/clean_full` 的單檔 Parquet 為來源。
+- 已實作 `src/data/partition_store.py`：`data/parquet/{dataset}/base.parquet`（zstd）＋`current.parquet`（snappy）。
+- 2026-12-09 首次建立：`daily_prices/base.parquet` 63.0 MB、`current.parquet` 0.1 MB（614 檔）。
+- 每日更新：`src/ingest/daily_update.py`／`scripts/daily_update.sh`，automation 每日 18:30 執行。
+- 目前研究與個股頁仍以 `data/clean_full`／`data/holdout` 為來源；partition store 是衍生的高速儲存層，尚未切換讀取路徑。

@@ -55,6 +55,8 @@ data:
     start: "2025-01-01"
     end: "2026-12-31"
     dir: "data/holdout"
+  parquet_dir: "data/parquet"
+  daily_update_limit: 2220
   benchmark:
     dataset: "TaiwanStockTotalReturnIndex"
     data_id: "TAIEX"
