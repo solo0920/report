@@ -14,7 +14,7 @@
 | 樣本產業占比最大差距 | ≤ 5 pp | **29.71 pp（電子，snapshot 306）** | ❌ |
 
 目前 **`data_ready=false`**：唯一卡點是樣本產業偏斜，不是 flags 或股數占比。
-工作區 `clean_full` 已 362 檔，產業差距降到約 **22.2 pp**；要等下一個 freeze snapshot 才會反映在 readiness。
+工作區 `clean_full` 已 363–365 檔，產業差距降到約 **22.2 pp**；要等下一個 freeze snapshot 才會反映在 readiness。
 
 ## 2. `model_validated`
 
