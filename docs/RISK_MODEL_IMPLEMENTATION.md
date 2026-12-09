@@ -4,7 +4,7 @@
 > 狀態：**架構、歸因與樣本外驗證已實作；驗收未通過，暫不可作正式風險預測。**
 > 這不是 Barra 官方模型，而是 Barra-style reduced model。
 >
-> **2026-12-09 10:10 更新：** `reports/risk_v1` 是 live 306 檔診斷；最新 snapshot `clean_full-20261209T100354+0800-1ac164ad`（incomplete）的 report 是 `reports/risk_v1_snapshot_306_fixed`（等權 bias 1.504）。08:55 pre-fix snapshot 的 1.509 保留作對照。模型調參仍暫停。
+> **2026-12-09 10:50 更新：** 最新 snapshot `clean_full-20261209T104354+0800-a07ba747` 為 **complete**（公司行動／股數 306/306 已查），但 `model_ready=false`：177 筆 gap flags 仍 open。以它重跑的 report 是 `reports/risk_v1_snapshot_306_complete`，等權 bias **1.222**、平均檔數 191.6。模型仍不能上線，調參暫停。
 
 ## 1. 模組架構
 
@@ -133,6 +133,8 @@ uv run python -m src.risk.run \
 **08:55 凍結 snapshot 重跑：** 以 `--snapshot clean_full-20261209T085536+0800-8dc3f9f5` 重跑，等權 bias **1.509**、市值加權 1.233、2019–2022 1.613、2023–2024 0.879。07:20 的 1.213 是 08:05 批次更新前的資料；兩者不可直接比較，再次證明模型調參前必須固定 snapshot。
 
 **10:03 修正後 snapshot：** `clean_full-20261209T100354+0800-1ac164ad`（incomplete；zero-price、1529、135 公司行動）等權 bias **1.504**、市值加權 1.234、平均檔數 155.4。與 08:55 的 1.509 相近，但仍未通過驗收。
+
+**10:43 complete snapshot：** `clean_full-20261209T104354+0800-a07ba747`（306/306 已查、149 公司行動、281 檔有股數）等權 bias **1.222**、市值加權 1.237、平均檔數 **191.6**。資料覆蓋提升讓 bias 從 1.504 降到 1.222，但仍超出 0.867–1.133；`model_ready=false`。
 
 
 **產業分組敏感度（診斷，尚未採用）：** 把 7 組擴到 12 組，驗證期平均 R² 約 0.23 → 0.28，市值加權 bias 1.229 → 1.191；但等權 bias 1.192 → 1.199，2019–2022／2023–2024 分期偏誤幾乎不變。結論：細分產業能提升解釋力與市值加權表現，但不是通過驗收的萬靈丹。

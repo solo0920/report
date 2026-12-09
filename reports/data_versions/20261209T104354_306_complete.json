@@ -1,0 +1,49 @@
+{
+  "snapshot_id": "clean_full-20261209T104354+0800-a07ba747",
+  "label": "306-complete-20261209",
+  "status": "complete",
+  "model_ready": false,
+  "note": "coverage 306/306 已查；25 檔無股數資料；gap review open 177、data_error 4；model_ready=false。",
+  "created_at": "2026-12-09T10:43:54+08:00",
+  "frozen": true,
+  "frozen_at": "2026-12-09T10:43:54+08:00",
+  "frozen_reason": "coverage 306/306 已查；25 檔無股數資料；gap review open 177、data_error 4；model_ready=false。",
+  "source_clean_dir": "/Users/leesolomon/projects/report/data/clean_full",
+  "git_commit": "358ef06",
+  "config_hash": "3972a47f37cd63baa69b91ecc306edc8caff9f81f9f7076b2ae759352e285a4b",
+  "data_hash": "a07ba747f02844b338775bc327cb748754206977ff7160ad5fb3e70b18cf46ff",
+  "coverage": {
+    "universe_total": 2218,
+    "clean_full_stocks": 306,
+    "shareholding_stocks": 281,
+    "shareholding_missing": 25,
+    "shareholding_coverage": {
+      "checked": 306,
+      "ok": 306,
+      "rate_limited": 0,
+      "skipped": 0
+    },
+    "corporate_action_rows": 149,
+    "corporate_action_stocks": 98,
+    "corporate_action_coverage": {
+      "checked": 306,
+      "ok": 306,
+      "rate_limited": 0,
+      "skipped": 0
+    }
+  },
+  "quality": {
+    "abnormal_count": 128,
+    "abnormal_stocks": 49,
+    "residual_action_jumps": 0
+  },
+  "review": {
+    "by_decision": {
+      "exclude_data_error": 4,
+      "keep": 412,
+      "open": 177
+    },
+    "open_unexplained": 177
+  },
+  "manifest_path": "data/snapshots/clean_full/clean_full-20261209T104354+0800-a07ba747/manifest.json"
+}

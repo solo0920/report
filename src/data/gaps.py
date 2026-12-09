@@ -149,6 +149,8 @@ def classify_event(
     listing_date: pd.Timestamp | None,
     actions: pd.DataFrame,
     dividends: pd.DataFrame,
+    first_5d: bool = False,
+    pre_listing: bool = False,
 ) -> dict[str, Any]:
     """回傳單一事件的 verdict、evidence 與 action。"""
     upper, lower, tick = _limit_prices(raw_prev, date)
@@ -163,16 +165,14 @@ def classify_event(
     zero = raw_prev <= 0 or pd.isna(raw_close) or raw_close <= 0
     near_action = _nearest(actions, stock_id, date)
     near_dividend = _nearest(dividends, stock_id, date)
-    near_listing = (
-        listing_date is not None
-        and pd.notna(listing_date)
-        and 0 <= (date - pd.Timestamp(listing_date)).days <= 5
-    )
+    near_listing = bool(first_5d)
     is_dr = "DR" in name or "存託" in industry
     is_etf = stock_id.startswith("00")
     tags = []
     if zero:
         tags.append("zero_price")
+    if pre_listing:
+        tags.append("pre_listing")
     if gap_days is not None and gap_days >= 5:
         tags.append("trade_gap")
     if beyond:
@@ -202,6 +202,10 @@ def classify_event(
         verdict = "data_gap_zero_price"
         action = "fix_adjustment"
         confidence = "high"
+    elif pre_listing:
+        verdict = "pre_listing_emerging"
+        action = "keep"
+        confidence = "medium"
     elif not near_action.empty:
         row = near_action.iloc[0]
         evidence.append(
@@ -237,14 +241,14 @@ def classify_event(
         )
         adjusted_ok = pd.isna(adj_ret) or abs(adj_ret) <= ADJ_THRESHOLD
         dividend_type = str(getattr(row, "dividend_type", "") or "")
-        if reference_ok or adjusted_ok:
+        if "權" in dividend_type and not adjusted_ok:
+            verdict = "known_stock_dividend"
+            action = "keep"
+            confidence = "medium"
+        elif reference_ok or adjusted_ok:
             verdict = "known_dividend"
             action = "keep"
             confidence = "high"
-        elif "權" in dividend_type:
-            verdict = "stock_dividend_adjusted_outlier"
-            action = "investigate"
-            confidence = "medium"
         else:
             verdict = "dividend_adjusted_outlier"
             action = "investigate"
@@ -360,6 +364,16 @@ def build_classification(clean_dir: Path) -> tuple[pd.DataFrame, dict[str, Any]]
             prev = prev_index
             prev_date = raw.index[prev - 1] if prev > 0 else None
             gap_days = (date - prev_date).days if prev_date is not None else None
+            first_5d = False
+            pre_listing = False
+            if listing is not None and pd.notna(listing):
+                listing_ts = pd.Timestamp(listing)
+                if date < listing_ts:
+                    pre_listing = True
+                else:
+                    first_5d = len(
+                        raw.index[(raw.index >= listing_ts) & (raw.index <= date)]
+                    ) <= 5
             result = classify_event(
                 stock_id=stock,
                 name=name,
@@ -378,6 +392,8 @@ def build_classification(clean_dir: Path) -> tuple[pd.DataFrame, dict[str, Any]]
                 listing_date=listing,
                 actions=actions,
                 dividends=dividends,
+                first_5d=first_5d,
+                pre_listing=pre_listing,
             )
             result["event_type"] = (
                 "raw+adj"

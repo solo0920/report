@@ -96,6 +96,20 @@ def _stock_count(path: Path) -> int:
     return int(frame["stock_id"].astype(str).nunique())
 
 
+def _review() -> dict[str, Any]:
+    path = PROJECT_ROOT / "reports" / "data_quality" / "gap_review_summary.json"
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return {
+        "by_decision": payload.get("by_decision", {}),
+        "open_unexplained": (payload.get("by_decision", {}) or {}).get("open", 0),
+    }
+
+
 def _quality() -> dict[str, Any]:
     path = PROJECT_ROOT / "reports" / "risk_v1" / "action_reconciliation.json"
     if not path.is_file():
@@ -169,6 +183,7 @@ def freeze(
     label: str,
     status: str = "complete",
     note: str = "",
+    model_ready: bool = False,
     output_root: Path = SNAPSHOT_ROOT,
 ) -> dict[str, Any]:
     """建立不可變快照；回傳 manifest。"""
@@ -223,6 +238,7 @@ def freeze(
         "snapshot_id": snapshot_id,
         "label": label,
         "status": status,
+        "model_ready": model_ready,
         "note": note,
         "created_at": now.isoformat(timespec="seconds"),
         "frozen": True,
@@ -236,6 +252,7 @@ def freeze(
         "governance": governance,
         "coverage": _coverage(clean_dir),
         "quality": _quality(),
+        "review": _review(),
     }
     target.mkdir(parents=True, exist_ok=True)
     (target / "manifest.json").write_text(
@@ -317,6 +334,11 @@ def main() -> None:
         "--status", choices=["complete", "incomplete"], default="complete"
     )
     freeze_parser.add_argument("--note", default="")
+    freeze_parser.add_argument(
+        "--model-ready",
+        action="store_true",
+        help="標記此 snapshot 可作模型基準（需 data complete 且 review 無 open flags）",
+    )
     list_parser = sub.add_parser("list", help="列出快照")
     list_parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
@@ -326,6 +348,7 @@ def main() -> None:
             label=args.label,
             status=args.status,
             note=args.note,
+            model_ready=args.model_ready,
         )
         print(json.dumps(manifest, ensure_ascii=False, indent=2))
         return

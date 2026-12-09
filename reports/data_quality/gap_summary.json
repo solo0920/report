@@ -1,26 +1,26 @@
 {
-  "generated_at": "2026-12-09T10:04:37+08:00",
+  "generated_at": "2026-12-09T10:44:43+08:00",
   "events": 593,
   "stocks": 212,
   "by_verdict": {
-    "ipo_first_5d": 11,
-    "known_capital_reduction": 63,
+    "ipo_first_5d": 20,
+    "known_capital_reduction": 75,
     "known_dividend": 312,
     "known_split": 1,
-    "stock_dividend_adjusted_outlier": 4,
-    "unexplained_limit_breach": 171,
-    "unexplained_resumption": 31
+    "known_stock_dividend": 4,
+    "unexplained_limit_breach": 168,
+    "unexplained_resumption": 13
   },
   "by_action": {
-    "investigate": 206,
-    "keep": 387
+    "investigate": 181,
+    "keep": 412
   },
   "by_market": {
     "tpex": 28,
     "twse": 326,
     "unknown": 239
   },
-  "unexplained": 202,
+  "unexplained": 181,
   "zero_price_rows": 6190,
   "zero_price_stocks": 144
 }

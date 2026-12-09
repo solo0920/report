@@ -37,6 +37,10 @@
       title: "Pipeline",
       eyebrow: "DATA & MODEL PIPELINE · RUN LOG",
     },
+    models: {
+      title: "模型",
+      eyebrow: "MODEL CATALOG · DESIGN & VALIDATION",
+    },
     risk: {
       title: "風險模型",
       eyebrow: "BARRA-STYLE · FACTOR RISK",
@@ -131,6 +135,7 @@
     pipelineTimer: null,
     pipelinePinned: null,
     pipelineHover: null,
+    models: null,
     risk: null,
     strategyKey: null,
     strategyRegime: null,
@@ -344,6 +349,8 @@
         await renderStrategies();
       } else if (page === "pipeline") {
         await renderPipeline();
+      } else if (page === "models") {
+        await renderModels();
       } else if (page === "risk") {
         await renderRisk();
       } else if (page === "universe") {
@@ -1775,6 +1782,104 @@
           // 保留上一次成功畫面。
         }
       }, 5000);
+    } catch (error) {
+      renderError(root, error);
+    }
+  }
+
+  const MODEL_STATUS_LABELS = {
+    ok: "通過",
+    warn: "需注意",
+    failed: "未通過",
+    baseline: "基準",
+    unprocessed: "未執行",
+  };
+
+  const modelStatusClass = (status) => {
+    if (status === "failed") return "failed";
+    if (status === "warn") return "warn";
+    if (status === "baseline") return "baseline";
+    if (status === "ok") return "ok";
+    return "idle";
+  };
+
+  const modelMetric = (value, digits = 3) =>
+    value === null || value === undefined || Number.isNaN(Number(value))
+      ? "未知"
+      : Number(value).toFixed(digits);
+
+  async function renderModels() {
+    const root = pageRoot("models");
+    root.innerHTML = '<div class="empty">載入模型目錄…</div>';
+    try {
+      const payload = await api("/api/models");
+      state.models = payload;
+      const cards = (payload.models || []).map((model) => {
+        const metrics = model.metrics || {};
+        const status = modelStatusClass(model.status);
+        const hasInterval =
+          metrics.lower !== null && metrics.lower !== undefined &&
+          metrics.upper !== null && metrics.upper !== undefined;
+        const isBaseline = model.type === "baseline";
+        const metricRows = [
+          ["bias", modelMetric(metrics.bias), hasInterval ? `${modelMetric(metrics.lower)}–${modelMetric(metrics.upper)}` : "—"],
+          ...(isBaseline
+            ? []
+            : [
+                ["市值加權 bias", modelMetric(metrics.cap_bias), "—"],
+                ["隨機組合中位數", modelMetric(metrics.random_median), "—"],
+                ["平均檔數", modelMetric(metrics.mean_obs, 1), "—"],
+                ["平均 R²", modelMetric(metrics.mean_r2), "—"],
+              ]),
+          [isBaseline ? "月數（共同子集）" : "月數", isBaseline ? (metrics.months ? String(metrics.months) : "未知") : (metrics.months_total ? String(metrics.months_total) : "未知"), "—"],
+        ].filter(([label, value]) => value !== "未知" || label === "bias");
+        const factors = (model.factors || []).map((item) => `<span class="model-chip">${esc(item)}</span>`).join("");
+        const inputs = (model.inputs || []).map((item) => `<span class="model-chip">${esc(item)}</span>`).join("");
+        const limitations = (model.limitations || []).map((item) => `<li>${esc(item)}</li>`).join("") || "<li>未知</li>";
+        const rationale = model.rationale || "";
+        return `
+          <article class="model-card ${status}">
+            <div class="model-card-head">
+              <div>
+                <span class="model-type">${esc(model.type || "model")}</span>
+                <h3>${esc(model.name)} <small>${esc(model.version || "")}</small></h3>
+              </div>
+              <span class="pill ${status}">${esc(model.status_label || MODEL_STATUS_LABELS[model.status] || model.status)}</span>
+            </div>
+            <div class="model-formula"><code>${esc(model.formula || "未知")}</code></div>
+            <div class="model-meta-line">
+              <span>snapshot <code>${esc(model.snapshot_id || "未知")}</code></span>
+              <span>model_ready <b>${model.model_ready ? "true" : "false"}</b></span>
+            </div>
+            <div class="model-metrics">
+              ${metricRows.map(([label, value, extra]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b>${extra !== "—" ? `<small>${esc(extra)}</small>` : ""}</div>`).join("")}
+            </div>
+            <div class="model-section"><span>因子</span><div class="model-chips">${factors || '<span class="model-chip">無</span>'}</div></div>
+            <div class="model-section"><span>輸入</span><div class="model-chips">${inputs || '<span class="model-chip">無</span>'}</div></div>
+            <div class="model-section"><span>限制</span><ul class="model-limitations">${limitations}</ul></div>
+            <div class="model-section"><span>報告</span><code class="model-report">${esc(model.report_path || "未知")}</code></div>
+            <details class="model-rationale">
+              <summary>設計理由</summary>
+              <pre>${esc(rationale || "尚未撰寫")}</pre>
+            </details>
+          </article>`;
+      }).join("");
+      root.innerHTML = `
+        <div class="models-shell">
+          <section class="models-head">
+            <div>
+              <span class="stage-badge doing">MODEL CATALOG · READ ONLY</span>
+              <h2>同一個 snapshot，每一張模型卡說清楚它在做什麼。</h2>
+              <p>數字由 report 自動讀取；結構、公式與限制來自 <code>config/models.yaml</code>；設計理由用手寫 Markdown。未通過的模型會明確標示，不把 prototype 寫成可上線。</p>
+            </div>
+            <div class="models-head-meta">
+              <div><span>gap flags</span><strong>${Number(payload.open_flags || 0).toLocaleString()}</strong><small>open，尚未 model-ready</small></div>
+              <div><span>模型數</span><strong>${(payload.models || []).length}</strong><small>風險模型＋基準</small></div>
+            </div>
+          </section>
+          <div class="model-grid">${cards || '<div class="empty">尚無模型</div>'}</div>
+          <div class="config-banner risk-caveat"><span>!</span><div><strong>未通過不是 bug，是驗收結果。</strong>目前 Barra-style bias 1.222，仍超出 0.867–1.133；<code>model_ready=false</code>。不得作正式風險預測或最佳化。</div></div>
+        </div>`;
     } catch (error) {
       renderError(root, error);
     }

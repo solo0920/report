@@ -1,0 +1,63 @@
+# 模型目錄：數字由 report 自動讀取；這裡只放結構、公式、輸入與限制。
+models:
+  - id: reduced_barra_v1
+    name: Reduced Barra-style
+    version: v1
+    type: risk_model
+    status: prototype
+    metric: factor
+    formula: "sigma_p^2 = w^T X F X^T w + w^T D w"
+    report: reports/risk_v1_snapshot_306_complete/summary.json
+    rationale: docs/models/reduced_barra_v1.md
+    factors:
+      - market
+      - beta
+      - momentum
+      - resid_vol
+      - liquidity
+      - value
+      - size
+      - industry_7
+    inputs:
+      - snapshot
+      - monthly_returns
+      - market_cap
+      - daily_valuation
+      - adv60
+      - industry
+    limitations:
+      - "不是 Barra 官方模型，只是 reduced model"
+      - "free float 未取得；Size 用總市值"
+      - "產業為現行分類，非 PIT"
+      - "177 筆 gap flags 仍 open；model_ready=false"
+      - "bias 未通過；不可作正式風險預測或最佳化"
+  - id: ledoit_wolf
+    name: Ledoit-Wolf
+    version: baseline
+    type: baseline
+    status: baseline
+    metric: ledoit_wolf
+    formula: "Sigma_LW = shrinkage(Sample, Target)"
+    report: reports/risk_v1_snapshot_306_complete/summary.json
+    rationale: docs/models/ledoit_wolf.md
+    factors: []
+    inputs:
+      - stock_returns_60m
+    limitations:
+      - "只作風險預測基準，不是因子模型"
+      - "需要完整 60 個月報酬；股票池較小"
+  - id: historical_equal_weight
+    name: Historical equal-weight
+    version: baseline
+    type: baseline
+    status: baseline
+    metric: historical
+    formula: "sigma_p = std(w^T r_{t-60:t})"
+    report: reports/risk_v1_snapshot_306_complete/summary.json
+    rationale: docs/models/historical_equal_weight.md
+    factors: []
+    inputs:
+      - stock_returns_60m
+    limitations:
+      - "最簡單的歷史波動基準"
+      - "不看因子結構，無法解釋風險來源"

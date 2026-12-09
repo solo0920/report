@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, Config, load_config
 from src.report import versions
-from src.web import code_editor, history, pipeline, risk, stocks
+from src.web import code_editor, history, models, pipeline, risk, stocks
 from src.web.auth import (
     AdminAuth,
     OAuthError,
@@ -631,6 +631,7 @@ app.include_router(code_editor.router)
 app.include_router(history.router)
 app.include_router(risk.router)
 app.include_router(pipeline.router)
+app.include_router(models.router)
 
 
 def _hardened(response: Response) -> Response:

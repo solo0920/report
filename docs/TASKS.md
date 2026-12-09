@@ -83,9 +83,11 @@
 - [x] 公司行動 coverage backfill（272/306 已查；含 0 事件）
 - [x] 修正 API／ETA／覆蓋／step 計時顯示（未知不用 0 或預設值）
 - [x] True-gap classifier v0（593 事件、202 unexplained、4 股票股利 outlier）
-- [ ] 人工複核 202 unexplained 與 4 股票股利 outlier
-- [ ] 治理 coverage 補齊並凍結 complete snapshot
-- [ ] 模型頁（每模型一張卡）
+- [x] 人工複核：4 股票股利改判 known_stock_dividend；4 筆 3428 資料錯誤排除；177 筆仍 open
+- [ ] 官方參考價補齊 177 筆 open gap flags
+- [x] 治理 coverage 補齊（306/306 已查）並凍結 complete snapshot（model_ready=false）
+- [ ] 複核 177 筆 open gap flags 後再標 model_ready=true
+- [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [ ] 確認 2023–2024 已被 pilot 使用；若 2025–2026 可用且未被看過，作最終 holdout

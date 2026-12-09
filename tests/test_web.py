@@ -431,6 +431,18 @@ def test_risk_summary(client: TestClient) -> None:
     assert payload["factor_names"][0] == "market"
 
 
+def test_models_summary(client: TestClient) -> None:
+    response = client.get("/api/models")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["models"]
+    ids = {model["id"] for model in payload["models"]}
+    assert "reduced_barra_v1" in ids
+    assert {model["status"] for model in payload["models"]} <= {
+        "ok", "warn", "failed", "baseline", "unprocessed"
+    }
+
+
 def test_indicator_catalog(client: TestClient) -> None:
     response = client.get("/api/indicators/catalog")
     assert response.status_code == 200

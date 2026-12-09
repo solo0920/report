@@ -43,7 +43,7 @@
 | Tier 1 Demo 8788 | ✅ `reports/demo/pilot_v1_method/`；唯讀、manifest 驗證、無原始序列 |
 | 交易策略庫（6 策略、regime A–E） | ✅ 組合層級 |
 | 回測引擎 Python P0 | ✅ 6 策略 18.2s → 3.97s，parity 一致 |
-| Barra-style 風險模型 | [~] reduced model 可跑；Size／公司行動／歸因已接入；驗收未通過；snapshot 與 Pipeline 日誌已接入 |
+| Barra-style 風險模型 | [~] reduced model 可跑；complete snapshot（model_ready=false）；bias 1.222；模型頁與 Pipeline 已接入 |
 | 完整上市櫃＋歷史下市宇宙 | [~] 候選 2,218 檔 + point-in-time 過濾 + 分批抓取（183/2,218 快取）；全市場結果待抓完 |
 | 實際逐檔公告日 | ⛔ 資料源沒有，pilot 採保守進場；R5 暫 N/A |
 
@@ -93,6 +93,7 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 - **交易策略**：策略目錄、搜尋／篩選、參數與狀態管理、市場型態 A–E 分級、個股訊號。
 - **風險模型**：reduced Barra-style 因子曝露、樣本外 bias、Ledoit-Wolf 基準與最近月歸因（prototype）。
 - **Pipeline**：唯讀流程圖，顯示節點結果燈號、任務數、hover／點擊 tooltip、運算與 API 等待、覆蓋進度、ETA 與目前 snapshot。
+- **模型**：每個模型一張卡，結構、公式、設計理由、輸入、限制與最新驗收；未通過明顯標示。
 - **宇宙**：97 檔成分、搜尋／排序／篩選、CSV 匯出、產業／入選原因／Q5 貢獻圖。
 - **操作台**：Selftest、lint、資料抓取、特徵、主版本檢定、穩健性；即時 log。
 - **參數**：`config/main.yaml` 唯讀檢視，null／未設定會高亮。

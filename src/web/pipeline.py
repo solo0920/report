@@ -261,10 +261,18 @@ def _result_from_run(run: dict[str, Any] | None) -> str:
     return "需注意" if run.get("status") == "rate_limited" else "可用"
 
 
+def _snapshot_ready(snapshot: dict[str, Any] | None) -> bool:
+    return bool(
+        snapshot
+        and snapshot.get("status") == "complete"
+        and snapshot.get("model_ready") is True
+    )
+
+
 def _model_status(snapshot: dict[str, Any] | None, report: dict[str, Any] | None) -> str:
     if not report:
         return "unprocessed"
-    if snapshot and snapshot.get("status") != "complete":
+    if not _snapshot_ready(snapshot):
         return "warn"
     bias = (report.get("validation") or {}).get("factor") or {}
     if bias:
@@ -279,8 +287,8 @@ def _model_status(snapshot: dict[str, Any] | None, report: dict[str, Any] | None
 def _model_result(snapshot: dict[str, Any] | None, report: dict[str, Any] | None) -> str:
     if not report:
         return "未知"
-    if snapshot and snapshot.get("status") != "complete":
-        return "需注意（snapshot 不完整）"
+    if not _snapshot_ready(snapshot):
+        return "需注意（snapshot 非 model-ready）"
     bias = (report.get("validation") or {}).get("factor") or {}
     lower = float(bias.get("lower", 0))
     upper = float(bias.get("upper", 0))
@@ -404,8 +412,8 @@ def payload() -> dict[str, Any]:
         model_reason = reason or (
             "尚未用目前 snapshot 跑模型"
             if not report
-            else "snapshot 不完整，結果僅供診斷"
-            if snapshot and snapshot.get("status") != "complete"
+            else "snapshot 非 model-ready，結果僅供診斷"
+            if not _snapshot_ready(snapshot)
             else "模型結果可用"
         )
         return _node(
@@ -479,13 +487,7 @@ def payload() -> dict[str, Any]:
         validation_label = "未處理"
         validation_reason = "尚未有 snapshot 對應的風險報告"
 
-    snapshot_quality = (
-        "可用"
-        if snapshot and snapshot.get("status") == "complete"
-        else "需注意"
-        if snapshot
-        else "未知"
-    )
+    snapshot_quality = "可用" if _snapshot_ready(snapshot) else "需注意" if snapshot else "未知"
     validation_quality = (
         "不可用"
         if validation_status == "failed"
@@ -764,20 +766,21 @@ def payload() -> dict[str, Any]:
                 "processing"
                 if current and current.get("pipeline") == "rebuild"
                 else "warn"
-                if snapshot and snapshot.get("status") != "complete"
+                if snapshot and not _snapshot_ready(snapshot)
                 else "ok"
                 if snapshot
                 else "unprocessed"
             ),
             status_label=(
-                "不完整"
-                if snapshot and snapshot.get("status") != "complete"
+                "需注意"
+                if snapshot and not _snapshot_ready(snapshot)
                 else "正常"
                 if snapshot
                 else "未處理"
             ),
             reason=(
-                f"{snapshot.get('status')} · {snapshot.get('snapshot_id')}"
+                f"{snapshot.get('status')} · model_ready={snapshot.get('model_ready', False)}"
+                f" · {snapshot.get('snapshot_id')}"
                 if snapshot
                 else "尚未凍結 snapshot"
             ),
@@ -788,6 +791,7 @@ def payload() -> dict[str, Any]:
                 [
                     f"id: {snapshot.get('snapshot_id')}",
                     f"status: {snapshot.get('status')}",
+                    f"model_ready: {snapshot.get('model_ready', False)}",
                     f"stocks: {snapshot.get('coverage', {}).get('clean_full_stocks', 0):,}",
                     f"shares: {snapshot.get('coverage', {}).get('shareholding_stocks', 0):,}",
                     f"data_hash: {str(snapshot.get('data_hash', ''))[:8]}",
