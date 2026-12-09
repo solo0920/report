@@ -213,6 +213,13 @@ def test_stock_search_and_profile(client: TestClient) -> None:
     assert payload["stock_id"] == "2330"
     assert payload["research"]["version"] == "pilot_v1_method"
     assert "sharpe" not in payload
+
+    non_pilot = client.get("/api/stocks/search", params={"q": "2354"})
+    assert non_pilot.status_code == 200
+    assert non_pilot.json()["items"][0]["stock_id"] == "2354"
+    non_pilot_profile = client.get("/api/stocks/2354/profile", params={"version": "pilot_v1_method"})
+    assert non_pilot_profile.status_code == 200
+    assert non_pilot_profile.json()["stock_id"] == "2354"
     assert "annualized_return" not in payload
 
 

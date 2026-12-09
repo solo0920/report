@@ -19,7 +19,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 from rapidfuzz import fuzz, process
 
-from src.config import load_config
+from src.config import PROJECT_ROOT, load_config
 from src.indicators.technical import indicator_frame, pivot_points
 from src.report import versions
 from src.research.financials import financial_analysis
@@ -122,10 +122,19 @@ def _data() -> dict[str, Any]:
     if _DATA_CACHE is not None and _DATA_CACHE[0] == key:
         return _DATA_CACHE[1]
 
+    candidate_path = PROJECT_ROOT / "config" / "full_universe_candidates.csv"
+    universe_path = candidate_path if candidate_path.is_file() else cfg.resolve_path("data.universe_file")
     universe = pd.read_csv(
-        cfg.resolve_path("data.universe_file"),
+        universe_path,
         dtype={"stock_id": "string", "selected_as_of": "string"},
     )
+    if "group" not in universe.columns:
+        universe["group"] = universe.get("status", "current").map(
+            {"current": "current", "delisted": "delisted"}
+        ).fillna("current")
+    for column in ("selection_reason", "selected_as_of"):
+        if column not in universe.columns:
+            universe[column] = None
     prices = _combined(
         pd.read_parquet(paths["prices"][0]),
         paths["prices"][1],
@@ -418,7 +427,7 @@ def _require_code(code: str) -> str:
         raise HTTPException(status_code=400, detail="股票代號格式錯誤")
     universe = _data()["universe"]
     if value not in set(universe["stock_id"].astype(str)):
-        raise HTTPException(status_code=404, detail="股票不在 pilot 宇宙")
+        raise HTTPException(status_code=404, detail="股票不在候選清單")
     return value
 
 
@@ -646,8 +655,8 @@ def profile(code: str, version: str | None = None) -> dict[str, Any]:
         "industry": row.get("industry"),
         "market": row.get("market"),
         "group": row.get("group"),
-        "selection_reason": row.get("selection_reason"),
-        "selected_as_of": str(row.get("selected_as_of")),
+        "selection_reason": row.get("selection_reason") if pd.notna(row.get("selection_reason")) else None,
+        "selected_as_of": _iso(row.get("selected_as_of")) if pd.notna(row.get("selected_as_of")) else None,
         "listing_date": _iso(master["listing_date"].iloc[0]) if len(master) else None,
         "delisting_date": _iso(master["delisting_date"].iloc[0])
         if len(master) and pd.notna(master["delisting_date"].iloc[0])
