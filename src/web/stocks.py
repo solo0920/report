@@ -1075,7 +1075,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261208g" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261209a" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1147,25 +1147,33 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <p class="faint">季度 EPS／毛利率需可驗證公告日，暫不提供；財報比率另見財務分析。</p>
     </section>
     <section id="stock-technical" class="stock-panel active">
-      <div id="stock-chart" class="stock-chart"></div>
+      <div class="stock-technical-layout">
+        <aside class="stock-indicator-sidebar" aria-label="技術指標">
+          <div class="stock-indicator-title">指標</div>
+          <div class="stock-indicator-group">
+            <span>主圖</span>
+            <button type="button" data-stock-overlay="sma" class="active">均線</button>
+            <button type="button" data-stock-overlay="bollinger">布林</button>
+            <button type="button" data-stock-overlay="ema_clouds">EMA 雲</button>
+            <button type="button" data-stock-ema-lines>EMA 線</button>
+            <button type="button" data-stock-pivot="on" class="active">波段高低</button>
+            <button type="button" data-stock-volume class="active">成交量</button>
+          </div>
+          <div class="stock-indicator-group">
+            <span>副圖</span>
+            <button type="button" data-stock-osc="kd" class="active">KD</button>
+            <button type="button" data-stock-osc="rsi">RSI</button>
+            <button type="button" data-stock-osc="macd">MACD</button>
+          </div>
+        </aside>
+        <div id="stock-chart" class="stock-chart"></div>
+      </div>
       <div class="stock-controls">
         <span>週期</span>
         <button type="button" data-stock-freq="D" class="active">日</button>
         <button type="button" data-stock-freq="W">週</button>
         <button type="button" data-stock-freq="M">月</button>
         <span id="stock-chart-note" class="faint"></span>
-      </div>
-      <div class="stock-controls">
-        <span>指標</span>
-        <button type="button" data-stock-overlay="sma" class="active">均線</button>
-        <button type="button" data-stock-overlay="bollinger">布林</button>
-        <button type="button" data-stock-overlay="ema_clouds">EMA 雲</button>
-        <button type="button" data-stock-ema-lines>EMA 線</button>
-        <button type="button" data-stock-osc="kd" class="active">KD</button>
-        <button type="button" data-stock-osc="rsi">RSI</button>
-        <button type="button" data-stock-osc="macd">MACD</button>
-        <button type="button" data-stock-pivot="on" class="active">波段高低</button>
-        <button type="button" data-stock-volume class="active">成交量</button>
       </div>
       <div class="stock-controls">
         <span>策略</span>
@@ -1378,7 +1386,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </main>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261208g"></script>
+  <script src="/static/stock.js?v=20261209a"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

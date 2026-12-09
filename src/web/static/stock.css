@@ -243,3 +243,20 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 }
 .legend-item { cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
 .legend-item:hover { background: rgba(94,234,212,.09); }
+
+/* Technical analysis: indicator sidebar */
+.stock-technical-layout { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 12px; align-items: start; }
+.stock-indicator-sidebar { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; padding: 10px; border: 1px solid #1f2a37; border-radius: 12px; background: #0b1119; }
+.stock-indicator-title { color: #64748b; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+.stock-indicator-group { display: flex; flex-direction: column; gap: 5px; }
+.stock-indicator-group > span { color: #64748b; font-size: 9px; letter-spacing: .06em; }
+.stock-indicator-sidebar button { display: block; width: 100%; text-align: left; background: #070b10; color: #8b98a9; border: 1px solid #1f2a37; border-radius: 8px; padding: 7px 9px; cursor: pointer; font: inherit; font-size: 11px; }
+.stock-indicator-sidebar button:hover { color: #e6edf3; border-color: rgba(94,234,212,.25); }
+.stock-indicator-sidebar button.active { color: #5eead4; border-color: rgba(94,234,212,.45); background: rgba(94,234,212,.07); }
+@media (max-width: 860px) {
+  .stock-technical-layout { grid-template-columns: 1fr; }
+  .stock-indicator-sidebar { position: static; flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 8px 14px; }
+  .stock-indicator-title { width: 100%; }
+  .stock-indicator-group { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .stock-indicator-sidebar button { width: auto; }
+}
