@@ -5,6 +5,8 @@
 > 這不是 Barra 官方模型，而是 Barra-style reduced model。
 >
 > **2026-12-09 11:00 更新：** 最新 snapshot `clean_full-20261209T104354+0800-a07ba747` 為 **complete**（公司行動／股數 306/306 已查），但 `data_ready=false`（產業代表性不足）且 `model_validated=false`（bias 1.219），`model_ready=false`。預設風險報告已改為**排除 open/data-error flags**：等權 bias **1.219**、平均檔數 191.6。模型仍不能上線，調參暫停。量化門檻分為 `data_ready` 與 `model_validated`，見 `docs/MODEL_READINESS.md`。2025–2026 已實體隔離到 `data/holdout/`，見 `docs/HOLDOUT_PROTOCOL.md`。
+>
+> **2026-12-09 16:05 更新：** `clean_full` 已 365 檔；2025–2026 已切到 `data/holdout/`。目前 model 報告仍以 306 complete snapshot 為準，避免把抓取進度誤當模型改善。
 
 ## 1. 模組架構
 
