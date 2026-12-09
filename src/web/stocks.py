@@ -53,14 +53,20 @@ def _mtime(path: Path) -> int:
 
 def _combined(
     pilot: pd.DataFrame,
-    full_path: Path,
+    full_path: Path | None,
     keys: list[str],
+    latest_path: Path | None = None,
 ) -> pd.DataFrame:
-    """以 clean_full 覆蓋 pilot 的同鍵資料；沒有 full 時直接回傳 pilot。"""
-    if not full_path.is_file():
-        return pilot
-    full = pd.read_parquet(full_path)
-    combined = pd.concat([pilot, full], ignore_index=True)
+    """依 pilot → clean_full → holdout 順序合併；後者覆蓋同鍵舊列。
+
+    `latest_path` 只供個股頁描述性顯示使用（2025–2026），不得進入研究
+    特徵、風險模型或 holdout 驗證。
+    """
+    frames = [pilot]
+    for path in (full_path, latest_path):
+        if path is not None and path.is_file():
+            frames.append(pd.read_parquet(path))
+    combined = pd.concat(frames, ignore_index=True)
     present = [key for key in keys if key in combined.columns]
     if present:
         combined = combined.drop_duplicates(subset=present, keep="last")
@@ -74,15 +80,36 @@ def _data() -> dict[str, Any]:
     cfg = load_config()
     clean = cfg.resolve_path("paths.clean_dir")
     full = clean.parent / "clean_full"
+    holdout = clean.parent / "holdout" / "clean_full"
     features = cfg.resolve_path("paths.feature_dir")
     paths = {
-        "prices": (clean / "daily_prices.parquet", full / "daily_prices.parquet"),
-        "revenue": (clean / "monthly_revenue.parquet", full / "monthly_revenue.parquet"),
-        "flows": (clean / "institutional_flows.parquet", full / "institutional_flows.parquet"),
-        "valuation": (clean / "daily_valuation.parquet", full / "daily_valuation.parquet"),
-        "master": (clean / "security_master.parquet", full / "security_master.parquet"),
-        "benchmark": (clean / "benchmark_index.parquet", full / "benchmark_index.parquet"),
-        "financials": (clean / "financial_statements.parquet", full / "financial_statements.parquet"),
+        "prices": (
+            clean / "daily_prices.parquet",
+            full / "daily_prices.parquet",
+            holdout / "daily_prices.parquet",
+        ),
+        "revenue": (
+            clean / "monthly_revenue.parquet",
+            full / "monthly_revenue.parquet",
+            holdout / "monthly_revenue.parquet",
+        ),
+        "flows": (
+            clean / "institutional_flows.parquet",
+            full / "institutional_flows.parquet",
+            holdout / "institutional_flows.parquet",
+        ),
+        "valuation": (
+            clean / "daily_valuation.parquet",
+            full / "daily_valuation.parquet",
+            holdout / "daily_valuation.parquet",
+        ),
+        "master": (clean / "security_master.parquet", full / "security_master.parquet", None),
+        "benchmark": (
+            clean / "benchmark_index.parquet",
+            full / "benchmark_index.parquet",
+            holdout / "benchmark_index.parquet",
+        ),
+        "financials": (clean / "financial_statements.parquet", full / "financial_statements.parquet", None),
         "events": (features / "events.parquet", None),
         "config": (cfg.path or Path("config/main.yaml"), None),
     }
@@ -100,30 +127,40 @@ def _data() -> dict[str, Any]:
         dtype={"stock_id": "string", "selected_as_of": "string"},
     )
     prices = _combined(
-        pd.read_parquet(paths["prices"][0]), paths["prices"][1], ["stock_id", "date"]
+        pd.read_parquet(paths["prices"][0]),
+        paths["prices"][1],
+        ["stock_id", "date"],
+        paths["prices"][2],
     )
     revenue = _combined(
         pd.read_parquet(paths["revenue"][0]),
         paths["revenue"][1],
         ["stock_id", "revenue_month"],
+        paths["revenue"][2],
     )
     flows = _combined(
         pd.read_parquet(paths["flows"][0]),
         paths["flows"][1],
         ["stock_id", "date"],
+        paths["flows"][2],
     )
     valuation = _combined(
         pd.read_parquet(paths["valuation"][0]),
         paths["valuation"][1],
         ["stock_id", "date"],
+        paths["valuation"][2],
     )
     master = _combined(
-        pd.read_parquet(paths["master"][0]), paths["master"][1], ["stock_id"]
+        pd.read_parquet(paths["master"][0]),
+        paths["master"][1],
+        ["stock_id"],
+        paths["master"][2],
     )
     benchmark = _combined(
         pd.read_parquet(paths["benchmark"][0]),
         paths["benchmark"][1],
         ["date"],
+        paths["benchmark"][2],
     )
     financials = pd.read_parquet(paths["financials"][0]) if paths["financials"][0].is_file() else pd.DataFrame()
     validate_table(prices, DAILY_PRICES)
@@ -1184,8 +1221,9 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       </div>
       <div id="stock-legend" class="stock-legend"></div>
       <p class="faint" style="margin:8px 2px 0;font-size:9px">
-      技術分析優先使用本地最新快取（clean_full）；該檔尚無完整資料時回退 pilot。
-      研究報告與 Q5 仍使用凍結版本。2025–2026 保留為最終 holdout，不併入研究圖表。</p>
+      技術分析合併本地最新資料（clean_full＋holdout）做描述性顯示；
+      研究報告、風險模型與 Q5 仍只使用 2024-12-31 以前。
+      2025–2026 為最終 holdout，本頁不用於模型或研究。</p>
       <button type="button" id="indicator-settings-open" class="indicator-settings-button">⚙ 指標設定</button>
       <div id="indicator-settings" class="indicator-modal" aria-hidden="true">
         <div class="indicator-modal-backdrop" data-close-settings></div>

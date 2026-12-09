@@ -24,7 +24,8 @@
 - `load_risk_data()` 預設呼叫此保護；一般 CLI 沒有繞過參數。
 - `src/risk/data.py` 的原始價格與股數讀取也過濾到研究期間，避免把 2025+ 載入記憶體。
 - `allow_holdout=True` 不是免死金牌：必須同時傳入有效的 `holdout_run_id`，且該 run 已有 claim 紀錄。
-- 直接讀 `data/holdout/*.parquet` 繞過 loader 是違反協定；紀錄檔無法證明時，結果不得使用。
+- 研究 loader 直接讀 `data/holdout/*.parquet` 是違反協定；紀錄檔無法證明時，結果不得使用。
+- **唯一例外：** `src/web/stocks.py` 的個股描述性頁可讀 holdout 顯示最新走勢；它不得把資料送入研究特徵、風險模型、候選評估或 holdout 判定，且畫面必須標示「最終 holdout，僅描述性顯示」。
 
 ## 4. 一次性鎖
 
