@@ -66,5 +66,6 @@ data/parquet/daily_prices/
 - 全市場快取已抓到 553 / 2,218，資料下載仍在進行。
 - 已實作 `src/data/partition_store.py`：`data/parquet/{dataset}/base.parquet`（zstd）＋`current.parquet`（snappy）。
 - 2026-12-09 首次建立：`daily_prices/base.parquet` 63.0 MB、`current.parquet` 0.1 MB（614 檔）。
-- 每日更新：`src/ingest/daily_update.py`／`scripts/daily_update.sh`，automation 每日 18:30 執行。
+- 每日價格／營收／法人／估值更新：`src/ingest/daily_update.py`／`scripts/daily_update.sh`，automation 每日 18:30 執行。
+- 每日股數／公司行動補抓：`scripts/daily_governance.sh`，automation 每日 06:00 執行；只處理 coverage 尚未 ok 的股票。
 - 目前研究與個股頁仍以 `data/clean_full`／`data/holdout` 為來源；partition store 是衍生的高速儲存層，尚未切換讀取路徑。

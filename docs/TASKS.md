@@ -184,6 +184,7 @@
 - [x] 技術指標改為圖表上方橫向排列；圖內左上顯示指標參數 legend
 - [x] 個股頁 descriptive 合併 holdout 全資料；研究 loader 仍只讀 2024 以前
 - [x] Parquet base + current 儲存層（zstd／snappy）與每日 18:30 全市場更新
+- [x] 每日 06:00 全市場股數／公司行動補抓（coverage 未 ok 才抓）
 - [ ] 可驗證歷史利率資料
 - [ ] 策略版本／回測歷史保存
 - [ ] 使用者自訂策略沙箱
