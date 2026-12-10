@@ -717,9 +717,64 @@ def test_models_summary(client: TestClient) -> None:
     barra = next(model for model in payload["models"] if model["id"] == "reduced_barra_v1")
     assert "\\sigma_p^2" in barra["formula"]
     assert barra["formula_note"]
+    assert "轉置" in barra["formula_note"]
+    symbols = {item["symbol"]: item["meaning"] for item in barra["formula_symbols"]}
+    assert "wᵀ" in symbols and "轉置" in symbols["wᵀ"]
+    assert "N×K" in symbols["X"] and "K×N" in symbols["Xᵀ"]
+    assert "K×K" in symbols["F"] and "N×N" in symbols["D"]
+    assert "N×1" in barra["formula_hint"] and "轉置" in barra["formula_hint"]
     assert barra["concept"]
     assert "data_ready" in payload["readiness"]
     assert "model_validated" in payload["readiness"]
+
+
+def test_model_worked_examples(client: TestClient) -> None:
+    response = client.get("/api/models/reduced_barra_v1/worked-example")
+    assert response.status_code == 200
+    payload = response.json()
+    example = payload["example"]
+    assert example["kind"] == "factor"
+    assert example["n_stocks"] > 0
+    assert example["n_factors"] == len(example["factor_names"])
+    assert len(example["factor_cov"]["values"]) == example["n_factors"]
+    assert example["exposure_csv"].endswith(".csv")
+    steps = example["steps"]
+    assert steps["total_variance"] == pytest.approx(
+        steps["factor_variance"] + steps["specific_variance"], abs=1e-8
+    )
+    assert steps["total_vol_monthly"] == pytest.approx(steps["total_variance"] ** 0.5, abs=1e-6)
+    assert steps["factor_share"] + steps["specific_share"] == pytest.approx(1.0, abs=1e-5)
+
+    ledoit = client.get("/api/models/ledoit_wolf/worked-example")
+    assert ledoit.status_code == 200
+    lw = ledoit.json()["example"]
+    assert lw["kind"] == "ledoit_wolf"
+    assert 0 <= lw["shrinkage"] <= 1
+    assert lw["steps"]["lw_variance"] > 0
+
+    historical = client.get("/api/models/historical_equal_weight/worked-example")
+    assert historical.status_code == 200
+    hist = historical.json()["example"]
+    assert hist["kind"] == "historical"
+    assert len(hist["monthly_returns"]) == hist["window_months"]
+
+    assert client.get("/api/models/not_a_model/worked-example").status_code == 404
+
+
+def test_models_shell_has_tabs_and_worked_example(client: TestClient) -> None:
+    script = client.get("/static/app.js").text
+    for token in (
+        "models-switcher",
+        "model-tab",
+        "model-symbols",
+        "worked-formula-line",
+        "worked-table",
+        "worked-example",
+    ):
+        assert token in script
+    styles = client.get("/static/styles.css").text
+    for token in (".models-switcher", ".model-tab", ".worked-table", ".worked-result"):
+        assert token in styles
 
 
 def test_indicator_catalog(client: TestClient) -> None:

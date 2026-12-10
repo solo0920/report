@@ -8,7 +8,23 @@ models:
     metric: factor
     formula: '\sigma_p^2 = \mathbf{w}^{\top} X F X^{\top} \mathbf{w} + \mathbf{w}^{\top} D \mathbf{w}'
     concept: "用市場、Beta、動能、殘差波動、流動性、Value、Size 與產業曝露，解釋股票的共同風險；特異風險放在 D。"
-    formula_note: "w 是投資組合權重；X 是股票對因子的曝露矩陣；F 是因子 covariance；D 是特異變異數對角矩陣。第一項是共同因子風險，第二項是特異風險。"
+    formula_note: "σ²ₚ 是投資組合的事前變異數；第一項是共同因子風險，第二項是特異風險。上標 ᵀ 是轉置（transpose），不是次方；公式採欄向量慣例，相乘後得到 1×1 純量。"
+    formula_hint: "ᵀ = 轉置；w: N×1、X: N×K、F: K×K、D: N×N（N 股票數、K 因子數）。"
+    formula_symbols:
+      - symbol: "w"
+        meaning: "投資組合權重欄向量（N×1）；N 是股票數。相對基準時改用主動權重。"
+      - symbol: "wᵀ"
+        meaning: "w 的轉置（1×N）。把欄向量轉成列向量，才能左乘 N×K 的曝露矩陣。"
+      - symbol: "X"
+        meaning: "個股×因子曝露矩陣（N×K）；列是個股、欄是因子，K 是因子數。"
+      - symbol: "Xᵀ"
+        meaning: "X 的轉置（K×N）；列是因子、欄是個股，把因子風險投影回個股。"
+      - symbol: "F"
+        meaning: "因子 covariance 矩陣（K×K）；列與欄都是因子。"
+      - symbol: "D"
+        meaning: "特異變異數對角矩陣（N×N）；只有對角線有值，其餘為 0。"
+      - symbol: "運算順序"
+        meaning: "wᵀX（1×K）→ ×F（1×K）→ ×Xᵀ（1×N）→ ×w（1×1）。"
     use_cases:
       - "投資組合事前波動預測"
       - "風險歸因與風險貢獻"
@@ -45,7 +61,17 @@ models:
     metric: ledoit_wolf
     formula: '\Sigma_{LW} = (1-\delta) S + \delta\,\mu I'
     concept: "把樣本 covariance 向縮減目標收縮，降低估計誤差；作為風險模型的基準，不是因子模型。"
-    formula_note: "S 是樣本 covariance；μ 是平均變異數；δ 是收縮強度（由 Ledoit-Wolf 公式估計）；I 是單位矩陣。"
+    formula_note: "把樣本 covariance 向縮減目標收縮，降低估計誤差；作為風險模型的基準，不是因子模型。S 與 I 都是 N×N，δ 介於 0 與 1。"
+    formula_hint: "S: N×N 樣本 covariance；I: N×N 單位矩陣；δ: 收縮強度。"
+    formula_symbols:
+      - symbol: "S"
+        meaning: "樣本 covariance 矩陣（N×N）；N 是股票數。"
+      - symbol: "μ"
+        meaning: "平均變異數（純量），作為縮減目標的水準。"
+      - symbol: "δ"
+        meaning: "收縮強度（0–1）；由 Ledoit-Wolf 公式估計，越大越靠近 μI。"
+      - symbol: "I"
+        meaning: "單位矩陣（N×N）；對角線為 1、其餘為 0。"
     use_cases:
       - "風險預測基準"
       - "檢查因子模型是否真的優於簡單收縮"
@@ -65,7 +91,17 @@ models:
     metric: historical
     formula: '\hat{\sigma}_p = \operatorname{std}_{t-60:t}\left(\mathbf{w}^{\top}\mathbf{r}_t\right)'
     concept: "直接用投資組合過去 60 個月報酬的標準差當風險預測；不看因子結構。"
-    formula_note: "w 是權重；r_t 是股票月報酬；std 是樣本標準差，窗期為過去 60 個月。"
+    formula_note: "直接用投資組合過去 60 個月報酬的標準差當風險預測；wᵀr_t 會把 N 檔股票的月報酬加總成一個投資組合報酬純量。"
+    formula_hint: "wᵀr_t 是投資組合月報酬純量；std 取過去 60 個月。"
+    formula_symbols:
+      - symbol: "w"
+        meaning: "投資組合權重欄向量（N×1）。"
+      - symbol: "r_t"
+        meaning: "第 t 月的股票報酬欄向量（N×1）。"
+      - symbol: "wᵀ"
+        meaning: "w 的轉置（1×N）；wᵀr_t 為 1×1 的投資組合月報酬。"
+      - symbol: "std"
+        meaning: "樣本標準差；窗期為過去 60 個月。"
     use_cases:
       - "最簡單的歷史波動基準"
       - "檢查模型是否只是複製過去波動"
@@ -86,7 +122,21 @@ models:
     metric: factor
     formula: '\sigma_p^2 = \mathbf{w}^{\top} X F X^{\top} \mathbf{w} + \mathbf{w}^{\top} D \mathbf{w}'
     concept: "與 g7 相同的 reduced model，但產業從 7 組拆成 12 組，測試次產業共同變異是否被低估。"
-    formula_note: "公式結構與 g7 相同；差別只在 X 的產業曝露由 7 組改成 12 組。"
+    formula_note: "公式結構與 g7 相同；差別只在 X 的產業曝露由 7 組改成 12 組。上標 ᵀ 同樣是轉置（transpose），X 仍是 N×K、F 仍是 K×K。"
+    formula_hint: "ᵀ = 轉置；X 的產業欄由 7 組改為 12 組，其餘維度同 g7。"
+    formula_symbols:
+      - symbol: "w"
+        meaning: "投資組合權重欄向量（N×1）；N 是股票數。"
+      - symbol: "wᵀ"
+        meaning: "w 的轉置（1×N）；把欄向量轉成列向量，才能左乘 X。"
+      - symbol: "X"
+        meaning: "個股×因子曝露矩陣（N×K）；產業欄由 7 組改為 12 組。"
+      - symbol: "Xᵀ"
+        meaning: "X 的轉置（K×N）；矩陣方向與 g7 相同。"
+      - symbol: "F"
+        meaning: "因子 covariance 矩陣（K×K）；K 隨產業組數增加。"
+      - symbol: "D"
+        meaning: "特異變異數對角矩陣（N×N）。"
     use_cases:
       - "次產業共同風險的候選模型"
       - "與 g7 對照，不作為預設"

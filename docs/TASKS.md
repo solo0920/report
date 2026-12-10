@@ -102,6 +102,10 @@
 - [ ] 樣本代表性改善後，先過 2019–2022 篩選與 full-sample 驗收，再各評估一次
 - [x] 模型頁（`#/models`、`GET /api/models`、`config/models.yaml`）
 - [x] 模型頁公式改 KaTeX、名稱／公式 hover tooltip、Pipeline 與模型字型 1.2x
+- [x] 模型頁改為上方模型按鈕、下方單一模型內容（2026-12-10）
+- [x] 公式符號表：`ᵀ` 轉置、w／X／Xᵀ／F／D 的維度與方向
+- [x] 實際代入示例：`GET /api/models/{id}/worked-example`、`src/risk/worked_example.py`、報告旁 `worked_example.json`
+- [x] Barra 示例逐步顯示 `Xᵀw`、`F(Xᵀw)`、因子貢獻、`wᵀDw` 與 σ²ₚ；Ledoit-Wolf／Historical 亦有示例
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [x] 確認 2025–2026 為最終 holdout；已切到 `data/holdout/` 並加讀取保護

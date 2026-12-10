@@ -69,6 +69,12 @@ factor covariance + specific variance
   \[
   \sigma_p^2 = w^\top X F X^\top w + w^\top D w
   \]
+  - `w`：投資組合權重欄向量（N×1）；相對基準時用主動權重。
+  - `X`：個股×因子曝露矩陣（N×K）；列是個股、欄是因子。
+  - `F`：因子 covariance 矩陣（K×K）；列與欄都是因子。
+  - `D`：特異變異數對角矩陣（N×N）。
+  - 上標 `⊤` 是**轉置（transpose）**，不是次方；`Xᵀ` 為 K×N，方向與 `X` 相反。
+  - 乘法順序：`wᵀX`（1×K）→ `×F`（1×K）→ `×Xᵀ`（1×N）→ `×w`（1×1 純量）。
 - 歸因：`factor contribution = (w * X_k) · f_k`，specific 為 `w · ε`。
 - 風險貢獻：`(X^T w)_k (F X^T w)_k / σ_p^2`，specific 為 `w^T D w / σ_p^2`。
 - Ledoit-Wolf：`sklearn.covariance.LedoitWolf` 作風險預測與最小變異基準。
@@ -215,7 +221,25 @@ reports/risk_v1/
 └── action_reconciliation.json
 ```
 
-## 8. 目前限制
+## 8. 實際代入示例（2026-12-10）
+
+模型頁除了通式，也顯示最新月的實際矩陣與逐步運算。示例由 `src/risk/worked_example.py` 從報告設定的 snapshot 重算，輸出到報告旁的 `worked_example.json`，不改寫 `summary.json`：
+
+```bash
+uv run python -m src.risk.worked_example \
+  --report reports/risk_v1_snapshot_306_complete/summary.json
+uv run python -m src.risk.worked_example \
+  --report reports/risk_v1_snapshot_306_complete_g12/summary.json
+```
+
+- Barra-style：w（N×1，左欄等權、右欄市值權重對照）、X（N×K，前 8 列＋完整 CSV）、F（K×K）、D（N×N 對角，前 10 個貢獻）、`Xᵀw`、`F(Xᵀw)`、因子貢獻、`wᵀDw`、σ²ₚ 與 σₚ。
+- Ledoit-Wolf：S 與 Σ_LW 的 8×8 預覽、δ、μ、`wᵀSw`、`wᵀΣ_LWw`。
+- Historical equal-weight：w、60 個月組合報酬、mean／std／min／max。
+- 示例組合採等權，與 walk-forward 主要檢定一致；換 w 不改變 X、F、D。
+- JSON 數值四捨五入到 8 位小數；矩陣方向在產生時用 `wᵀXFXᵀw` 重算比對，不一致會直接失敗。
+- `GET /api/models/{id}/worked-example` 只讀取已生成的 JSON；沒有示例檔時回 404，不在請求中重跑模型。
+
+## 9. 目前限制
 
 1. 全市場快取只有 306 檔（候選 2,218 檔）；樣本偏傳產、少電子。新抓取已改為分層隨機，但舊 306 檔不會因改程式自動有代表性。
 2. Size 有 281/306 檔股數；25 檔無股數中 24 檔是下市股。Size 保留，不以 bias 取捨；無 Size 版本只作診斷。free float 仍缺。
@@ -227,7 +251,7 @@ reports/risk_v1/
 8. Ledoit-Wolf 基準使用 sklearn，已加入依賴。
 9. 2023–2024 不是乾淨 holdout；`pilot_v1_method` 已用 2020–2024。若 2025–2026 未被使用，才可作最終 holdout。
 
-## 9. 下一步
+## 10. 下一步
 
 1. 擴大 `clean_full` 到完整宇宙；每次抓取後補 shares 與公司行動。
 2. 增加產業分組（12–18 組）與至少一個共同殘差因子，測試能否降低 2019–2022／2023–2024 的分期偏誤。
@@ -235,7 +259,7 @@ reports/risk_v1/
 4. 通過歸因與風險驗收後，才做最小變異／風險平價最佳化，並與 Ledoit-Wolf 比較。
 5. 完成 free float、PIT 財報與歷史產業分類。
 
-## 10. 參考
+## 11. 參考
 
 - `docs/BARRA_RISK_MODEL_EVALUATION.md`
 - `docs/RISK_DIAGNOSTICS.md`：資料 ablation、年度 bias、半衰期、樣本分布

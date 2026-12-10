@@ -10,7 +10,9 @@
 - Style：Beta、Momentum、Residual Volatility、Liquidity、Value、Size。
 - 產業：7 個大類虛擬變數。
 - 估計：月底曝露落後一期，次月報酬對 style／產業做 sqrt(市值) WLS；factor covariance 用 EWMA，specific variance 用殘差平方 EWMA。
-- 風險：`σ² = w' X F X' w + w' D w`。
+- 風險：`σ² = wᵀ X F Xᵀ w + wᵀ D w`。
+  - `w` 是 N×1 權重欄向量，`X` 是 N×K 曝露矩陣（列個股、欄因子），`F` 是 K×K 因子 covariance，`D` 是 N×N 特異變異數對角矩陣。
+  - `⊤` 是轉置（transpose），不是次方；`Xᵀ` 為 K×N，方向與 `X` 相反，用來把因子風險投影回個股。
 
 ## 為什麼這樣做
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from src.config import PROJECT_ROOT
 from src.data.readiness import evaluate
@@ -104,6 +104,8 @@ def payload() -> dict[str, Any]:
                 "model_ready": ready,
                 "concept": entry.get("concept"),
                 "formula_note": entry.get("formula_note"),
+                "formula_hint": entry.get("formula_hint"),
+                "formula_symbols": entry.get("formula_symbols", []),
                 "use_cases": entry.get("use_cases", []),
                 "metrics": {
                     "bias": metric.get("bias"),
@@ -150,3 +152,29 @@ def report_generated_at() -> str:
 @router.get("/api/models")
 def models_summary() -> dict[str, Any]:
     return payload()
+
+
+@router.get("/api/models/{model_id}/worked-example")
+def worked_example(model_id: str) -> dict[str, Any]:
+    """回傳指定模型的實際代入示例；資料由報告旁的 worked_example.json 提供。"""
+    card = next((item for item in payload().get("models", []) if item.get("id") == model_id), None)
+    if card is None:
+        raise HTTPException(status_code=404, detail=f"未知模型：{model_id}")
+    report_path = PROJECT_ROOT / str(card.get("report_path") or "")
+    path = report_path.parent / "worked_example.json"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="此模型尚未產生實際代入示例")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=500, detail="實際代入示例無法讀取") from exc
+    example = (data.get("models") or {}).get(model_id)
+    if not example:
+        raise HTTPException(status_code=404, detail="示例檔沒有此模型")
+    return {
+        "model_id": model_id,
+        "generated_at": data.get("generated_at"),
+        "snapshot_id": data.get("snapshot_id"),
+        "industry_scheme": data.get("industry_scheme"),
+        "example": example,
+    }

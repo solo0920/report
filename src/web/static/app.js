@@ -145,6 +145,9 @@
     pipelinePinned: null,
     pipelineHover: null,
     models: null,
+    modelTab: null,
+    modelWorked: {},
+    modelWorkedErrors: {},
     risk: null,
     strategyKey: null,
     strategyRegime: null,
@@ -215,6 +218,14 @@
     if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
     const text = `${(Number(value) * 100).toFixed(digits)}%`;
     return signed && Number(value) >= 0 ? `+${text}` : text;
+  };
+
+  const fmtSmall = (value, digits = 6) => {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+    const number = Number(value);
+    if (number === 0) return "0";
+    if (Math.abs(number) < 0.001) return number.toExponential(2).replace("e-", "e−");
+    return number.toFixed(digits);
   };
 
   const fmtBytes = (bytes) => {
@@ -2385,83 +2396,380 @@
     try {
       const payload = await api("/api/models");
       state.models = payload;
-      const cards = (payload.models || []).map((model) => {
-        const metrics = model.metrics || {};
-        const status = modelStatusClass(model.status);
-        const hasInterval =
-          metrics.lower !== null && metrics.lower !== undefined &&
-          metrics.upper !== null && metrics.upper !== undefined;
-        const isBaseline = model.type === "baseline";
-        const metricRows = [
-          ["bias", modelMetric(metrics.bias), hasInterval ? `${modelMetric(metrics.lower)}–${modelMetric(metrics.upper)}` : "—"],
-          ...(isBaseline
-            ? []
-            : [
-                ["市值加權 bias", modelMetric(metrics.cap_bias), "—"],
-                ["隨機組合中位數", modelMetric(metrics.random_median), "—"],
-                ["平均檔數", modelMetric(metrics.mean_obs, 1), "—"],
-                ["平均 R²", modelMetric(metrics.mean_r2), "—"],
-              ]),
-          [isBaseline ? "月數（共同子集）" : "月數", isBaseline ? (metrics.months ? String(metrics.months) : "未知") : (metrics.months_total ? String(metrics.months_total) : "未知"), "—"],
-        ].filter(([label, value]) => value !== "未知" || label === "bias");
-        const factors = (model.factors || []).map((item) => `<span class="model-chip">${esc(item)}</span>`).join("");
-        const inputs = (model.inputs || []).map((item) => `<span class="model-chip">${esc(item)}</span>`).join("");
-        const limitations = (model.limitations || []).map((item) => `<li>${esc(item)}</li>`).join("") || "<li>未知</li>";
-        const rationale = model.rationale || "";
-        return `
-          <article class="model-card ${status}">
-            <div class="model-card-head">
-              <div>
-                <span class="model-type">${esc(model.type || "model")}</span>
-                <h3><span class="model-tip-target" data-model-tip="${esc(model.id)}" data-tip-kind="name" tabindex="0">${esc(model.name)}</span> <small>${esc(model.version || "")}</small></h3>
-              </div>
-              <span class="pill ${status}">${esc(model.status_label || MODEL_STATUS_LABELS[model.status] || model.status)}</span>
-            </div>
-            <div class="model-formula model-tip-target" data-model-tip="${esc(model.id)}" data-tip-kind="formula" tabindex="0" aria-label="公式說明">
-              <span data-katex="${esc(model.formula || "")}">${esc(model.formula || "未知")}</span>
-            </div>
-            <div class="model-meta-line">
-              <span>snapshot <code>${esc(model.snapshot_id || "未知")}</code></span>
-              ${isBaseline
-                ? '<span>baseline · 僅作風險預測對照</span>'
-                : `<span>data_ready <b class="${model.data_ready ? "ok" : "warn"}">${model.data_ready ? "true" : "false"}</b></span>
-                   <span>model_validated <b class="${model.model_validated ? "ok" : "warn"}">${model.model_validated ? "true" : "false"}</b></span>`}
-            </div>
-            <div class="model-metrics">
-              ${metricRows.map(([label, value, extra]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b>${extra !== "—" ? `<small>${esc(extra)}</small>` : ""}</div>`).join("")}
-            </div>
-            <div class="model-section"><span>因子</span><div class="model-chips">${factors || '<span class="model-chip">無</span>'}</div></div>
-            <div class="model-section"><span>輸入</span><div class="model-chips">${inputs || '<span class="model-chip">無</span>'}</div></div>
-            <div class="model-section"><span>限制</span><ul class="model-limitations">${limitations}</ul></div>
-            <div class="model-section"><span>報告</span><code class="model-report">${esc(model.report_path || "未知")}</code></div>
-            <details class="model-rationale">
-              <summary>設計理由</summary>
-              <pre>${esc(rationale || "尚未撰寫")}</pre>
-            </details>
-          </article>`;
-      }).join("");
+      const models = payload.models || [];
+      if (!models.length) {
+        root.innerHTML = '<div class="empty">尚無模型</div>';
+        return;
+      }
+      if (!models.some((item) => item.id === state.modelTab)) {
+        state.modelTab = models[0].id;
+      }
       root.innerHTML = `
         <div class="models-shell">
           <section class="models-head">
             <div>
               <span class="stage-badge doing">MODEL CATALOG · READ ONLY</span>
-              <h2>同一個 snapshot，每一張模型卡說清楚它在做什麼。</h2>
-              <p>數字由 report 自動讀取；結構、公式與限制來自 <code>config/models.yaml</code>；設計理由用手寫 Markdown。未通過的模型會明確標示，不把 prototype 寫成可上線。</p>
+              <h2>先選模型，再看它如何由原始資料算出風險。</h2>
+              <p>上方按鈕切換模型；下方先說明結構與公式，再用最新月資料逐步代入 w、X、F、D，算出 σ²ₚ。數字由 report 自動讀取，未通過的模型會明確標示。</p>
             </div>
             <div class="models-head-meta">
               <div><span>data_ready</span><strong class="${payload.readiness?.data_ready ? "ok" : "warn"}">${payload.readiness?.data_ready ? "true" : "false"}</strong><small>資料條件</small></div>
               <div><span>model_validated</span><strong class="${payload.readiness?.model_validated ? "ok" : "warn"}">${payload.readiness?.model_validated ? "true" : "false"}</strong><small>bias 驗收</small></div>
               <div><span>gap flags</span><strong>${Number(payload.open_flags || 0).toLocaleString()}</strong><small>open，已排除</small></div>
-              <div><span>模型數</span><strong>${(payload.models || []).length}</strong><small>風險模型＋基準</small></div>
+              <div><span>模型數</span><strong>${models.length}</strong><small>風險模型＋基準</small></div>
             </div>
           </section>
-          <div class="model-grid">${cards || '<div class="empty">尚無模型</div>'}</div>
+          <section class="models-switcher" role="tablist" aria-label="模型選擇">
+            ${models.map((model) => modelTabButton(model, model.id === state.modelTab)).join("")}
+          </section>
+          <section class="models-detail" id="models-detail"></section>
           <div class="config-banner risk-caveat"><span>!</span><div><strong>未通過不是 bug，是驗收結果。</strong>${modelCaveat(payload)} 不得作正式風險預測或最佳化。</div></div>
         </div>`;
+      bindModelTabs();
+      paintModelDetail();
       renderMath(root);
     } catch (error) {
       renderError(root, error);
     }
+  }
+
+  function modelTabButton(model, active) {
+    const status = modelStatusClass(model.status);
+    const parts = [model.version, model.type].filter((value, index, array) => value && array.indexOf(value) === index);
+    return `<button type="button" class="model-tab ${active ? "active" : ""}" data-model-tab="${esc(model.id)}" role="tab" aria-selected="${active ? "true" : "false"}">
+      <span class="model-tab-top"><strong>${esc(model.name)}</strong><span class="pill ${status}">${esc(model.status_label || MODEL_STATUS_LABELS[model.status] || model.status)}</span></span>
+      <small>${esc(parts.join(" · "))}${model.type === "baseline" ? " · 對照" : ""}</small>
+    </button>`;
+  }
+
+  function bindModelTabs() {
+    $$(".model-tab").forEach((button) => {
+      button.addEventListener("click", () => {
+        const id = button.dataset.modelTab;
+        if (!id || id === state.modelTab) return;
+        state.modelTab = id;
+        $$(".model-tab").forEach((item) => {
+          const active = item.dataset.modelTab === id;
+          item.classList.toggle("active", active);
+          item.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        paintModelDetail();
+      });
+    });
+  }
+
+  function modelMetricRows(model) {
+    const metrics = model.metrics || {};
+    const hasInterval =
+      metrics.lower !== null && metrics.lower !== undefined &&
+      metrics.upper !== null && metrics.upper !== undefined;
+    const isBaseline = model.type === "baseline";
+    return [
+      ["bias", modelMetric(metrics.bias), hasInterval ? `${modelMetric(metrics.lower)}–${modelMetric(metrics.upper)}` : "—"],
+      ...(isBaseline
+        ? []
+        : [
+            ["市值加權 bias", modelMetric(metrics.cap_bias), "—"],
+            ["隨機組合中位數", modelMetric(metrics.random_median), "—"],
+            ["平均檔數", modelMetric(metrics.mean_obs, 1), "—"],
+            ["平均 R²", modelMetric(metrics.mean_r2), "—"],
+          ]),
+      [isBaseline ? "月數（共同子集）" : "月數", isBaseline ? (metrics.months ? String(metrics.months) : "未知") : (metrics.months_total ? String(metrics.months_total) : "未知"), "—"],
+    ].filter(([label, value]) => value !== "未知" || label === "bias");
+  }
+
+  function paintModelDetail() {
+    const root = $("#models-detail");
+    const model = modelById(state.modelTab);
+    if (!root || !model) return;
+    const status = modelStatusClass(model.status);
+    const isBaseline = model.type === "baseline";
+    const metricRows = modelMetricRows(model);
+    const factors = (model.factors || []).map((item) => `<span class="model-chip">${esc(item)}</span>`).join("") || '<span class="model-chip">無</span>';
+    const inputs = (model.inputs || []).map((item) => `<span class="model-chip">${esc(item)}</span>`).join("") || '<span class="model-chip">無</span>';
+    const limitations = (model.limitations || []).map((item) => `<li>${esc(item)}</li>`).join("") || "<li>未知</li>";
+    const useCases = (model.use_cases || []).map((item) => `<li>${esc(item)}</li>`).join("");
+    const symbols = (model.formula_symbols || [])
+      .map((item) => `<div><dt>${esc(item.symbol || "")}</dt><dd>${esc(item.meaning || "")}</dd></div>`)
+      .join("");
+    root.innerHTML = `
+      <section class="panel model-detail-head">
+        <div class="model-detail-title">
+          <div>
+            <span class="model-type">${esc(model.type || "model")}</span>
+            <h3><span class="model-tip-target" data-model-tip="${esc(model.id)}" data-tip-kind="name" tabindex="0">${esc(model.name)}</span> <small>${esc(model.version || "")}</small></h3>
+          </div>
+          <span class="pill ${status}">${esc(model.status_label || MODEL_STATUS_LABELS[model.status] || model.status)}</span>
+        </div>
+        <div class="model-meta-line">
+          <span>snapshot <code>${esc(model.snapshot_id || "未知")}</code></span>
+          ${isBaseline
+            ? '<span>baseline · 僅作風險預測對照</span>'
+            : `<span>data_ready <b class="${model.data_ready ? "ok" : "warn"}">${model.data_ready ? "true" : "false"}</b></span>
+               <span>model_validated <b class="${model.model_validated ? "ok" : "warn"}">${model.model_validated ? "true" : "false"}</b></span>`}
+        </div>
+        <div class="model-metrics">
+          ${metricRows.map(([label, value, extra]) => `<div><span>${esc(label)}</span><b>${esc(value)}</b>${extra !== "—" ? `<small>${esc(extra)}</small>` : ""}</div>`).join("")}
+        </div>
+      </section>
+
+      <div class="models-detail-top">
+        <section class="panel">
+          <div class="panel-head">
+            <div><h3>模型概念與公式</h3><p>先定義每個符號與矩陣方向，再進入實際代入。</p></div>
+            <span class="mono">${esc(model.id)}</span>
+          </div>
+          <p class="model-concept">${esc(model.concept || "尚未撰寫")}</p>
+          <div class="model-formula model-tip-target" data-model-tip="${esc(model.id)}" data-tip-kind="formula" tabindex="0" aria-label="公式說明">
+            <span data-katex="${esc(model.formula || "")}">${esc(model.formula || "未知")}</span>
+            ${model.formula_hint ? `<small class="model-formula-hint">${esc(model.formula_hint)}</small>` : ""}
+          </div>
+          ${model.formula_note ? `<p class="model-formula-note">${esc(model.formula_note)}</p>` : ""}
+          ${symbols ? `<dl class="model-symbols" aria-label="符號與矩陣維度">${symbols}</dl>` : ""}
+          ${useCases ? `<div class="model-section"><span>使用場景</span><ul class="model-limitations">${useCases}</ul></div>` : ""}
+        </section>
+
+        <aside class="models-detail-side">
+          <section class="panel model-side-card">
+            <div class="panel-head"><div><h3>因子</h3><p>X 的欄位</p></div></div>
+            <div class="model-chips">${factors}</div>
+            <div class="model-section"><span>輸入</span><div class="model-chips">${inputs}</div></div>
+          </section>
+          <section class="panel model-side-card">
+            <div class="panel-head"><div><h3>限制</h3><p>未通過前不得正式使用</p></div></div>
+            <ul class="model-limitations">${limitations}</ul>
+          </section>
+          <section class="panel model-side-card">
+            <div class="panel-head"><div><h3>報告</h3><p>數字來源</p></div></div>
+            <code class="model-report">${esc(model.report_path || "未知")}</code>
+            <details class="model-rationale">
+              <summary>設計理由</summary>
+              <pre>${esc(model.rationale || "尚未撰寫")}</pre>
+            </details>
+          </section>
+        </aside>
+      </div>
+
+      <section class="panel" id="model-worked">
+        <div class="panel-head">
+          <div><h3>實際代入：由原始資料到 σ²ₚ</h3><p>用報告最後一個月的資料排列 w、X、F、D，逐步做矩陣乘法；不是只給通式。</p></div>
+          <span class="mono">WORKED EXAMPLE</span>
+        </div>
+        <div id="model-worked-body" class="worked-body"><div class="empty">載入實際代入資料…</div></div>
+      </section>`;
+    renderMath(root);
+    loadModelWorked(model.id);
+  }
+
+  async function loadModelWorked(modelId) {
+    const body = $("#model-worked-body");
+    if (!body) return;
+    if (state.modelWorked[modelId]) {
+      body.innerHTML = renderWorkedExample(state.modelWorked[modelId]);
+      return;
+    }
+    if (state.modelWorkedErrors[modelId]) {
+      body.innerHTML = `<div class="empty">${esc(state.modelWorkedErrors[modelId])}</div>`;
+      return;
+    }
+    body.innerHTML = '<div class="empty">載入實際代入資料…</div>';
+    try {
+      const payload = await api(`/api/models/${encodeURIComponent(modelId)}/worked-example`);
+      state.modelWorked[modelId] = payload;
+      if (state.modelTab === modelId && $("#model-worked-body")) {
+        $("#model-worked-body").innerHTML = renderWorkedExample(payload);
+      }
+    } catch (error) {
+      state.modelWorkedErrors[modelId] = error.message;
+      if (state.modelTab === modelId && $("#model-worked-body")) {
+        $("#model-worked-body").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+      }
+    }
+  }
+
+  function workedHead(example, title) {
+    const badges = [
+      example.as_of ? `<span class="pill default">${esc(example.as_of)}</span>` : "",
+      example.n_stocks ? `<span class="pill default">N=${esc(example.n_stocks)}</span>` : "",
+      example.n_factors ? `<span class="pill default">K=${esc(example.n_factors)}</span>` : "",
+      example.window_months ? `<span class="pill default">T=${esc(example.window_months)}</span>` : "",
+      example.exposure_as_of ? `<span class="pill default">曝露 ${esc(example.exposure_as_of)}</span>` : "",
+    ].filter(Boolean).join("");
+    const csv = example.exposure_csv
+      ? `完整 X 可<a href="/${esc(example.exposure_csv)}" target="_blank" rel="noreferrer">下載 CSV</a> 驗算。`
+      : "";
+    return `<div class="worked-head">
+      <div>
+        <span class="worked-kicker">ACTUAL SUBSTITUTION</span>
+        <h4>${esc(title)}</h4>
+        <p class="worked-lead">下列數字由本機 snapshot 重算，不是示意圖。${csv}</p>
+      </div>
+      <div class="worked-badges">${badges}</div>
+    </div>`;
+  }
+
+  function workedLineage(example) {
+    const items = example.lineage || [];
+    if (!items.length) return "";
+    return `<div class="worked-lineage">${items.map((item, index) => `<div><span>${String(index + 1).padStart(2, "0")} ${esc(item.step)}</span><p>${esc(item.detail)}</p></div>`).join("")}</div>`;
+  }
+
+  function workedWeights(example, step, title, note) {
+    const weights = example.weights || {};
+    const hasAlt = weights.alt_sum !== null && weights.alt_sum !== undefined;
+    const rows = (weights.top || []).map((row) => `<tr><td class="nowrap">${esc(row.stock_id)} ${esc(row.name)}</td><td>${esc(row.industry)}</td><td class="num">${pct(row.weight, 2)}</td>${hasAlt ? `<td class="num">${row.alt_weight === null || row.alt_weight === undefined ? "—" : pct(row.alt_weight, 2)}</td>` : ""}</tr>`).join("");
+    const others = weights.others || {};
+    return `<div class="worked-block">
+      <div class="worked-block-head"><span class="worked-step">${esc(step)}</span><div><h5>${esc(title)}</h5><p class="worked-note">${note}${hasAlt ? " 右欄是同一組股票的市值權重，只作對照；實際計算用左欄等權。" : ""}</p></div></div>
+      <div class="worked-table-wrap"><table class="worked-table">
+        <thead><tr><th>股票</th><th>產業</th><th class="num">w_i</th>${hasAlt ? '<th class="num">市值 w（對照）</th>' : ""}</tr></thead>
+        <tbody>${rows}
+          <tr><td colspan="2">其餘 ${esc(others.count ?? 0)} 檔</td><td class="num">${pct(others.weight, 2)}</td>${hasAlt ? `<td class="num">${pct(others.alt_weight, 2)}</td>` : ""}</tr>
+          <tr><td colspan="2"><strong>Σ w_i</strong></td><td class="num"><strong>${pct(weights.sum, 2)}</strong></td>${hasAlt ? `<td class="num"><strong>${pct(weights.alt_sum, 2)}</strong></td>` : ""}</tr>
+        </tbody>
+      </table></div>
+    </div>`;
+  }
+
+  function renderWorkedExample(payload) {
+    const example = payload.example || {};
+    if (example.kind === "factor") return renderFactorWorked(example);
+    if (example.kind === "ledoit_wolf") return renderLedoitWorked(example);
+    if (example.kind === "historical") return renderHistoricalWorked(example);
+    return '<div class="empty">此模型尚無實際代入示例。</div>';
+  }
+
+  function renderFactorWorked(example) {
+    const factors = example.factor_names || [];
+    const previewRows = (example.exposure_rows || []).slice(0, example.exposure_preview_rows || 8);
+    const exposureHeader = `<tr><th>股票</th><th>產業</th><th class="num">w</th>${factors.map((factor) => `<th class="num">${esc(factor)}</th>`).join("")}</tr>`;
+    const exposureBody = previewRows.map((row) => `<tr><td class="nowrap">${esc(row.stock_id)} ${esc(row.name)}</td><td>${esc(row.industry)}</td><td class="num">${pct(row.weight, 2)}</td>${(row.values || []).map((value) => `<td class="num">${fmtSmall(value, 3)}</td>`).join("")}</tr>`).join("");
+    const covNames = example.factor_cov?.factor_names || [];
+    const covRows = (example.factor_cov?.values || []).map((row, index) => `<tr><th>${esc(covNames[index])}</th>${row.map((value) => `<td class="num">${fmtSmall(value)}</td>`).join("")}</tr>`).join("");
+    const specific = example.specific || {};
+    const specificRows = (specific.top || []).map((row) => `<tr><td class="nowrap">${esc(row.stock_id)} ${esc(row.name)}</td><td class="num">${pct(row.weight, 2)}</td><td class="num">${fmtSmall(row.specific_variance)}</td><td class="num">${fmtSmall(row.contribution)}</td><td class="num">${pct(row.share, 1)}</td></tr>`).join("");
+    const steps = example.steps || {};
+    const eRows = (steps.exposure_vector || []).map((row) => `<tr><td>${esc(row.factor)}</td><td class="num">${fmtSmall(row.value)}</td></tr>`).join("");
+    const feRows = (steps.cov_times_exposure || []).map((row) => `<tr><td>${esc(row.factor)}</td><td class="num">${fmtSmall(row.value)}</td></tr>`).join("");
+    const contributionRows = (steps.factor_rows || []).map((row) => `<tr><td>${esc(row.factor)}</td><td class="num">${fmtSmall(row.portfolio_exposure)}</td><td class="num">${fmtSmall(row.cov_times_exposure)}</td><td class="num">${fmtSmall(row.contribution)}</td><td class="num">${pct(row.share, 1)}</td></tr>`).join("");
+    return `
+      ${workedHead(example, "把最新月資料排成 w、X、F、D，再逐矩陣算出 σ²ₚ")}
+      ${workedLineage(example)}
+
+      ${workedWeights(example, "01", "w：投資組合權重（N×1）", "示例採等權 w_i = 1/N，與 walk-forward 的主要檢定一致。換成市值權重或主動權重時，只換這一欄，X／F／D 不變。")}
+
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">02</span><div><h5>X：個股×因子曝露（N×K）</h5><p class="worked-note">列是個股、欄是因子。style 欄是橫斷面 z-score；產業欄是 0/1 虛擬變數。下表只列前 ${previewRows.length} 列，完整矩陣可下載 CSV。</p></div></div>
+        <div class="worked-table-wrap"><table class="worked-table">
+          <thead>${exposureHeader}</thead>
+          <tbody>${exposureBody}</tbody>
+        </table></div>
+      </div>
+
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">03</span><div><h5>F：因子 covariance（K×K）</h5><p class="worked-note">列與欄都是因子；對角線是因子變異數，非對角線是 covariance。單位為月報酬變異數。</p></div></div>
+        <div class="worked-table-wrap"><table class="worked-table">
+          <thead><tr><th>因子</th>${covNames.map((name) => `<th class="num">${esc(name)}</th>`).join("")}</tr></thead>
+          <tbody>${covRows}</tbody>
+        </table></div>
+      </div>
+
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">04</span><div><h5>D：特異變異數（N×N 對角）</h5><p class="worked-note">D 只有對角線 d_i 有值，其餘為 0；因此 wᵀDw = Σ w_i² d_i。下表按貢獻排序。</p></div></div>
+        <div class="worked-table-wrap"><table class="worked-table">
+          <thead><tr><th>股票</th><th class="num">w_i</th><th class="num">d_i</th><th class="num">w_i²d_i</th><th class="num">占比</th></tr></thead>
+          <tbody>${specificRows}
+            <tr><td colspan="3">其餘 ${esc(specific.others?.count ?? 0)} 檔</td><td class="num">${fmtSmall(specific.others?.contribution)}</td><td class="num">—</td></tr>
+            <tr><td colspan="3"><strong>Σ w_i²d_i</strong></td><td class="num"><strong>${fmtSmall(steps.specific_variance)}</strong></td><td class="num"><strong>100%</strong></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">05</span><div><h5>逐步矩陣運算</h5><p class="worked-note">① 先把 X 轉置後乘 w，得到組合的因子曝露；② 再乘 F；③ 與曝露向量內積得到共同因子變異。最後加上 ④ 的特異變異。</p></div></div>
+        <div class="worked-vectors">
+          <div class="worked-vector-card"><span>① Xᵀw（K×1）</span><div class="worked-table-wrap"><table class="worked-table"><thead><tr><th>因子</th><th class="num">曝露</th></tr></thead><tbody>${eRows}</tbody></table></div></div>
+          <div class="worked-vector-card"><span>② F(Xᵀw)（K×1）</span><div class="worked-table-wrap"><table class="worked-table"><thead><tr><th>因子</th><th class="num">值</th></tr></thead><tbody>${feRows}</tbody></table></div></div>
+        </div>
+        <div class="worked-table-wrap" style="margin-top:10px"><table class="worked-table">
+          <thead><tr><th>③ 因子</th><th class="num">e_k=(Xᵀw)_k</th><th class="num">(Fe)_k</th><th class="num">e_k(Fe)_k</th><th class="num">占共同因子</th></tr></thead>
+          <tbody>${contributionRows}
+            <tr><td colspan="3"><strong>共同因子變異 eᵀFe</strong></td><td class="num"><strong>${fmtSmall(steps.factor_variance)}</strong></td><td class="num"><strong>100%</strong></td></tr>
+          </tbody>
+        </table></div>
+        <p class="worked-note">因子貢獻可為負（避險效果），所以個別占比可能小於 0 或大於 100%；全部因子加總仍為 100%。</p>
+      </div>
+
+      <div class="worked-result">
+        <div><span>共同因子變異</span><strong>${fmtSmall(steps.factor_variance)}</strong><small>${pct(steps.factor_share, 2)}</small></div>
+        <div><span>特異變異</span><strong>${fmtSmall(steps.specific_variance)}</strong><small>${pct(steps.specific_share, 2)}</small></div>
+        <div><span>總變異 σ²ₚ</span><strong>${fmtSmall(steps.total_variance)}</strong><small>月頻</small></div>
+        <div><span>月波動 σₚ</span><strong>${pct(steps.total_vol_monthly, 2)}</strong><small>年化 ${pct(steps.total_vol_annual, 2)}</small></div>
+      </div>
+      <p class="worked-formula-line">σ²ₚ = wᵀXFXᵀw + wᵀDw<br>= ${fmtSmall(steps.factor_variance)} + ${fmtSmall(steps.specific_variance)} = ${fmtSmall(steps.total_variance)}<br>σₚ = √${fmtSmall(steps.total_variance)} = ${pct(steps.total_vol_monthly, 2)}／月（年化 ${pct(steps.total_vol_annual, 2)}）</p>`;
+  }
+
+  function workedMatrix(title, stockIds, names, values) {
+    const header = `<tr><th>股票</th>${stockIds.map((stock) => `<th class="num">${esc(stock)}</th>`).join("")}</tr>`;
+    const rows = values.map((row, index) => `<tr><th>${esc(stockIds[index])} ${esc(names[index] || "")}</th>${row.map((value) => `<td class="num">${fmtSmall(value)}</td>`).join("")}</tr>`).join("");
+    return `<div class="worked-matrix-card"><span>${esc(title)}</span><div class="worked-table-wrap"><table class="worked-table"><thead>${header}</thead><tbody>${rows}</tbody></table></div></div>`;
+  }
+
+  function renderLedoitWorked(example) {
+    const preview = example.preview_stocks || [];
+    const stockIds = preview.map((item) => item.stock_id);
+    const names = preview.map((item) => item.name);
+    const sample = example.sample_cov || { values: [] };
+    const lw = example.lw_cov || { values: [] };
+    const steps = example.steps || {};
+    return `
+      ${workedHead(example, "Σ_LW = (1−δ)S + δμI：先看收縮前後矩陣，再算組合變異")}
+      ${workedLineage(example)}
+      ${workedWeights(example, "01", "w：共同子集等權（N×1）", "基準比較使用 60 個月完整報酬的共同子集；w_i = 1/N。")}
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">02</span><div><h5>S 與 Σ_LW 預覽（8×8）</h5><p class="worked-note">S 是樣本 covariance；Σ_LW 是把 S 向 μI 收縮後的矩陣。兩者都是 N×N，下表只列前 8 檔。</p></div></div>
+        <div class="worked-vectors worked-matrices">
+          ${workedMatrix("S：樣本 covariance", stockIds, names, sample.values || [])}
+          ${workedMatrix("Σ_LW：收縮後 covariance", stockIds, names, lw.values || [])}
+        </div>
+      </div>
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">03</span><div><h5>收縮參數與組合變異</h5><p class="worked-note">δ 由 Ledoit-Wolf 公式估計；μ 是 S 的平均對角線；I 是 N×N 單位矩陣，只有對角線為 1。</p></div></div>
+        <div class="worked-result">
+          <div><span>δ 收縮強度</span><strong>${fmtSmall(example.shrinkage)}</strong><small>1−δ = ${fmtSmall(steps.one_minus_delta)}</small></div>
+          <div><span>μ 平均變異</span><strong>${fmtSmall(example.mu)}</strong><small>trace(S)/N</small></div>
+          <div><span>wᵀSw</span><strong>${fmtSmall(steps.sample_variance)}</strong><small>樣本矩陣</small></div>
+          <div><span>wᵀΣ_LWw</span><strong>${fmtSmall(steps.lw_variance)}</strong><small>收縮後</small></div>
+        </div>
+        <p class="worked-formula-line">Σ_LW = (1−δ)S + δμI = ${fmtSmall(steps.one_minus_delta)}·S + ${fmtSmall(steps.delta_mu)}·I<br>wᵀΣ_LWw = ${fmtSmall(steps.lw_variance)}<br>σ = √${fmtSmall(steps.lw_variance)} = ${pct(steps.vol_monthly, 2)}／月（年化 ${pct(steps.vol_annual, 2)}）</p>
+      </div>`;
+  }
+
+  function renderHistoricalWorked(example) {
+    const steps = example.steps || {};
+    const returns = example.monthly_returns || [];
+    const preview = returns.slice(-12).reverse();
+    const rows = preview.map((row) => `<tr><td>${esc(row.month)}</td><td class="num">${pct(row.return, 2, true)}</td></tr>`).join("");
+    const allRows = returns.map((row) => `<tr><td>${esc(row.month)}</td><td class="num">${pct(row.return, 2, true)}</td></tr>`).join("");
+    return `
+      ${workedHead(example, "σ = std(wᵀr_t)：把 60 個月的組合報酬直接取標準差")}
+      ${workedLineage(example)}
+      ${workedWeights(example, "01", "w：共同子集等權（N×1）", "w_i = 1/N；每月把 N 檔報酬加總成一個組合報酬純量。")}
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">02</span><div><h5>wᵀr_t：最近 12 個月的組合報酬</h5><p class="worked-note">完整窗期為 60 個月；下表先列最近 12 個月，讓您核對量級。</p></div></div>
+        <div class="worked-table-wrap"><table class="worked-table"><thead><tr><th>月份</th><th class="num">組合報酬</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <details class="worked-details"><summary>顯示全部 ${returns.length} 個月</summary><div class="worked-table-wrap"><table class="worked-table"><thead><tr><th>月份</th><th class="num">組合報酬</th></tr></thead><tbody>${allRows}</tbody></table></div></details>
+      </div>
+      <div class="worked-block">
+        <div class="worked-block-head"><span class="worked-step">03</span><div><h5>取樣本標準差</h5><p class="worked-note">對 60 個組合報酬取樣本標準差（ddof=1）；不估計因子結構。</p></div></div>
+        <div class="worked-result">
+          <div><span>平均月報酬</span><strong>${pct(steps.mean, 2, true)}</strong><small>60 個月</small></div>
+          <div><span>月波動 σ</span><strong>${pct(steps.std, 2)}</strong><small>ddof=1</small></div>
+          <div><span>最小月</span><strong>${pct(steps.min, 2, true)}</strong><small>最差</small></div>
+          <div><span>最大月</span><strong>${pct(steps.max, 2, true)}</strong><small>最佳</small></div>
+        </div>
+        <p class="worked-formula-line">σ = std(wᵀr_t, t−59…t) = ${pct(steps.std, 2)}／月（年化 ${pct(steps.vol_annual, 2)}）</p>
+      </div>`;
   }
 
   async function renderRisk() {
@@ -3176,6 +3484,12 @@
     const formulaNote = model.formula_note
       ? `<p>${esc(model.formula_note)}</p>`
       : "";
+    const formulaSymbols = (model.formula_symbols || [])
+      .map((item) => `<div><dt>${esc(item.symbol || "")}</dt><dd>${esc(item.meaning || "")}</dd></div>`)
+      .join("");
+    const symbolBlock = formulaSymbols
+      ? `<dl class="hover-tip-symbols" aria-label="符號與矩陣維度">${formulaSymbols}</dl>`
+      : "";
     const heading = kind === "formula" ? "公式說明" : "模型概念";
     return `
       <div class="hover-tip-head">
@@ -3185,7 +3499,7 @@
       <div class="hover-tip-meta">${esc(model.type || "model")} · ${esc(model.version || "")} · ${esc(model.snapshot_id || "無 snapshot")}</div>
       <div class="hover-tip-section"><span>概念</span><p>${esc(model.concept || "尚未撰寫")}</p></div>
       ${cases ? `<div class="hover-tip-section"><span>使用場景</span><ul>${cases}</ul></div>` : ""}
-      <div class="hover-tip-section"><span>公式與假設</span>${formula}${formulaNote}</div>
+      <div class="hover-tip-section"><span>公式與假設</span>${formula}${formulaNote}${symbolBlock}</div>
       <div class="hover-tip-section"><span>驗收狀態</span><p>${model.type === "baseline" ? "baseline 僅作對照，不參與 model_validated" : `data_ready ${model.data_ready ? "true" : "false"} · model_validated ${model.model_validated ? "true" : "false"}`}</p></div>`;
   };
 

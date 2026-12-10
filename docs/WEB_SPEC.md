@@ -160,15 +160,34 @@
 ## 3D 功能 F：模型頁
 
 - 側欄「模型」，路由 `#/models`；API `GET /api/models`。
-- 每個模型一張卡：
-  - 結構、公式、因子、輸入
-  - 設計理由（`docs/models/<id>.md`，手寫）
-  - 限制
-  - 最新驗收：bias、區間、市值加權、隨機組合、平均檔數、R²、月數
-  - snapshot、`model_ready`、報告路徑
+- 版面（2026-12-10 改版）：
+  - 上方一個 `models-switcher` section，每個模型一個名稱按鈕（含狀態 pill、版本與類型）；按下後下方才顯示該模型內容。
+  - 選中模型先顯示結構、公式、符號表、因子、輸入、限制、最新驗收（bias、區間、市值加權、隨機組合、平均檔數、R²、月數）、snapshot、`model_ready`、報告路徑與設計理由。
+  - 說明之後是「實際代入」：用報告最後一個月的資料排列 w、X、F、D，逐矩陣計算到 σ²ₚ。
+- 公式與符號：
+  - `config/models.yaml` 提供 `formula`、`formula_note`、`formula_hint`、`formula_symbols`。
+  - 上標 `ᵀ` 必須明確標示為轉置（transpose），並列出每個矩陣的維度與方向：
+    - `w`：N×1 權重欄向量
+    - `X`：N×K 曝露矩陣（列個股、欄因子）
+    - `Xᵀ`：K×N（列因子、欄個股）
+    - `F`：K×K 因子 covariance
+    - `D`：N×N 特異變異數對角矩陣
+- 實際代入（`GET /api/models/{id}/worked-example`）：
+  - 資料由 `src/risk/worked_example.py` 從報告設定的 snapshot 重算，寫入報告旁的 `worked_example.json`；不改寫 `summary.json`。
+  - Barra-style 顯示：w 權重（左欄等權、右欄市值權重對照）、X 前 8 列與完整 CSV、F 全矩陣、D 前 10 個貢獻、`Xᵀw`、`F(Xᵀw)`、因子貢獻、`wᵀDw`、σ²ₚ 與 σₚ。
+  - Ledoit-Wolf 顯示：S 與 Σ_LW 的 8×8 預覽、δ、μ、`wᵀSw`、`wᵀΣ_LWw`。
+  - Historical equal-weight 顯示：w、最近 12 個月組合報酬（可展開全部 60 個月）、mean／std／min／max。
+  - 示例組合採等權，與 walk-forward 主要檢定一致；換 w 不改變 X、F、D。
 - 數字由 report 自動讀取；結構／公式／限制來自 `config/models.yaml`；只有設計理由手寫。
 - 未通過的模型用紅燈，不得寫成可上線。
 - 模型調參仍暫停；此頁只呈現現況。
+- 重算示例：
+  ```bash
+  uv run python -m src.risk.worked_example \
+    --report reports/risk_v1_snapshot_306_complete/summary.json
+  uv run python -m src.risk.worked_example \
+    --report reports/risk_v1_snapshot_306_complete_g12/summary.json
+  ```
 
 ## 4. 研究報告頁調整（配合 SPEC v3）
 
