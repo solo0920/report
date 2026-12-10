@@ -299,3 +299,9 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .chart-context-menu[hidden] { display: none; }
 .chart-context-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #cbd5e1; font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
 .chart-context-menu button:hover, .chart-context-menu button:focus-visible { background: rgba(94,234,212,.1); color: #5eead4; outline: none; }
+
+.chart-context-menu button + button { border-top: 1px solid rgba(31,42,55,.7); border-radius: 0; }
+.chart-context-menu button:first-child { border-radius: 6px 6px 0 0; }
+.chart-context-menu button:last-child { border-radius: 0 0 6px 6px; }
+.chart-action-toast { position: fixed; z-index: 140; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(8px); padding: 8px 14px; border: 1px solid #263445; border-radius: 8px; background: #0d1219; color: #cbd5e1; font-size: 11px; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
+.chart-action-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }

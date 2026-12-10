@@ -1787,6 +1787,47 @@
     }
     const chartElement = $("#stock-chart");
     const chartMenu = $("#chart-context-menu");
+    const actionToast = $("#chart-action-toast");
+    let toastTimer = null;
+    const showChartToast = (message) => {
+      if (!actionToast) return;
+      actionToast.textContent = message;
+      actionToast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => actionToast.classList.remove("show"), 2200);
+    };
+    const chartBlob = () => new Promise((resolve) => {
+      const chart = state.charts.price;
+      if (!chart) { resolve(null); return; }
+      chart.takeScreenshot().toBlob((blob) => resolve(blob), "image/png");
+    });
+    const saveChartImage = async () => {
+      const blob = await chartBlob();
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${code}-${new Date().toISOString().slice(0, 10)}.png`;
+      link.click();
+      URL.revokeObjectURL(url);
+      showChartToast("圖表 PNG 已下載");
+    };
+    const copyChartImage = async () => {
+      const blob = await chartBlob();
+      if (!blob) return;
+      if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+        await saveChartImage();
+        showChartToast("瀏覽器不支援複製圖片，已改為下載");
+        return;
+      }
+      try {
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        showChartToast("圖表已複製");
+      } catch (_) {
+        await saveChartImage();
+        showChartToast("複製失敗，已改為下載");
+      }
+    };
     if (chartElement && chartMenu) {
       const hideChartMenu = () => { chartMenu.hidden = true; };
       chartElement.addEventListener("contextmenu", (event) => {
@@ -1800,10 +1841,10 @@
       chartMenu.addEventListener("click", (event) => {
         const action = event.target.closest("[data-chart-action]");
         if (!action) return;
-        if (action.dataset.chartAction === "settings") {
-          hideChartMenu();
-          openIndicatorSettings();
-        }
+        hideChartMenu();
+        if (action.dataset.chartAction === "settings") openIndicatorSettings();
+        else if (action.dataset.chartAction === "save") saveChartImage();
+        else if (action.dataset.chartAction === "copy") copyChartImage();
       });
       document.addEventListener("click", (event) => {
         if (!event.target.closest("#chart-context-menu")) hideChartMenu();
