@@ -148,6 +148,7 @@
     modelTab: null,
     modelWorked: {},
     modelWorkedErrors: {},
+    matrixZoom: 100,
     risk: null,
     strategyKey: null,
     strategyRegime: null,
@@ -2434,11 +2435,8 @@
   }
 
   function modelTabButton(model, active) {
-    const status = modelStatusClass(model.status);
-    const parts = [model.version, model.type].filter((value, index, array) => value && array.indexOf(value) === index);
     return `<button type="button" class="model-tab ${active ? "active" : ""}" data-model-tab="${esc(model.id)}" role="tab" aria-selected="${active ? "true" : "false"}">
-      <span class="model-tab-top"><strong>${esc(model.name)}</strong><span class="pill ${status}">${esc(model.status_label || MODEL_STATUS_LABELS[model.status] || model.status)}</span></span>
-      <small>${esc(parts.join(" · "))}${model.type === "baseline" ? " · 對照" : ""}</small>
+      <strong>${esc(model.name)}</strong>
     </button>`;
   }
 
@@ -2561,11 +2559,19 @@
     loadModelWorked(model.id);
   }
 
+  function paintWorkedExample(payload) {
+    const target = $("#model-worked-body");
+    if (!target) return;
+    target.innerHTML = renderWorkedExample(payload);
+    renderMath(target);
+    bindWorkedInteractions();
+  }
+
   async function loadModelWorked(modelId) {
     const body = $("#model-worked-body");
     if (!body) return;
     if (state.modelWorked[modelId]) {
-      body.innerHTML = renderWorkedExample(state.modelWorked[modelId]);
+      paintWorkedExample(state.modelWorked[modelId]);
       return;
     }
     if (state.modelWorkedErrors[modelId]) {
@@ -2576,8 +2582,8 @@
     try {
       const payload = await api(`/api/models/${encodeURIComponent(modelId)}/worked-example`);
       state.modelWorked[modelId] = payload;
-      if (state.modelTab === modelId && $("#model-worked-body")) {
-        $("#model-worked-body").innerHTML = renderWorkedExample(payload);
+      if (state.modelTab === modelId) {
+        paintWorkedExample(payload);
       }
     } catch (error) {
       state.modelWorkedErrors[modelId] = error.message;
@@ -2631,6 +2637,190 @@
     </div>`;
   }
 
+  const transposeMatrix = (matrix) => (matrix.length ? matrix[0].map((_, column) => matrix.map((row) => row[column])) : []);
+
+  function svgMatrixBlock({ x, y, values, title, dims, cellW = 58, cellH = 26, accent = "#5eead4", truncatedRows = false, truncatedCols = false }) {
+    const rows = values.length;
+    const cols = values[0]?.length || 1;
+    const gridW = cols * cellW;
+    const gridH = rows * cellH;
+    const cells = values.map((row, rowIndex) => row.map((value, columnIndex) => {
+      const cellX = x + columnIndex * cellW;
+      const cellY = y + rowIndex * cellH;
+      return `<rect x="${cellX}" y="${cellY}" width="${cellW}" height="${cellH}" fill="rgba(255,255,255,.03)" stroke="rgba(148,163,184,.22)"/>` +
+        `<text x="${cellX + cellW / 2}" y="${cellY + cellH / 2 + 4}" text-anchor="middle" class="matrix-value">${esc(value)}</text>`;
+    }).join("")).join("");
+    const rowDots = truncatedRows ? `<text x="${x + gridW / 2}" y="${y + gridH + 18}" text-anchor="middle" class="matrix-ellipsis">⋮</text>` : "";
+    const colDots = truncatedCols ? `<text x="${x + gridW + 17}" y="${y + gridH / 2 + 4}" text-anchor="middle" class="matrix-ellipsis">…</text>` : "";
+    return `<g class="matrix-block">
+      <text x="${x + gridW / 2}" y="${y - 32}" text-anchor="middle" class="matrix-title">${esc(title)}</text>
+      <text x="${x + gridW / 2}" y="${y - 14}" text-anchor="middle" class="matrix-dims">${esc(dims)}</text>
+      <path d="M ${x - 7} ${y} h -5 v ${gridH} h 5" fill="none" stroke="${accent}" stroke-width="1.4"/>
+      <path d="M ${x + gridW + 7} ${y} h 5 v ${gridH} h -5" fill="none" stroke="${accent}" stroke-width="1.4"/>
+      ${cells}${rowDots}${colDots}
+    </g>`;
+  }
+
+  function svgOperator(x, y, text = "×") {
+    return `<text x="${x}" y="${y}" text-anchor="middle" class="matrix-op">${esc(text)}</text>`;
+  }
+
+  function svgResultBox({ x, y, width, label, value, sub }) {
+    return `<g>
+      <rect x="${x}" y="${y}" width="${width}" height="92" rx="10" fill="rgba(251,191,36,.04)" stroke="rgba(251,191,36,.28)"/>
+      <text x="${x + 14}" y="${y + 24}" class="matrix-result-label">${esc(label)}</text>
+      <text x="${x + 14}" y="${y + 55}" class="matrix-result-value">${esc(value)}</text>
+      <text x="${x + 14}" y="${y + 77}" class="matrix-dims">${esc(sub)}</text>
+    </g>`;
+  }
+
+  function matrixFigureShell(svg, katex, caption) {
+    return `<div class="matrix-figure" data-matrix-figure>
+      <div class="matrix-toolbar">
+        <strong>矩陣實際代入圖</strong>
+        <div class="matrix-zoom">
+          <button type="button" data-matrix-zoom="-1" aria-label="縮小">−</button>
+          <span data-matrix-zoom-label>100%</span>
+          <button type="button" data-matrix-zoom="1" aria-label="放大">＋</button>
+          <button type="button" data-matrix-zoom="reset">重設</button>
+        </div>
+      </div>
+      <div class="matrix-katex" data-katex="${esc(katex)}"></div>
+      <div class="matrix-stage">
+        <div class="matrix-canvas">
+          <svg class="matrix-svg" viewBox="0 0 1680 720" role="img" aria-label="矩陣實際代入圖">${svg}</svg>
+        </div>
+      </div>
+      <p class="matrix-caption">${caption}</p>
+    </div>`;
+  }
+
+  function renderFactorMatrixFigure(example) {
+    const weights = (example.weights?.top || []).slice(0, 4).map((row) => fmtSmall(row.weight, 5));
+    const xRows = (example.exposure_rows || []).slice(0, 4);
+    const xCols = (example.factor_names || []).slice(0, 4);
+    const xValues = xRows.map((row) => xCols.map((_, index) => fmtSmall((row.values || [])[index], 3)));
+    const fValues = (example.factor_cov?.values || []).slice(0, 4).map((row) => row.slice(0, 4).map((value) => fmtSmall(value, 5)));
+    const xtValues = transposeMatrix(xValues);
+    const diagonal = (example.specific?.top || []).slice(0, 4).map((row) => fmtSmall(row.specific_variance, 5));
+    const dValues = diagonal.map((value, row) => diagonal.map((_, column) => (row === column ? value : "0")));
+    const wColumn = weights.map((value) => [value]);
+    const steps = example.steps || {};
+    const y1 = 150;
+    const y2 = 460;
+    const factorBlocks = [
+      svgMatrixBlock({ x: 90, y: y1, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
+      svgOperator(340, y1 + 60),
+      svgMatrixBlock({ x: 380, y: y1, values: xValues, title: "X", dims: "N×K · 列個股／欄因子", truncatedRows: true, truncatedCols: true }),
+      svgOperator(636, y1 + 60),
+      svgMatrixBlock({ x: 676, y: y1, values: fValues, title: "F", dims: "K×K · 列／欄因子", truncatedRows: true, truncatedCols: true }),
+      svgOperator(932, y1 + 60),
+      svgMatrixBlock({ x: 972, y: y1, values: xtValues, title: "Xᵀ", dims: "K×N · 列因子／欄個股", truncatedRows: true, truncatedCols: true }),
+      svgOperator(1228, y1 + 60),
+      svgMatrixBlock({ x: 1268, y: y1, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
+      svgOperator(1360, y1 + 60, "="),
+      svgResultBox({ x: 1395, y: y1 - 10, width: 235, label: "wᵀXFXᵀw", value: fmtSmall(steps.factor_variance), sub: "共同因子變異" }),
+    ].join("");
+    const specificBlocks = [
+      `<text x="90" y="${y2 + 60}" class="matrix-row-label">特異風險</text>`,
+      svgMatrixBlock({ x: 380, y: y2, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
+      svgOperator(636, y2 + 60),
+      svgMatrixBlock({ x: 676, y: y2, values: dValues, title: "D", dims: "N×N · 對角 d_i", truncatedRows: true, truncatedCols: true }),
+      svgOperator(932, y2 + 60),
+      svgMatrixBlock({ x: 972, y: y2, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
+      svgOperator(1060, y2 + 60, "="),
+      svgResultBox({ x: 1095, y: y2 - 10, width: 235, label: "wᵀDw", value: fmtSmall(steps.specific_variance), sub: "特異變異" }),
+    ].join("");
+    const summary = `<rect x="90" y="628" width="1540" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
+      <text x="110" y="653" class="matrix-summary">σ²ₚ = ${fmtSmall(steps.factor_variance)} + ${fmtSmall(steps.specific_variance)} = ${fmtSmall(steps.total_variance)}</text>
+      <text x="110" y="676" class="matrix-dims">σₚ = √${fmtSmall(steps.total_variance)} = ${pct(steps.total_vol_monthly, 2)}／月（年化 ${pct(steps.total_vol_annual, 2)}）</text>`;
+    const svg = `<text x="90" y="100" class="matrix-row-label">共同因子風險</text>${factorBlocks}${specificBlocks}${summary}`;
+    const caption = `圖中以左上 4×4 切片呈現矩陣排列與方向；右側數值為完整 N=${esc(example.n_stocks)}、K=${esc(example.n_factors)} 矩陣的計算結果。可按右上角放大／縮小，不影響頁面其他內容。`;
+    return matrixFigureShell(
+      svg,
+      "\\sigma_p^2 = \\mathbf{w}^{\\top} X F X^{\\top}\\mathbf{w} + \\mathbf{w}^{\\top} D\\mathbf{w}",
+      caption,
+    );
+  }
+
+  function renderLedoitMatrixFigure(example) {
+    const sample = (example.sample_cov?.values || []).slice(0, 4).map((row) => row.slice(0, 4).map((value) => fmtSmall(value, 5)));
+    const lw = (example.lw_cov?.values || []).slice(0, 4).map((row) => row.slice(0, 4).map((value) => fmtSmall(value, 5)));
+    const identity = Array.from({ length: 4 }, (_, row) => Array.from({ length: 4 }, (_, column) => (row === column ? "1" : "0")));
+    const steps = example.steps || {};
+    const y = 280;
+    const blocks = [
+      svgMatrixBlock({ x: 90, y, values: sample, title: "S", dims: "N×N · 樣本 covariance", truncatedRows: true, truncatedCols: true }),
+      svgOperator(370, y + 60, "× (1−δ)"),
+      svgMatrixBlock({ x: 420, y, values: identity, title: "I", dims: "N×N · 單位矩陣", truncatedRows: true, truncatedCols: true }),
+      svgOperator(700, y + 60, "× δμ"),
+      svgOperator(790, y + 60, "="),
+      svgMatrixBlock({ x: 820, y, values: lw, title: "Σ_LW", dims: "N×N · 收縮後", truncatedRows: true, truncatedCols: true }),
+      svgResultBox({ x: 1090, y: y - 10, width: 250, label: "wᵀΣ_LWw", value: fmtSmall(steps.lw_variance), sub: `δ=${fmtSmall(example.shrinkage, 4)} · μ=${fmtSmall(example.mu, 6)}` }),
+    ].join("");
+    const summary = `<rect x="90" y="600" width="1280" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
+      <text x="110" y="625" class="matrix-summary">Σ_LW = ${fmtSmall(steps.one_minus_delta)}·S + ${fmtSmall(steps.delta_mu)}·I</text>
+      <text x="110" y="648" class="matrix-dims">σ = √${fmtSmall(steps.lw_variance)} = ${pct(steps.vol_monthly, 2)}／月（年化 ${pct(steps.vol_annual, 2)}）</text>`;
+    const svg = `<text x="90" y="150" class="matrix-row-label">收縮：樣本 covariance 向 μI 拉近</text>${blocks}${summary}`;
+    return matrixFigureShell(
+      svg,
+      "\\Sigma_{LW} = (1-\\delta) S + \\delta\\,\\mu I",
+      `圖中 S、I、Σ_LW 以 8×8 預覽的左上 4×4 呈現；右側 wᵀΣ_LWw 與 σ 用完整 N=${esc(example.n_stocks)} 計算。`,
+    );
+  }
+
+  function renderHistoricalMatrixFigure(example) {
+    const vector = example.vector || [];
+    const weights = vector.map((row) => fmtSmall(row.weight, 5));
+    const returns = vector.map((row) => pct(row.return, 2, true));
+    const y = 280;
+    const blocks = [
+      svgMatrixBlock({ x: 260, y, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 76, truncatedCols: true }),
+      svgOperator(620, y + 60),
+      svgMatrixBlock({ x: 670, y, values: returns.map((value) => [value]), title: "r_t", dims: "N×1 · 最近一個月", cellW: 84, truncatedRows: true }),
+      svgOperator(810, y + 60, "="),
+      svgResultBox({ x: 850, y: y - 10, width: 250, label: "wᵀr_t（最近月）", value: pct((example.monthly_returns || []).slice(-1)[0]?.return, 2, true), sub: "單月組合報酬" }),
+    ].join("");
+    const summary = `<rect x="260" y="600" width="840" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
+      <text x="280" y="625" class="matrix-summary">σ = std(wᵀr_t, t−59…t) = ${pct(example.steps?.std, 2)}／月</text>
+      <text x="280" y="648" class="matrix-dims">年化 ${pct(example.steps?.vol_annual, 2)}；60 個月，ddof=1</text>`;
+    const svg = `<text x="260" y="150" class="matrix-row-label">每月算一次 wᵀr_t，再對 60 個月取標準差</text>${blocks}${summary}`;
+    return matrixFigureShell(
+      svg,
+      "\\sigma = \\operatorname{std}_{t-59:t}\\left(\\mathbf{w}^{\\top}\\mathbf{r}_t\\right)",
+      `wᵀr_t 圖示以最近月的 4 檔股票呈現；σ 用完整 ${esc(example.n_stocks)} 檔、${esc(example.window_months)} 個月計算。`,
+    );
+  }
+
+  function renderMatrixFigure(example) {
+    if (example.kind === "factor") return renderFactorMatrixFigure(example);
+    if (example.kind === "ledoit_wolf") return renderLedoitMatrixFigure(example);
+    if (example.kind === "historical") return renderHistoricalMatrixFigure(example);
+    return "";
+  }
+
+  function bindWorkedInteractions() {
+    const figure = document.querySelector("#model-worked-body [data-matrix-figure]");
+    if (!figure) return;
+    const canvas = figure.querySelector(".matrix-canvas");
+    const label = figure.querySelector("[data-matrix-zoom-label]");
+    if (!canvas) return;
+    const apply = () => {
+      const zoom = Math.min(220, Math.max(60, Number(state.matrixZoom) || 100));
+      state.matrixZoom = zoom;
+      canvas.style.width = `${zoom}%`;
+      if (label) label.textContent = `${zoom}%`;
+    };
+    figure.querySelectorAll("[data-matrix-zoom]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const action = button.dataset.matrixZoom;
+        state.matrixZoom = action === "reset" ? 100 : (Number(state.matrixZoom) || 100) + Number(action) * 20;
+        apply();
+      });
+    });
+    apply();
+  }
+
   function renderWorkedExample(payload) {
     const example = payload.example || {};
     if (example.kind === "factor") return renderFactorWorked(example);
@@ -2655,6 +2845,7 @@
     return `
       ${workedHead(example, "把最新月資料排成 w、X、F、D，再逐矩陣算出 σ²ₚ")}
       ${workedLineage(example)}
+      ${renderMatrixFigure(example)}
 
       ${workedWeights(example, "01", "w：投資組合權重（N×1）", "示例採等權 w_i = 1/N，與 walk-forward 的主要檢定一致。換成市值權重或主動權重時，只換這一欄，X／F／D 不變。")}
 
@@ -2725,6 +2916,7 @@
     return `
       ${workedHead(example, "Σ_LW = (1−δ)S + δμI：先看收縮前後矩陣，再算組合變異")}
       ${workedLineage(example)}
+      ${renderMatrixFigure(example)}
       ${workedWeights(example, "01", "w：共同子集等權（N×1）", "基準比較使用 60 個月完整報酬的共同子集；w_i = 1/N。")}
       <div class="worked-block">
         <div class="worked-block-head"><span class="worked-step">02</span><div><h5>S 與 Σ_LW 預覽（8×8）</h5><p class="worked-note">S 是樣本 covariance；Σ_LW 是把 S 向 μI 收縮後的矩陣。兩者都是 N×N，下表只列前 8 檔。</p></div></div>
@@ -2754,6 +2946,7 @@
     return `
       ${workedHead(example, "σ = std(wᵀr_t)：把 60 個月的組合報酬直接取標準差")}
       ${workedLineage(example)}
+      ${renderMatrixFigure(example)}
       ${workedWeights(example, "01", "w：共同子集等權（N×1）", "w_i = 1/N；每月把 N 檔報酬加總成一個組合報酬純量。")}
       <div class="worked-block">
         <div class="worked-block-head"><span class="worked-step">02</span><div><h5>wᵀr_t：最近 12 個月的組合報酬</h5><p class="worked-note">完整窗期為 60 個月；下表先列最近 12 個月，讓您核對量級。</p></div></div>

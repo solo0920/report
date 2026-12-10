@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-10T17:08:09.940758",
+  "generated_at": "2026-12-10T21:37:35.043659",
   "report": "reports/risk_v1_snapshot_306_complete/summary.json",
   "snapshot_id": "clean_full-20261209T104354+0800-a07ba747",
   "industry_scheme": "g7",
@@ -5190,6 +5190,32 @@
         {
           "month": "2024-12",
           "return": -0.02843986
+        }
+      ],
+      "vector": [
+        {
+          "stock_id": "1101",
+          "name": "台泥",
+          "weight": 0.0047619,
+          "return": -0.05373134
+        },
+        {
+          "stock_id": "1102",
+          "name": "亞泥",
+          "weight": 0.0047619,
+          "return": -0.039239
+        },
+        {
+          "stock_id": "1103",
+          "name": "嘉泥",
+          "weight": 0.0047619,
+          "return": -0.05292479
+        },
+        {
+          "stock_id": "1104",
+          "name": "環泥",
+          "weight": 0.0047619,
+          "return": -0.02222222
         }
       ],
       "steps": {

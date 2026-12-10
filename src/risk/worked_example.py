@@ -382,6 +382,17 @@ def _historical_example(
         {"month": str(month), "return": _json_number(value)}
         for month, value in portfolio.items()
     ]
+    last_month = trailing.index[-1]
+    last_returns = data.monthly_returns.loc[last_month].reindex(weights.index)
+    vector = [
+        {
+            "stock_id": str(stock),
+            "name": names.get(str(stock), str(stock)),
+            "weight": _json_number(weights.loc[stock]),
+            "return": _json_number(last_returns.get(stock)),
+        }
+        for stock in weights.index[:4]
+    ]
     return {
         "model_id": model_id,
         "title": title,
@@ -391,6 +402,7 @@ def _historical_example(
         "n_stocks": int(len(weights)),
         "weights": _weight_rows(weights, names, industry),
         "monthly_returns": rows,
+        "vector": vector,
         "steps": {
             "mean": _json_number(portfolio.mean()),
             "std": _json_number(std),

@@ -757,6 +757,7 @@ def test_model_worked_examples(client: TestClient) -> None:
     hist = historical.json()["example"]
     assert hist["kind"] == "historical"
     assert len(hist["monthly_returns"]) == hist["window_months"]
+    assert len(hist["vector"]) == 4
 
     assert client.get("/api/models/not_a_model/worked-example").status_code == 404
 
@@ -770,11 +771,16 @@ def test_models_shell_has_tabs_and_worked_example(client: TestClient) -> None:
         "worked-formula-line",
         "worked-table",
         "worked-example",
+        "matrix-figure",
+        "matrix-svg",
+        "data-matrix-zoom",
+        "matrix-katex",
     ):
         assert token in script
     styles = client.get("/static/styles.css").text
-    for token in (".models-switcher", ".model-tab", ".worked-table", ".worked-result"):
+    for token in (".models-switcher", ".model-tab", ".worked-table", ".worked-result", ".matrix-figure"):
         assert token in styles
+    assert "model-tab-top" not in script
 
 
 def test_indicator_catalog(client: TestClient) -> None:

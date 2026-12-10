@@ -161,9 +161,10 @@
 
 - 側欄「模型」，路由 `#/models`；API `GET /api/models`。
 - 版面（2026-12-10 改版）：
-  - 上方一個 `models-switcher` section，每個模型一個名稱按鈕（含狀態 pill、版本與類型）；按下後下方才顯示該模型內容。
+  - 上方一個 `models-switcher` section，每個模型一個單行名稱按鈕，只負責快速切換；狀態 pill、版本與類型留在下方開啟的內容，不放在按鈕上。
   - 選中模型先顯示結構、公式、符號表、因子、輸入、限制、最新驗收（bias、區間、市值加權、隨機組合、平均檔數、R²、月數）、snapshot、`model_ready`、報告路徑與設計理由。
   - 說明之後是「實際代入」：用報告最後一個月的資料排列 w、X、F、D，逐矩陣計算到 σ²ₚ。
+  - 「矩陣實際代入圖」以 SVG 畫出 `wᵀ × X × F × Xᵀ × w` 與 `wᵀ × D × w` 的形狀、方向與實際 4×4 切片，並用 KaTeX 顯示通式；右上角可 60–220% 縮放，圖放在固定高度容器內，不影響頁面其他內容。
 - 公式與符號：
   - `config/models.yaml` 提供 `formula`、`formula_note`、`formula_hint`、`formula_symbols`。
   - 上標 `ᵀ` 必須明確標示為轉置（transpose），並列出每個矩陣的維度與方向：
