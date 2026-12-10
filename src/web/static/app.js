@@ -2688,7 +2688,7 @@
 
   function matrixFigureShell(svg, katex, caption, notes = []) {
     const noteHtml = notes.length
-      ? `<div class="matrix-notes">${notes.map((note) => `<div data-katex="${esc(note)}"></div>`).join("")}</div>`
+      ? `<div class="matrix-notes"><span class="matrix-notes-label">化簡式</span><div class="matrix-notes-formula" data-katex="${esc(`\\begin{gathered}${notes.join("\\\\")}\\end{gathered}`)}"></div></div>`
       : "";
     return `<div class="matrix-figure" data-matrix-figure>
       <div class="matrix-toolbar">
