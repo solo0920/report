@@ -1,0 +1,201 @@
+{
+  "generated_at": "2026-12-10T17:41:45+08:00",
+  "checkpoint": 1000,
+  "snapshot_id": "clean_full-20261210T174102+0800-0dea6936",
+  "coverage": {
+    "stocks": 1019,
+    "universe_total": 2218,
+    "delisted": 102,
+    "delisted_ratio": 0.10009813542688911,
+    "shares": 332,
+    "shares_missing": 687,
+    "shares_ratio": 0.3258096172718351,
+    "actions_checked": 307,
+    "actions_ratio": 0.3012757605495584,
+    "industry": {
+      "full": {
+        "電子": 0.4017,
+        "其他": 0.2507,
+        "傳產": 0.1623,
+        "生技": 0.0717,
+        "消費運輸": 0.0469,
+        "營建": 0.0401,
+        "金融": 0.0212,
+        "能源": 0.0054
+      },
+      "sample": {
+        "電子": 0.3739,
+        "其他": 0.262,
+        "傳產": 0.1894,
+        "生技": 0.0687,
+        "消費運輸": 0.0432,
+        "營建": 0.0383,
+        "金融": 0.0196,
+        "能源": 0.0049
+      },
+      "diff_pp": {
+        "電子": -2.78,
+        "其他": 1.13,
+        "傳產": 2.71,
+        "生技": -0.3,
+        "消費運輸": -0.37,
+        "營建": -0.19,
+        "金融": -0.16,
+        "能源": -0.05
+      }
+    }
+  },
+  "readiness": {
+    "snapshot_id": "clean_full-20261210T174102+0800-0dea6936",
+    "data_ready": false,
+    "model_validated": false,
+    "model_ready": false,
+    "data_checks": [
+      {
+        "id": "snapshot_complete",
+        "label": "snapshot 是否 complete",
+        "value": "incomplete",
+        "threshold": "complete",
+        "pass": false
+      },
+      {
+        "id": "gap_affected_stock_month_ratio",
+        "label": "未解決 flags 影響的股票月份比例",
+        "value": 0.0005805217400789755,
+        "threshold": 0.01,
+        "pass": true
+      },
+      {
+        "id": "missing_shares_stock_ratio",
+        "label": "無股數股票占比",
+        "value": 0.6741903827281649,
+        "threshold": 0.1,
+        "pass": false
+      },
+      {
+        "id": "industry_share_gap_pp",
+        "label": "樣本產業占比最大差距",
+        "value": 2.7817278737353677,
+        "threshold": 5.0,
+        "pass": true
+      }
+    ],
+    "model_checks": [
+      {
+        "id": "validation_bias",
+        "label": "模型 bias 是否在驗收區間",
+        "value": 1.1909567994180366,
+        "threshold": [
+          0.8666388917818048,
+          1.1333611082181951
+        ],
+        "pass": false
+      },
+      {
+        "id": "holdout_unused",
+        "label": "2025–2026 holdout 是否未使用",
+        "value": true,
+        "threshold": true,
+        "pass": true
+      }
+    ],
+    "checks": [
+      {
+        "id": "snapshot_complete",
+        "label": "snapshot 是否 complete",
+        "value": "incomplete",
+        "threshold": "complete",
+        "pass": false
+      },
+      {
+        "id": "gap_affected_stock_month_ratio",
+        "label": "未解決 flags 影響的股票月份比例",
+        "value": 0.0005805217400789755,
+        "threshold": 0.01,
+        "pass": true
+      },
+      {
+        "id": "missing_shares_stock_ratio",
+        "label": "無股數股票占比",
+        "value": 0.6741903827281649,
+        "threshold": 0.1,
+        "pass": false
+      },
+      {
+        "id": "industry_share_gap_pp",
+        "label": "樣本產業占比最大差距",
+        "value": 2.7817278737353677,
+        "threshold": 5.0,
+        "pass": true
+      },
+      {
+        "id": "validation_bias",
+        "label": "模型 bias 是否在驗收區間",
+        "value": 1.1909567994180366,
+        "threshold": [
+          0.8666388917818048,
+          1.1333611082181951
+        ],
+        "pass": false
+      },
+      {
+        "id": "holdout_unused",
+        "label": "2025–2026 holdout 是否未使用",
+        "value": true,
+        "threshold": true,
+        "pass": true
+      }
+    ],
+    "warnings": [],
+    "missing_shares": {
+      "count": 687,
+      "delisted": 26,
+      "delisted_share": 0.03784570596797671
+    },
+    "industry_detail": {
+      "full": {
+        "電子": 0.4017,
+        "其他": 0.2507,
+        "傳產": 0.1623,
+        "生技": 0.0717,
+        "消費運輸": 0.0469,
+        "營建": 0.0401,
+        "金融": 0.0212,
+        "能源": 0.0054
+      },
+      "sample": {
+        "電子": 0.3739,
+        "其他": 0.262,
+        "傳產": 0.1894,
+        "生技": 0.0687,
+        "消費運輸": 0.0432,
+        "營建": 0.0383,
+        "金融": 0.0196,
+        "能源": 0.0049
+      },
+      "diff_pp": {
+        "電子": -2.78,
+        "其他": 1.13,
+        "傳產": 2.71,
+        "生技": -0.3,
+        "消費運輸": -0.37,
+        "營建": -0.19,
+        "金融": -0.16,
+        "能源": -0.05
+      }
+    },
+    "affected_stock_months": 39,
+    "total_stock_months": 67180.9465648855
+  },
+  "bias_record_only": true,
+  "model": {
+    "bias": 1.1909567994180366,
+    "lower": 0.8666388917818048,
+    "upper": 1.1333611082181951,
+    "cap_bias": 1.035469510513745,
+    "bias_2019_2022": 1.3185012171288844,
+    "bias_2023_2024": 0.7510511867664302,
+    "mean_obs": 622.0458015267176
+  },
+  "note": "checkpoint 診斷；bias 僅供紀錄，不得用於調參；2025–2026 holdout 未使用。"
+}
