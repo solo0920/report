@@ -105,6 +105,7 @@
 - 顯示 `config/full_universe_candidates.csv` 全部 2,218 檔的：
   - 日行情、法人、估值、月營收、財報快取
   - 最新本地日期、官方 expected 日期、狀態（最新／待更新／缺資料／待重建／未檢查／下市）
+- 狀態以 tab 整合顯示：全部／待更新／缺資料／最新／未檢查／下市；tab 上附數量 badge，點選直接列出該狀態。
 - 顏色：最新＝綠色；待更新／待重建＝灰色；缺資料＝紅色；未檢查＝中性。
 - 「檢查更新」只打 TWSE／TPEx OpenAPI，不消耗 FinMind 額度：
   - TWSE `STOCK_DAY_ALL`

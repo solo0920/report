@@ -899,6 +899,26 @@
         <span>i</span>
         <p><strong>資料源限制：</strong>TWSE／TPEx OpenAPI 多為最新快照；FinMind 免費層有請求上限；MOPS 網站不得自動化 bulk 抓取，缺資料不一定能自動補齊。</p>
       </div>`;
+    const tabs = [
+      ["all", "全部", summary.total],
+      ["stale", "待更新", summary.stale],
+      ["missing", "缺資料", summary.missing],
+      ["latest", "最新", summary.latest],
+      ["unknown", "未檢查", summary.unknown],
+      ["delisted", "下市", summary.delisted],
+    ];
+    const activeTab = state.historyGroup === "delisted"
+      ? "delisted"
+      : state.historyStatus === "all" && state.historyGroup === "all"
+        ? "all"
+        : state.historyStatus;
+    const sourceHelp = `
+      <details class="history-source-help">
+        <summary>資料來源與限制</summary>
+        <p><strong>官方：</strong>TWSE ${esc(sources.twse_price_date || "未取得")} · TPEx ${esc(sources.tpex_price_date || "未取得")} · 月營收 ${esc(sources.twse_revenue_month || "未取得")}。</p>
+        <p><strong>本地：</strong>clean_full 最新日行情 ${esc(sources.finmind_local_latest || "未取得")}；FinMind 遠端未檢查，避免消耗額度。</p>
+        <p>OpenAPI 多為最新快照；FinMind 免費層有請求上限；MOPS 網站不得自動化 bulk 抓取，缺資料不一定能自動補齊。</p>
+      </details>`;
     root.innerHTML = `
       <div class="history-shell">
         <section class="history-hero">
@@ -923,31 +943,14 @@
         ${checkPanel}
         ${errors.length ? `<div class="config-banner history-banner warn"><span>!</span><div><strong>部分來源檢查失敗：</strong>${errors.map((item) => esc(item)).join(" · ")}</div></div>` : ""}
 
-        <div class="history-sources">
-          ${sourceCard("TWSE 行情", sources.twse_price_date, sources.twse_price_date ? "官方 OpenAPI 最新交易日" : "未取得", sources.twse_price_date ? "ok" : "warn")}
-          ${sourceCard("TPEx 行情", sources.tpex_price_date, sources.tpex_price_date ? "官方 OpenAPI 最新交易日" : "未取得", sources.tpex_price_date ? "ok" : "warn")}
-          ${sourceCard("TWSE 月營收", sources.twse_revenue_month, sources.twse_revenue_month ? "上市公司最新資料年月" : "未取得", sources.twse_revenue_month ? "ok" : "warn")}
-          ${sourceCard("FinMind 本地", sources.finmind_local_latest, "clean_full 最新日行情；不代表遠端額度可用", sources.finmind_local_latest ? "ok" : "warn")}
-          ${sourceCard("FinMind 遠端", "未檢查", "檢查按鈕不消耗 FinMind 額度", "neutral")}
-        </div>
-        ${sourceLimitNote}
-
-        <div class="history-summary">
-          ${[
-            ["全部", summary.total, "total"],
-            ["最新", summary.latest, "latest"],
-            ["待更新", summary.stale, "stale"],
-            ["缺資料", summary.missing, "missing"],
-            ["未檢查", summary.unknown, "unknown"],
-            ["下市", summary.delisted, "delisted"],
-          ].map(([label, value, tone]) => `<div class="history-stat ${tone}"><span>${label}</span><strong>${Number(value || 0).toLocaleString()}</strong></div>`).join("")}
-        </div>
-        <p class="faint history-summary-note">「最新」包含已下市且資料完整的標的；下市總數另計。</p>
-
         <section class="panel history-panel">
           <div class="panel-head">
             <div><h3>標的資料狀態</h3><p>${day ? `指定日 ${esc(day)} 的覆蓋；勾選代表該資料集在該日有資料。` : "預設把缺資料與待更新排前面；可依市場、狀態、日期篩選。"}</p></div>
             <span class="mono">${total.toLocaleString()} / ${Number(summary.total || 0).toLocaleString()}</span>
+          </div>
+
+          <div class="history-tabs" role="tablist" aria-label="資料狀態">
+            ${tabs.map(([key, label, value]) => `<button type="button" role="tab" aria-selected="${activeTab === key}" class="history-tab ${activeTab === key ? "active" : ""}" data-history-tab="${key}">${esc(label)}<span class="history-tab-count">${Number(value || 0).toLocaleString()}</span></button>`).join("")}
           </div>
 
           <div class="history-filters">
@@ -964,13 +967,6 @@
               <option value="all" ${state.historyGroup === "all" ? "selected" : ""}>全部股票</option>
               <option value="current" ${state.historyGroup === "current" ? "selected" : ""}>現行</option>
               <option value="delisted" ${state.historyGroup === "delisted" ? "selected" : ""}>下市</option>
-            </select>
-            <select id="history-status" class="filter-select">
-              <option value="all" ${state.historyStatus === "all" ? "selected" : ""}>全部狀態</option>
-              <option value="latest" ${state.historyStatus === "latest" ? "selected" : ""}>最新</option>
-              <option value="stale" ${state.historyStatus === "stale" ? "selected" : ""}>待更新</option>
-              <option value="missing" ${state.historyStatus === "missing" ? "selected" : ""}>缺資料</option>
-              <option value="unknown" ${state.historyStatus === "unknown" ? "selected" : ""}>未檢查</option>
             </select>
             <input id="history-day" class="filter-select history-day" type="date" value="${esc(state.historyDay)}" title="查詢特定日期的資料覆蓋" />
             <select id="history-coverage" class="filter-select ${day ? "" : "hidden"}" ${day ? "" : "hidden"}>
@@ -1027,6 +1023,7 @@
             </div>
           </div>
           <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；FinMind 免費層約 300 次請求，更新每批 ${batch} 檔，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
+          ${sourceHelp}
         </section>
       </div>`;
   }
@@ -2825,6 +2822,21 @@
         startHistoryUpdate();
         return;
       }
+      const historyTab = event.target.closest("[data-history-tab]");
+      if (historyTab) {
+        event.preventDefault();
+        if (historyTab.dataset.historyTab === "delisted") {
+          state.historyGroup = "delisted";
+          state.historyStatus = "all";
+        } else {
+          state.historyGroup = "all";
+          state.historyStatus = historyTab.dataset.historyTab;
+        }
+        state.historyOffset = 0;
+        state.history = null;
+        loadHistory().catch((error) => showToast(`載入失敗：${error.message}`, true));
+        return;
+      }
       const historyFocus = event.target.closest("[data-history-focus]");
       if (historyFocus) {
         event.preventDefault();
@@ -2943,7 +2955,6 @@
       const historyFilter = {
         "history-market": "historyMarket",
         "history-group": "historyGroup",
-        "history-status": "historyStatus",
         "history-coverage": "historyCoverage",
         "history-sort": "historySort",
       }[event.target.id];
