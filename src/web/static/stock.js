@@ -30,6 +30,8 @@
     smaKeys: [],
     pivotMarkers: [],
     technicalRows: [],
+    indicatorRows: [],
+    pivotRows: [],
     volumeVisible: true,
     volumeSeries: [],
     quickOpen: false,
@@ -700,7 +702,9 @@
       svg.setAttribute("height", String(height));
       svg.innerHTML = "";
       const timeScale = priceChart.timeScale();
+      const palette = state.colors?.ema || DEFAULT_COLORS.ema;
       for (const pair of pairPoints) {
+        const style = { ...pair.style, up: palette.up, down: palette.down };
         const coords = pair.points.map((point) => {
           const x = timeScale.timeToCoordinate(point.time);
           const yShort = candle.priceToCoordinate(point.short);
@@ -724,8 +728,8 @@
           const bottom = [...segment.points].reverse().map((point) => `L ${point.x} ${point.yLong}`).join(" ");
           const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
           path.setAttribute("d", `M ${segment.points[0].x} ${segment.points[0].yShort} ${top} ${bottom} Z`);
-          path.setAttribute("fill", segment.relation ? pair.style.up : pair.style.down);
-          path.setAttribute("fill-opacity", String(pair.style.fill));
+          path.setAttribute("fill", segment.relation ? style.up : style.down);
+          path.setAttribute("fill-opacity", String(style.fill));
           svg.appendChild(path);
         }
       }
@@ -747,9 +751,24 @@
     };
   }
 
+  function buildPivotMarkers(rows, pivots, colors) {
+    const valid = new Set(rows.map((row) => iso(row.date)));
+    return pivots
+      .filter((pivot) => valid.has(iso(pivot.date)))
+      .map((pivot) => ({
+        time: iso(pivot.date),
+        position: pivot.type === "high" ? "aboveBar" : "belowBar",
+        color: pivot.type === "high" ? colors.pivots.high : colors.pivots.low,
+        shape: pivot.type === "high" ? "arrowDown" : "arrowUp",
+        text: num(pivot.price, 2),
+      }));
+  }
+
   function drawTechnicals(rows, indicators, pivots = []) {
     destroyCharts();
     state.technicalRows = rows;
+    state.indicatorRows = indicators;
+    state.pivotRows = pivots;
     state.seriesTabs = new Map();
     state.pivotPrimitive = null;
     state.seriesGroups = { sma: [], bollinger: [], kd: [], rsi: [], macd: [] };
@@ -808,16 +827,7 @@
     });
     state.candleSeries = candle;
     state.markerPrimitive = null;
-    const valid = new Set(rows.map((row) => iso(row.date)));
-    state.pivotMarkers = pivots
-      .filter((pivot) => valid.has(iso(pivot.date)))
-      .map((pivot) => ({
-        time: iso(pivot.date),
-        position: pivot.type === "high" ? "aboveBar" : "belowBar",
-        color: pivot.type === "high" ? colors.pivots.high : colors.pivots.low,
-        shape: pivot.type === "high" ? "arrowDown" : "arrowUp",
-        text: num(pivot.price, 2),
-      }));
+    state.pivotMarkers = buildPivotMarkers(rows, pivots, colors);
     if (state.pivotMarkers.length) {
       state.pivotPrimitive = LightweightCharts.createSeriesMarkers(
         candle,
@@ -1290,6 +1300,56 @@
     }
   }
 
+  function applyColorsOnly() {
+    if (!state.charts.price) return;
+    const colors = readColors();
+    const groups = state.seriesGroups || {};
+    const rows = state.technicalRows || [];
+    const indicatorByDate = new Map((state.indicatorRows || []).map((row) => [iso(row.date), row]));
+    (groups.sma || []).forEach((series, index) => {
+      series.applyOptions({ color: colors.sma[index] || DEFAULT_COLORS.sma[index] });
+    });
+    const boll = groups.bollinger || [];
+    [colors.boll.upper, colors.boll.middle, colors.boll.lower].forEach((color, index) => {
+      boll[index]?.applyOptions({ color });
+    });
+    if (state.emaCloud) {
+      state.emaCloud.lines.forEach((series, index) => {
+        series.applyOptions({ color: index % 2 === 0 ? colors.ema.short : colors.ema.long });
+      });
+      state.emaCloud.redraw?.();
+    }
+    const kd = groups.kd || [];
+    kd[0]?.applyOptions({ color: colors.kd.k });
+    kd[1]?.applyOptions({ color: colors.kd.d });
+    groups.rsi?.[0]?.applyOptions({ color: colors.rsi });
+    const macd = groups.macd || [];
+    macd[1]?.applyOptions({ color: colors.macd.macd });
+    macd[2]?.applyOptions({ color: colors.macd.signal });
+    macd[0]?.setData(rows.map((row) => {
+      const value = indicatorByDate.get(iso(row.date))?.histogram;
+      return value === null || value === undefined ? null : {
+        time: iso(row.date), value,
+        color: value >= 0 ? colors.macd.up : colors.macd.down,
+      };
+    }).filter(Boolean));
+    const [volume, volumeMa] = state.volumeSeries || [];
+    volume?.setData(rows.map((row) => ({
+      time: iso(row.date), value: row.volume,
+      color: row.close >= row.open
+        ? withAlpha(colors.volume.up, "6b")
+        : withAlpha(colors.volume.down, "6b"),
+    })));
+    volumeMa?.applyOptions({ color: colors.volume.ma });
+    if (state.pivotPrimitive) {
+      state.pivotPrimitive.setMarkers(
+        state.pivots ? buildPivotMarkers(rows, state.pivotRows || [], colors) : [],
+      );
+    }
+    renderLegend();
+    $("#param-status").textContent = "已套用";
+  }
+
   async function loadTechnical() {
     // 一次抓齊所有指標；toggle 只切換 series 可見性，不重建整張圖。
     const names = new Set(["sma", "bollinger", "ema_clouds", "kd", "rsi", "macd", "volume_ma"]);
@@ -1729,8 +1789,16 @@
     if (applyButton) applyButton.addEventListener("click", () => applyParams());
     const settingsBody = $(".indicator-modal-body");
     if (settingsBody) {
-      settingsBody.addEventListener("input", scheduleLiveApply);
-      settingsBody.addEventListener("change", scheduleLiveApply);
+      const onSettingChange = (event) => {
+        if (event.target.type === "color") {
+          clearTimeout(state.settingsTimer);
+          state.settingsTimer = setTimeout(applyColorsOnly, 80);
+          return;
+        }
+        scheduleLiveApply();
+      };
+      settingsBody.addEventListener("input", onSettingChange);
+      settingsBody.addEventListener("change", onSettingChange);
     }
     const resetButton = $("#param-reset");
     if (resetButton) resetButton.addEventListener("click", resetParams);
