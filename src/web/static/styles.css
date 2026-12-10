@@ -1185,8 +1185,8 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .matrix-katex .katex { font-size: 16px; color: var(--teal); }
 .matrix-stage { position: relative; height: 560px; overflow: hidden; margin-top: 8px; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 50% 0%, rgba(94,234,212,.05), transparent 60%); }
 .matrix-stage.dragging { cursor: grabbing; }
-.matrix-canvas { position: absolute; top: 0; left: 0; width: 100%; transform-origin: 0 0; will-change: transform; }
-.matrix-svg { display: block; width: 100%; height: auto; }
+.matrix-canvas { position: absolute; inset: 0; }
+.matrix-svg { display: block; width: 100%; height: 100%; }
 .matrix-svg .matrix-value { font-family: var(--mono); font-size: 12px; fill: #e2e8f0; }
 .matrix-svg .matrix-title { font-size: 17px; fill: var(--teal); font-weight: 700; }
 .matrix-svg .matrix-dims { font-size: 11.5px; fill: var(--faint); }

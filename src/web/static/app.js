@@ -2805,34 +2805,47 @@
   function initMatrixViewer(root) {
     if (!root || root.dataset.matrixBound === "1") return;
     const stage = root.querySelector(".matrix-stage");
-    const canvas = root.querySelector(".matrix-canvas");
+    const svg = root.querySelector("svg.matrix-svg");
     const label = root.querySelector("[data-matrix-zoom-label]");
-    if (!stage || !canvas) return;
+    if (!stage || !svg) return;
     root.dataset.matrixBound = "1";
-    const state = { scale: 1, tx: 0, ty: 0 };
+    const box = svg.viewBox.baseVal;
+    const baseW = box.width || 1680;
+    const baseH = box.height || 720;
+    if (!root.dataset.matrixBaseViewBox) {
+      root.dataset.matrixBaseViewBox = svg.getAttribute("viewBox") || `0 0 ${baseW} ${baseH}`;
+    }
+    const state = { x: 0, y: 0, w: baseW, h: baseH };
     const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
     const apply = () => {
-      canvas.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
-      if (label) label.textContent = `${Math.round(state.scale * 100)}%`;
+      svg.setAttribute("viewBox", `${state.x} ${state.y} ${state.w} ${state.h}`);
+      if (label) label.textContent = `${Math.round((baseW / state.w) * 100)}%`;
+    };
+    const metrics = () => {
+      const rect = svg.getBoundingClientRect();
+      const scale = Math.min(rect.width / state.w, rect.height / state.h);
+      const offsetX = (rect.width - state.w * scale) / 2;
+      const offsetY = (rect.height - state.h * scale) / 2;
+      return { rect, scale, offsetX, offsetY };
     };
     const center = () => {
-      canvas.style.transform = "none";
-      const stageRect = stage.getBoundingClientRect();
-      const canvasRect = canvas.getBoundingClientRect();
-      state.scale = 1;
-      state.tx = Math.max(0, (stageRect.width - canvasRect.width) / 2);
-      state.ty = Math.max(0, (stageRect.height - canvasRect.height) / 2);
+      state.x = 0;
+      state.y = 0;
+      state.w = baseW;
+      state.h = baseH;
       apply();
     };
     const zoomAt = (clientX, clientY, factor) => {
-      const rect = stage.getBoundingClientRect();
-      const next = clamp(state.scale * factor, 0.5, 4);
-      if (next === state.scale) return;
-      const x = clientX - rect.left;
-      const y = clientY - rect.top;
-      state.tx = x - (x - state.tx) * (next / state.scale);
-      state.ty = y - (y - state.ty) * (next / state.scale);
-      state.scale = next;
+      const { rect, scale, offsetX, offsetY } = metrics();
+      const svgX = state.x + (clientX - rect.left - offsetX) / scale;
+      const svgY = state.y + (clientY - rect.top - offsetY) / scale;
+      const nextW = clamp(state.w / factor, baseW / 4, baseW);
+      const nextH = baseH * (nextW / baseW);
+      if (nextW === state.w) return;
+      state.x = clamp(svgX - (svgX - state.x) * (nextW / state.w), 0, baseW - nextW);
+      state.y = clamp(svgY - (svgY - state.y) * (nextH / state.h), 0, baseH - nextH);
+      state.w = nextW;
+      state.h = nextH;
       apply();
     };
     stage.addEventListener("wheel", (event) => {
@@ -2842,14 +2855,22 @@
     let drag = null;
     stage.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, tx: state.tx, ty: state.ty };
+      const { scale } = metrics();
+      drag = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        startX: state.x,
+        startY: state.y,
+        scale,
+      };
       stage.setPointerCapture(event.pointerId);
       stage.classList.add("dragging");
     });
     stage.addEventListener("pointermove", (event) => {
       if (!drag || event.pointerId !== drag.id) return;
-      state.tx = drag.tx + event.clientX - drag.x;
-      state.ty = drag.ty + event.clientY - drag.y;
+      state.x = clamp(drag.startX - (event.clientX - drag.x) / drag.scale, 0, baseW - state.w);
+      state.y = clamp(drag.startY - (event.clientY - drag.y) / drag.scale, 0, baseH - state.h);
       apply();
     });
     const endDrag = (event) => {
@@ -2906,6 +2927,10 @@
     const clone = figure.cloneNode(true);
     clone.removeAttribute("data-matrix-bound");
     clone.querySelectorAll("[data-matrix-open]").forEach((button) => button.remove());
+    const cloneSvg = clone.querySelector("svg.matrix-svg");
+    if (cloneSvg) {
+      cloneSvg.setAttribute("viewBox", figure.dataset.matrixBaseViewBox || "0 0 1680 720");
+    }
     overlay.querySelector(".matrix-modal-body").appendChild(clone);
     document.body.appendChild(overlay);
     document.body.classList.add("matrix-modal-open");
@@ -2922,6 +2947,9 @@
   function openMatrixNewTab(figure) {
     const svg = figure.querySelector("svg.matrix-svg");
     if (!svg) return;
+    const baseViewBox = figure.dataset.matrixBaseViewBox || "0 0 1680 720";
+    const svgClone = svg.cloneNode(true);
+    svgClone.setAttribute("viewBox", baseViewBox);
     const katexNode = figure.querySelector(".matrix-katex");
     const katexHtml = katexNode
       ? (katexNode.dataset.katexRendered === "1" ? katexNode.innerHTML : esc(katexNode.textContent || ""))
@@ -2946,8 +2974,8 @@
   .matrix-tab-katex { padding: 10px 16px 0; }
   .matrix-tab-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 50% 0%, rgba(94,234,212,.05), transparent 60%); }
   .matrix-tab-stage.dragging { cursor: grabbing; }
-  .matrix-tab-canvas { position: absolute; top: 0; left: 0; width: 100%; transform-origin: 0 0; }
-  .matrix-tab-canvas svg { display: block; width: 100%; height: auto; }
+  .matrix-tab-canvas { position: absolute; inset: 0; }
+  .matrix-tab-canvas svg { display: block; width: 100%; height: 100%; }
   .matrix-tab-caption { margin: 0; padding: 8px 16px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 10px; line-height: 1.6; }
 </style>
 </head>
@@ -2964,40 +2992,49 @@
   </div>
   <div class="matrix-tab-katex matrix-katex">${katexHtml}</div>
   <div class="matrix-tab-stage" id="tab-stage">
-    <div class="matrix-tab-canvas" id="tab-canvas">${svg.outerHTML}</div>
+    <div class="matrix-tab-canvas" id="tab-canvas">${svgClone.outerHTML}</div>
   </div>
   <p class="matrix-tab-caption">${esc(caption)}</p>
 </div>
 <script>
 (() => {
   const stage = document.getElementById("tab-stage");
-  const canvas = document.getElementById("tab-canvas");
+  const svg = document.querySelector("#tab-canvas svg");
   const label = document.getElementById("tab-zoom-label");
-  let scale = 1;
-  let tx = 0;
-  let ty = 0;
+  const box = svg.viewBox.baseVal;
+  const baseW = box.width || 1680;
+  const baseH = box.height || 720;
+  const state = { x: 0, y: 0, w: baseW, h: baseH };
+  const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
   const apply = () => {
-    canvas.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + scale + ")";
-    label.textContent = Math.round(scale * 100) + "%";
+    svg.setAttribute("viewBox", state.x + " " + state.y + " " + state.w + " " + state.h);
+    label.textContent = Math.round((baseW / state.w) * 100) + "%";
+  };
+  const metrics = () => {
+    const rect = svg.getBoundingClientRect();
+    const scale = Math.min(rect.width / state.w, rect.height / state.h);
+    const offsetX = (rect.width - state.w * scale) / 2;
+    const offsetY = (rect.height - state.h * scale) / 2;
+    return { rect: rect, scale: scale, offsetX: offsetX, offsetY: offsetY };
   };
   const center = () => {
-    canvas.style.transform = "none";
-    const stageRect = stage.getBoundingClientRect();
-    const canvasRect = canvas.getBoundingClientRect();
-    scale = 1;
-    tx = Math.max(0, (stageRect.width - canvasRect.width) / 2);
-    ty = Math.max(0, (stageRect.height - canvasRect.height) / 2);
+    state.x = 0;
+    state.y = 0;
+    state.w = baseW;
+    state.h = baseH;
     apply();
   };
   const zoomAt = (clientX, clientY, factor) => {
-    const rect = stage.getBoundingClientRect();
-    const next = Math.min(4, Math.max(0.5, scale * factor));
-    if (next === scale) return;
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
-    tx = x - (x - tx) * (next / scale);
-    ty = y - (y - ty) * (next / scale);
-    scale = next;
+    const view = metrics();
+    const svgX = state.x + (clientX - view.rect.left - view.offsetX) / view.scale;
+    const svgY = state.y + (clientY - view.rect.top - view.offsetY) / view.scale;
+    const nextW = clamp(state.w / factor, baseW / 4, baseW);
+    const nextH = baseH * (nextW / baseW);
+    if (nextW === state.w) return;
+    state.x = clamp(svgX - (svgX - state.x) * (nextW / state.w), 0, baseW - nextW);
+    state.y = clamp(svgY - (svgY - state.y) * (nextH / state.h), 0, baseH - nextH);
+    state.w = nextW;
+    state.h = nextH;
     apply();
   };
   stage.addEventListener("wheel", (event) => {
@@ -3007,14 +3044,22 @@
   let drag = null;
   stage.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, tx: tx, ty: ty };
+    const view = metrics();
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      startX: state.x,
+      startY: state.y,
+      scale: view.scale,
+    };
     stage.setPointerCapture(event.pointerId);
     stage.classList.add("dragging");
   });
   stage.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.id) return;
-    tx = drag.tx + event.clientX - drag.x;
-    ty = drag.ty + event.clientY - drag.y;
+    state.x = clamp(drag.startX - (event.clientX - drag.x) / drag.scale, 0, baseW - state.w);
+    state.y = clamp(drag.startY - (event.clientY - drag.y) / drag.scale, 0, baseH - state.h);
     apply();
   });
   const end = (event) => {
