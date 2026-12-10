@@ -2638,11 +2638,12 @@
 
   const transposeMatrix = (matrix) => (matrix.length ? matrix[0].map((_, column) => matrix.map((row) => row[column])) : []);
 
-  function svgMatrixBlock({ x, y, values, title, dims, cellW = 58, cellH = 26, accent = "#5eead4", truncatedRows = false, truncatedCols = false }) {
+  function svgMatrixBlock({ x, y, values, title, dims, cellW = 58, cellH = 26, accent = "#5eead4", truncatedRows = false, truncatedCols = false, titleY = null }) {
     const rows = values.length;
     const cols = values[0]?.length || 1;
     const gridW = cols * cellW;
     const gridH = rows * cellH;
+    const labelY = titleY === null ? y : titleY;
     const cells = values.map((row, rowIndex) => row.map((value, columnIndex) => {
       const cellX = x + columnIndex * cellW;
       const cellY = y + rowIndex * cellH;
@@ -2652,8 +2653,8 @@
     const rowDots = truncatedRows ? `<text x="${x + gridW / 2}" y="${y + gridH + 18}" text-anchor="middle" class="matrix-ellipsis">⋮</text>` : "";
     const colDots = truncatedCols ? `<text x="${x + gridW + 17}" y="${y + gridH / 2 + 4}" text-anchor="middle" class="matrix-ellipsis">…</text>` : "";
     return `<g class="matrix-block">
-      <text x="${x + gridW / 2}" y="${y - 32}" text-anchor="middle" class="matrix-title">${esc(title)}</text>
-      <text x="${x + gridW / 2}" y="${y - 14}" text-anchor="middle" class="matrix-dims">${esc(dims)}</text>
+      <text x="${x + gridW / 2}" y="${labelY - 32}" text-anchor="middle" class="matrix-title">${esc(title)}</text>
+      <text x="${x + gridW / 2}" y="${labelY - 14}" text-anchor="middle" class="matrix-dims">${esc(dims)}</text>
       <path d="M ${x - 7} ${y} h -5 v ${gridH} h 5" fill="none" stroke="${accent}" stroke-width="1.4"/>
       <path d="M ${x + gridW + 7} ${y} h 5 v ${gridH} h -5" fill="none" stroke="${accent}" stroke-width="1.4"/>
       ${cells}${rowDots}${colDots}
@@ -2712,27 +2713,27 @@
     const y1 = 150;
     const y2 = 460;
     const factorBlocks = [
-      svgMatrixBlock({ x: 90, y: y1, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
-      svgOperator(340, y1 + 60),
+      svgMatrixBlock({ x: 90, y: y1 + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
+      svgOperator(363, y1 + 60),
       svgMatrixBlock({ x: 380, y: y1, values: xValues, title: "X", dims: "N×K · 列個股／欄因子", truncatedRows: true, truncatedCols: true }),
-      svgOperator(636, y1 + 60),
+      svgOperator(644, y1 + 60),
       svgMatrixBlock({ x: 676, y: y1, values: fValues, title: "F", dims: "K×K · 列／欄因子", truncatedRows: true, truncatedCols: true }),
-      svgOperator(932, y1 + 60),
+      svgOperator(940, y1 + 60),
       svgMatrixBlock({ x: 972, y: y1, values: xtValues, title: "Xᵀ", dims: "K×N · 列因子／欄個股", truncatedRows: true, truncatedCols: true }),
-      svgOperator(1228, y1 + 60),
+      svgOperator(1236, y1 + 60),
       svgMatrixBlock({ x: 1268, y: y1, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
-      svgOperator(1360, y1 + 60, "="),
-      svgResultBox({ x: 1395, y: y1 - 10, width: 235, label: "wᵀXFXᵀw", value: fmtSmall(steps.factor_variance), sub: "共同因子變異" }),
+      svgOperator(1367, y1 + 60, "="),
+      svgResultBox({ x: 1395, y: y1 + 6, width: 235, label: "wᵀXFXᵀw", value: fmtSmall(steps.factor_variance), sub: "共同因子變異" }),
     ].join("");
     const specificBlocks = [
       `<text x="90" y="${y2 + 60}" class="matrix-row-label">特異風險</text>`,
-      svgMatrixBlock({ x: 380, y: y2, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
-      svgOperator(636, y2 + 60),
+      svgMatrixBlock({ x: 380, y: y2 + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
+      svgOperator(656, y2 + 60),
       svgMatrixBlock({ x: 676, y: y2, values: dValues, title: "D", dims: "N×N · 對角 d_i", truncatedRows: true, truncatedCols: true }),
-      svgOperator(932, y2 + 60),
+      svgOperator(940, y2 + 60),
       svgMatrixBlock({ x: 972, y: y2, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
-      svgOperator(1060, y2 + 60, "="),
-      svgResultBox({ x: 1095, y: y2 - 10, width: 235, label: "wᵀDw", value: fmtSmall(steps.specific_variance), sub: "特異變異" }),
+      svgOperator(1069, y2 + 60, "="),
+      svgResultBox({ x: 1095, y: y2 + 6, width: 235, label: "wᵀDw", value: fmtSmall(steps.specific_variance), sub: "特異變異" }),
     ].join("");
     const summary = `<rect x="90" y="628" width="1540" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
       <text x="110" y="653" class="matrix-summary">σ²ₚ = ${fmtSmall(steps.factor_variance)} + ${fmtSmall(steps.specific_variance)} = ${fmtSmall(steps.total_variance)}</text>
@@ -2754,12 +2755,12 @@
     const y = 280;
     const blocks = [
       svgMatrixBlock({ x: 90, y, values: sample, title: "S", dims: "N×N · 樣本 covariance", truncatedRows: true, truncatedCols: true }),
-      svgOperator(370, y + 60, "× (1−δ)"),
-      svgMatrixBlock({ x: 420, y, values: identity, title: "I", dims: "N×N · 單位矩陣", truncatedRows: true, truncatedCols: true }),
-      svgOperator(700, y + 60, "× δμ"),
-      svgOperator(790, y + 60, "="),
-      svgMatrixBlock({ x: 820, y, values: lw, title: "Σ_LW", dims: "N×N · 收縮後", truncatedRows: true, truncatedCols: true }),
-      svgResultBox({ x: 1090, y: y - 10, width: 250, label: "wᵀΣ_LWw", value: fmtSmall(steps.lw_variance), sub: `δ=${fmtSmall(example.shrinkage, 4)} · μ=${fmtSmall(example.mu, 6)}` }),
+      svgOperator(390, y + 60, "× (1−δ)"),
+      svgMatrixBlock({ x: 450, y, values: identity, title: "I", dims: "N×N · 單位矩陣", truncatedRows: true, truncatedCols: true }),
+      svgOperator(730, y + 60, "× δμ"),
+      svgOperator(800, y + 60, "="),
+      svgMatrixBlock({ x: 840, y, values: lw, title: "Σ_LW", dims: "N×N · 收縮後", truncatedRows: true, truncatedCols: true }),
+      svgResultBox({ x: 1100, y: y + 6, width: 250, label: "wᵀΣ_LWw", value: fmtSmall(steps.lw_variance), sub: `δ=${fmtSmall(example.shrinkage, 4)} · μ=${fmtSmall(example.mu, 6)}` }),
     ].join("");
     const summary = `<rect x="90" y="600" width="1280" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
       <text x="110" y="625" class="matrix-summary">Σ_LW = ${fmtSmall(steps.one_minus_delta)}·S + ${fmtSmall(steps.delta_mu)}·I</text>
@@ -2778,11 +2779,11 @@
     const returns = vector.map((row) => pct(row.return, 2, true));
     const y = 280;
     const blocks = [
-      svgMatrixBlock({ x: 260, y, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 76, truncatedCols: true }),
-      svgOperator(620, y + 60),
+      svgMatrixBlock({ x: 260, y: y + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 76, truncatedCols: true }),
+      svgOperator(617, y + 60),
       svgMatrixBlock({ x: 670, y, values: returns.map((value) => [value]), title: "r_t", dims: "N×1 · 最近一個月", cellW: 84, truncatedRows: true }),
-      svgOperator(810, y + 60, "="),
-      svgResultBox({ x: 850, y: y - 10, width: 250, label: "wᵀr_t（最近月）", value: pct((example.monthly_returns || []).slice(-1)[0]?.return, 2, true), sub: "單月組合報酬" }),
+      svgOperator(806, y + 60, "="),
+      svgResultBox({ x: 850, y: y + 6, width: 250, label: "wᵀr_t（最近月）", value: pct((example.monthly_returns || []).slice(-1)[0]?.return, 2, true), sub: "單月組合報酬" }),
     ].join("");
     const summary = `<rect x="260" y="600" width="840" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
       <text x="280" y="625" class="matrix-summary">σ = std(wᵀr_t, t−59…t) = ${pct(example.steps?.std, 2)}／月</text>
