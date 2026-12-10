@@ -15,6 +15,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date as date_cls
 from datetime import datetime
 from functools import lru_cache
@@ -64,7 +65,7 @@ def _fetch_json(url: str) -> Any:
         url,
         headers={"User-Agent": "surp-flow-console/1.0", "Accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with urllib.request.urlopen(request, timeout=12) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -178,26 +179,34 @@ def _source_check() -> dict[str, Any]:
         "errors": [],
     }
 
-    try:
-        rows = _fetch_json(SOURCES["twse_price"])
-        dates = [_roc_date(row.get("Date")) for row in rows if isinstance(row, dict)]
-        result["twse_price_date"] = max((value for value in dates if value), default=None)
-    except Exception as exc:  # noqa: BLE001 - 檢查失敗要回報，不中斷其他來源
-        result["errors"].append(f"TWSE 行情：{exc}")
-
-    try:
-        rows = _fetch_json(SOURCES["tpex_price"])
-        dates = [_roc_date(row.get("Date")) for row in rows if isinstance(row, dict)]
-        result["tpex_price_date"] = max((value for value in dates if value), default=None)
-    except Exception as exc:  # noqa: BLE001
-        result["errors"].append(f"TPEx 行情：{exc}")
-
-    try:
-        rows = _fetch_json(SOURCES["twse_revenue"])
-        months = [_roc_month(row.get("資料年月")) for row in rows if isinstance(row, dict)]
-        result["twse_revenue_month"] = max((value for value in months if value), default=None)
-    except Exception as exc:  # noqa: BLE001
-        result["errors"].append(f"TWSE 月營收：{exc}")
+    jobs = {
+        "twse_price": ("TWSE 行情", SOURCES["twse_price"], "date"),
+        "tpex_price": ("TPEx 行情", SOURCES["tpex_price"], "date"),
+        "twse_revenue": ("TWSE 月營收", SOURCES["twse_revenue"], "month"),
+    }
+    targets = {
+        "twse_price": "twse_price_date",
+        "tpex_price": "tpex_price_date",
+        "twse_revenue": "twse_revenue_month",
+    }
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        futures = {
+            pool.submit(_fetch_json, url): (key, label, kind)
+            for key, (label, url, kind) in jobs.items()
+        }
+        for future in as_completed(futures):
+            key, label, kind = futures[future]
+            try:
+                rows = future.result()
+                values = [
+                    _roc_date(row.get("Date")) if kind == "date" else _roc_month(row.get("資料年月"))
+                    for row in rows if isinstance(row, dict)
+                ]
+                result[targets[key]] = max(
+                    (value for value in values if value), default=None
+                )
+            except Exception as exc:  # noqa: BLE001 - 單一來源失敗不中斷其他來源
+                result["errors"].append(f"{label}：{exc}")
 
     prices = _table("daily_prices")
     local_latest = _iso_date(prices["date"].max()) if not prices.empty else None

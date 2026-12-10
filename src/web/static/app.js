@@ -128,6 +128,7 @@
     historyLimit: 100,
     historyBatch: 55,
     historyChecking: false,
+    historyCheckResult: null,
     historyTimer: null,
     indicators: null,
     strategies: null,
@@ -823,7 +824,17 @@
 
   function historyStatusPill(row) {
     const group = row.status_group || "unknown";
-    return `<span class="history-status ${esc(group)}" title="${esc(row.status || "")}">${esc(HISTORY_STATUS_LABELS[row.status] || row.status_label || row.status)}</span>`;
+    const reason = {
+      missing: "尚未抓取，或資料源沒有這檔資料。可按上方「回補缺資料」再試；若是下市股，可能永遠沒有 FinMind 資料。",
+      delisted_missing: "下市股可能沒有 FinMind 歷史資料；不一定是程式錯誤，需另找官方或授權來源。",
+      stale: `本地資料落後官方日期（本地 ${row.last_price_date || "—"}，官方 ${row.expected_price_date || "—"}）。按上方「更新資料」下載。`,
+      pending_build: "原始快取已下載，但 clean table 尚未重建。",
+      delisted_partial: "下市股只有部分資料；缺的日期可能不存在於資料源。",
+      unknown: "尚未檢查官方日期，先按「檢查更新」。",
+      latest: "本地資料已達官方最新日期。",
+      delisted: "下市股資料已完整。",
+    }[group] || row.status || "未知狀態";
+    return `<span class="history-status ${esc(group)}" title="${esc(reason)}">${esc(HISTORY_STATUS_LABELS[row.status] || row.status_label || row.status)}</span>`;
   }
 
   function historyDateCell(value, expected, kind = "date") {
@@ -854,12 +865,40 @@
     const checked = payload.checked_at;
     const batch = Number(state.historyBatch || 55);
     const sourceCard = (label, value, note, tone = "") => `
-      <div class="history-source ${tone}">
+      <div class="history-source ${tone}" title="${esc(note || "")}">
         <span class="source-dot"></span>
         <div><strong>${esc(label)}</strong><small>${esc(note || "")}</small></div>
         <b>${esc(value || "—")}</b>
       </div>`;
 
+    const checkResult = state.historyCheckResult;
+    const checkSources = checkResult?.sources || checkResult || {};
+    const checkPanel = checkResult ? `
+      <section class="history-check-result">
+        <div class="history-check-result-head">
+          <div><span class="stage-badge done">CHECK COMPLETE</span><strong>官方來源已檢查</strong></div>
+          <span class="faint">${checked ? esc(fmtDate(checked, true)) : ""}</span>
+        </div>
+        <div class="history-check-result-grid">
+          <div><span>TWSE 行情</span><b>${esc(checkSources.twse_price_date || "未取得")}</b></div>
+          <div><span>TPEx 行情</span><b>${esc(checkSources.tpex_price_date || "未取得")}</b></div>
+          <div><span>月營收</span><b>${esc(checkSources.twse_revenue_month || "未取得")}</b></div>
+          <div><span>待更新</span><b class="warn">${Number(summary.stale || 0).toLocaleString()}</b></div>
+          <div><span>缺資料</span><b class="warn">${Number(summary.missing || 0).toLocaleString()}</b></div>
+          <div><span>未檢查</span><b>${Number(summary.unknown || 0).toLocaleString()}</b></div>
+        </div>
+        <p class="history-check-next"><strong>下一步：</strong>${summary.missing ? "先查看缺資料原因，需要時按「回補缺資料」。" : summary.stale ? "按「更新資料」下載落後區間。" : "目前沒有需要更新的標的。"}</p>
+        <div class="history-check-actions">
+          <button type="button" class="btn ghost small" data-history-focus="stale">看待更新</button>
+          <button type="button" class="btn ghost small" data-history-focus="missing">看缺資料</button>
+          <button type="button" class="btn primary small" id="history-backfill" title="依官方日期抓取 stale／缺資料；每批 ${batch} 檔，額度中斷會從快取續傳" ${summary.stale || summary.missing ? "" : "disabled"}>回補缺資料</button>
+        </div>
+      </section>` : "";
+    const sourceLimitNote = `
+      <div class="history-source-note" title="TWSE／TPEx OpenAPI 多為最新快照；FinMind 免費層有請求上限；MOPS 網站不得自動化 bulk 抓取。">
+        <span>i</span>
+        <p><strong>資料源限制：</strong>TWSE／TPEx OpenAPI 多為最新快照；FinMind 免費層有請求上限；MOPS 網站不得自動化 bulk 抓取，缺資料不一定能自動補齊。</p>
+      </div>`;
     root.innerHTML = `
       <div class="history-shell">
         <section class="history-hero">
@@ -870,17 +909,18 @@
           </div>
           <div class="history-actions">
             <span class="history-check-time">${checked ? `上次檢查 ${esc(fmtDate(checked, true))}` : "尚未檢查資料來源"}</span>
-            <button type="button" class="btn ghost" id="history-check" ${state.historyChecking ? "disabled" : ""}>${state.historyChecking ? "檢查中…" : "檢查更新"}</button>
+            <button type="button" class="btn ghost" id="history-check" title="只查 TWSE／TPEx OpenAPI 最新日期，不消耗 FinMind 額度" ${state.historyChecking ? "disabled" : ""}>${state.historyChecking ? "檢查中…" : "檢查更新"}</button>
             <label class="history-batch">批次
               <select id="history-batch">
                 ${[25, 55, 100].map((value) => `<option value="${value}" ${value === batch ? "selected" : ""}>${value} 檔</option>`).join("")}
               </select>
             </label>
-            <button type="button" class="btn primary" id="history-update" ${checked ? "" : "disabled"}>更新資料</button>
+            <button type="button" class="btn primary" id="history-update" title="依官方日期抓取 stale／缺資料；每批 ${batch} 檔，額度中斷會從快取續傳" ${checked ? "" : "disabled"}>更新資料</button>
           </div>
         </section>
 
         ${checked ? "" : '<div class="config-banner history-banner"><span>◷</span><div><strong>尚未檢查官方來源。</strong>目前只依本地快取顯示；按「檢查更新」後才會出現最新／待更新的判定。</div></div>'}
+        ${checkPanel}
         ${errors.length ? `<div class="config-banner history-banner warn"><span>!</span><div><strong>部分來源檢查失敗：</strong>${errors.map((item) => esc(item)).join(" · ")}</div></div>` : ""}
 
         <div class="history-sources">
@@ -890,6 +930,7 @@
           ${sourceCard("FinMind 本地", sources.finmind_local_latest, "clean_full 最新日行情；不代表遠端額度可用", sources.finmind_local_latest ? "ok" : "warn")}
           ${sourceCard("FinMind 遠端", "未檢查", "檢查按鈕不消耗 FinMind 額度", "neutral")}
         </div>
+        ${sourceLimitNote}
 
         <div class="history-summary">
           ${[
@@ -1012,10 +1053,12 @@
       button.textContent = "檢查中…";
     }
     try {
-      await api("/api/history/check", { method: "POST" });
+      const result = await api("/api/history/check", { method: "POST" });
+      state.historyCheckResult = result;
       state.history = null;
       await loadHistory();
-      showToast("資料來源檢查完成");
+      const summary = state.history?.summary || {};
+      showToast(`檢查完成：待更新 ${summary.stale ?? 0}、缺資料 ${summary.missing ?? 0}`);
     } catch (error) {
       showToast(`檢查失敗：${error.message}`, true);
     } finally {
@@ -2775,6 +2818,20 @@
       if (event.target.closest("#history-update")) {
         event.preventDefault();
         startHistoryUpdate();
+        return;
+      }
+      if (event.target.closest("#history-backfill")) {
+        event.preventDefault();
+        startHistoryUpdate();
+        return;
+      }
+      const historyFocus = event.target.closest("[data-history-focus]");
+      if (historyFocus) {
+        event.preventDefault();
+        state.historyStatus = historyFocus.dataset.historyFocus;
+        state.historyOffset = 0;
+        state.history = null;
+        loadHistory().catch((error) => showToast(`載入失敗：${error.message}`, true));
         return;
       }
       if (event.target.closest("#history-reset")) {

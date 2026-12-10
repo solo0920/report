@@ -111,7 +111,11 @@
   - TPEx `tpex_mainboard_daily_close_quotes`
   - TWSE `t187ap05_L` 月營收
   - FinMind 遠端不檢查，避免免費層 402
-- 「更新資料」每次 25／55／100 檔，優先 stale，其次 missing；使用增量合併，不重寫全部 clean_full。
+- 「檢查完成」後顯示明確結果卡：TWSE／TPEx／月營收日期、待更新／缺資料／未檢查數量、建議下一步。
+- 提供「回補缺資料」快速動作；批次 25／55／100 檔，優先 stale，其次 missing；使用增量合併，不重寫全部 clean_full。
+- 缺資料列以 tooltip 說明原因（尚未抓取、額度中斷、下市股無資料、財報僅 Pilot 等）。
+- 資料源限制以提示卡說明：OpenAPI 多為最新快照、FinMind 免費層限流、MOPS 網站不得自動化 bulk 抓取。
+- TWSE／TPEx／月營收檢查以平行請求執行，避免三個 20 秒 timeout 串行等待。
 - 指定日期查詢：顯示該日行情／法人／估值／該月營收的覆蓋，支援完整／部分／無資料篩選。
 - API：
   - `GET /api/history/status`
