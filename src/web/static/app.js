@@ -2714,26 +2714,26 @@
     const y2 = 460;
     const factorBlocks = [
       svgMatrixBlock({ x: 90, y: y1 + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
-      svgOperator(363, y1 + 60),
-      svgMatrixBlock({ x: 380, y: y1, values: xValues, title: "X", dims: "N×K · 列個股／欄因子", truncatedRows: true, truncatedCols: true }),
-      svgOperator(644, y1 + 60),
-      svgMatrixBlock({ x: 676, y: y1, values: fValues, title: "F", dims: "K×K · 列／欄因子", truncatedRows: true, truncatedCols: true }),
-      svgOperator(940, y1 + 60),
-      svgMatrixBlock({ x: 972, y: y1, values: xtValues, title: "Xᵀ", dims: "K×N · 列因子／欄個股", truncatedRows: true, truncatedCols: true }),
-      svgOperator(1236, y1 + 60),
-      svgMatrixBlock({ x: 1268, y: y1, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
-      svgOperator(1367, y1 + 60, "="),
-      svgResultBox({ x: 1395, y: y1 + 6, width: 235, label: "wᵀXFXᵀw", value: fmtSmall(steps.factor_variance), sub: "共同因子變異" }),
+      svgOperator(371, y1 + 60),
+      svgMatrixBlock({ x: 396, y: y1, values: xValues, title: "X", dims: "N×K · 列個股／欄因子", truncatedRows: true, truncatedCols: true }),
+      svgOperator(653, y1 + 60),
+      svgMatrixBlock({ x: 678, y: y1, values: fValues, title: "F", dims: "K×K · 列／欄因子", truncatedRows: true, truncatedCols: true }),
+      svgOperator(935, y1 + 60),
+      svgMatrixBlock({ x: 960, y: y1, values: xtValues, title: "Xᵀ", dims: "K×N · 列因子／欄個股", truncatedRows: true, truncatedCols: true }),
+      svgOperator(1217, y1 + 60),
+      svgMatrixBlock({ x: 1242, y: y1, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
+      svgOperator(1331, y1 + 60, "="),
+      svgResultBox({ x: 1356, y: y1 + 6, width: 235, label: "wᵀXFXᵀw", value: fmtSmall(steps.factor_variance), sub: "共同因子變異" }),
     ].join("");
     const specificBlocks = [
       `<text x="90" y="${y2 + 60}" class="matrix-row-label">特異風險</text>`,
-      svgMatrixBlock({ x: 380, y: y2 + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
-      svgOperator(656, y2 + 60),
-      svgMatrixBlock({ x: 676, y: y2, values: dValues, title: "D", dims: "N×N · 對角 d_i", truncatedRows: true, truncatedCols: true }),
-      svgOperator(940, y2 + 60),
-      svgMatrixBlock({ x: 972, y: y2, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
-      svgOperator(1069, y2 + 60, "="),
-      svgResultBox({ x: 1095, y: y2 + 6, width: 235, label: "wᵀDw", value: fmtSmall(steps.specific_variance), sub: "特異變異" }),
+      svgMatrixBlock({ x: 372, y: y2 + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 64, truncatedCols: true }),
+      svgOperator(653, y2 + 60),
+      svgMatrixBlock({ x: 678, y: y2, values: dValues, title: "D", dims: "N×N · 對角 d_i", truncatedRows: true, truncatedCols: true }),
+      svgOperator(935, y2 + 60),
+      svgMatrixBlock({ x: 960, y: y2, values: wColumn, title: "w", dims: "N×1 · 每列一檔", cellW: 64, truncatedRows: true }),
+      svgOperator(1049, y2 + 60, "="),
+      svgResultBox({ x: 1074, y: y2 + 6, width: 235, label: "wᵀDw", value: fmtSmall(steps.specific_variance), sub: "特異變異" }),
     ].join("");
     const summary = `<rect x="90" y="628" width="1540" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
       <text x="110" y="653" class="matrix-summary">σ²ₚ = ${fmtSmall(steps.factor_variance)} + ${fmtSmall(steps.specific_variance)} = ${fmtSmall(steps.total_variance)}</text>
@@ -2754,18 +2754,17 @@
     const steps = example.steps || {};
     const y = 280;
     const blocks = [
-      svgMatrixBlock({ x: 90, y, values: sample, title: "S", dims: "N×N · 樣本 covariance", truncatedRows: true, truncatedCols: true }),
-      svgOperator(390, y + 60, "× (1−δ)"),
-      svgMatrixBlock({ x: 450, y, values: identity, title: "I", dims: "N×N · 單位矩陣", truncatedRows: true, truncatedCols: true }),
-      svgOperator(730, y + 60, "× δμ"),
-      svgOperator(800, y + 60, "="),
-      svgMatrixBlock({ x: 840, y, values: lw, title: "Σ_LW", dims: "N×N · 收縮後", truncatedRows: true, truncatedCols: true }),
-      svgResultBox({ x: 1100, y: y + 6, width: 250, label: "wᵀΣ_LWw", value: fmtSmall(steps.lw_variance), sub: `δ=${fmtSmall(example.shrinkage, 4)} · μ=${fmtSmall(example.mu, 6)}` }),
+      svgMatrixBlock({ x: 277, y, values: sample, title: "(1−δ)S", dims: "N×N · 樣本 covariance", truncatedRows: true, truncatedCols: true }),
+      svgOperator(539, y + 60, "+"),
+      svgMatrixBlock({ x: 569, y, values: identity, title: "δμI", dims: "N×N · 單位矩陣", truncatedRows: true, truncatedCols: true }),
+      svgOperator(831, y + 60, "="),
+      svgMatrixBlock({ x: 861, y, values: lw, title: "Σ_LW", dims: "N×N · 收縮後", truncatedRows: true, truncatedCols: true }),
+      svgResultBox({ x: 1153, y: y + 6, width: 250, label: "wᵀΣ_LWw", value: fmtSmall(steps.lw_variance), sub: `δ=${fmtSmall(example.shrinkage, 4)} · μ=${fmtSmall(example.mu, 6)}` }),
     ].join("");
-    const summary = `<rect x="90" y="600" width="1280" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
-      <text x="110" y="625" class="matrix-summary">Σ_LW = ${fmtSmall(steps.one_minus_delta)}·S + ${fmtSmall(steps.delta_mu)}·I</text>
-      <text x="110" y="648" class="matrix-dims">σ = √${fmtSmall(steps.lw_variance)} = ${pct(steps.vol_monthly, 2)}／月（年化 ${pct(steps.vol_annual, 2)}）</text>`;
-    const svg = `<text x="90" y="150" class="matrix-row-label">收縮：樣本 covariance 向 μI 拉近</text>${blocks}${summary}`;
+    const summary = `<rect x="277" y="600" width="1126" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
+      <text x="297" y="625" class="matrix-summary">Σ_LW = ${fmtSmall(steps.one_minus_delta)}·S + ${fmtSmall(steps.delta_mu)}·I</text>
+      <text x="297" y="648" class="matrix-dims">σ = √${fmtSmall(steps.lw_variance)} = ${pct(steps.vol_monthly, 2)}／月（年化 ${pct(steps.vol_annual, 2)}）</text>`;
+    const svg = `<text x="277" y="150" class="matrix-row-label">收縮：樣本 covariance 向 μI 拉近</text>${blocks}${summary}`;
     return matrixFigureShell(
       svg,
       "\\Sigma_{LW} = (1-\\delta) S + \\delta\\,\\mu I",
@@ -2779,16 +2778,16 @@
     const returns = vector.map((row) => pct(row.return, 2, true));
     const y = 280;
     const blocks = [
-      svgMatrixBlock({ x: 260, y: y + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 76, truncatedCols: true }),
-      svgOperator(617, y + 60),
-      svgMatrixBlock({ x: 670, y, values: returns.map((value) => [value]), title: "r_t", dims: "N×1 · 最近一個月", cellW: 84, truncatedRows: true }),
-      svgOperator(806, y + 60, "="),
-      svgResultBox({ x: 850, y: y + 6, width: 250, label: "wᵀr_t（最近月）", value: pct((example.monthly_returns || []).slice(-1)[0]?.return, 2, true), sub: "單月組合報酬" }),
+      svgMatrixBlock({ x: 471, y: y + 39, values: [weights], title: "wᵀ", dims: "1×N · 每欄一檔", cellW: 76, truncatedCols: true }),
+      svgOperator(800, y + 60),
+      svgMatrixBlock({ x: 825, y, values: returns.map((value) => [value]), title: "r_t", dims: "N×1 · 最近一個月", cellW: 84, truncatedRows: true }),
+      svgOperator(934, y + 60, "="),
+      svgResultBox({ x: 959, y: y + 6, width: 250, label: "wᵀr_t（最近月）", value: pct((example.monthly_returns || []).slice(-1)[0]?.return, 2, true), sub: "單月組合報酬" }),
     ].join("");
-    const summary = `<rect x="260" y="600" width="840" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
-      <text x="280" y="625" class="matrix-summary">σ = std(wᵀr_t, t−59…t) = ${pct(example.steps?.std, 2)}／月</text>
-      <text x="280" y="648" class="matrix-dims">年化 ${pct(example.steps?.vol_annual, 2)}；60 個月，ddof=1</text>`;
-    const svg = `<text x="260" y="150" class="matrix-row-label">每月算一次 wᵀr_t，再對 60 個月取標準差</text>${blocks}${summary}`;
+    const summary = `<rect x="471" y="600" width="738" height="62" rx="10" fill="rgba(94,234,212,.04)" stroke="rgba(94,234,212,.22)"/>
+      <text x="491" y="625" class="matrix-summary">σ = std(wᵀr_t, t−59…t) = ${pct(example.steps?.std, 2)}／月</text>
+      <text x="491" y="648" class="matrix-dims">年化 ${pct(example.steps?.vol_annual, 2)}；60 個月，ddof=1</text>`;
+    const svg = `<text x="471" y="150" class="matrix-row-label">每月算一次 wᵀr_t，再對 60 個月取標準差</text>${blocks}${summary}`;
     return matrixFigureShell(
       svg,
       "\\sigma = \\operatorname{std}_{t-59:t}\\left(\\mathbf{w}^{\\top}\\mathbf{r}_t\\right)",
