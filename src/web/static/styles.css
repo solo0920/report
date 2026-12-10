@@ -1196,10 +1196,12 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .matrix-svg .matrix-result-value { font-size: 21px; fill: var(--amber); font-family: var(--mono); }
 .matrix-svg .matrix-row-label { font-size: 13px; fill: var(--teal); font-weight: 600; }
 .matrix-svg .matrix-summary { font-size: 16px; fill: var(--text); font-family: var(--mono); }
-.matrix-notes { margin: 0 14px 12px; padding: 12px 16px 14px; border: 1px solid var(--border); border-radius: 10px; background: rgba(0,0,0,.18); }
-.matrix-notes-label { display: block; margin-bottom: 6px; color: var(--faint); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
-.matrix-notes-formula { overflow-x: auto; }
-.matrix-notes-formula .katex { font-size: 16px; color: var(--text); }
+.matrix-notes { margin: 0 14px 12px; padding: 12px 16px 14px; border: 1px solid rgba(255,255,255,.9); border-radius: 10px; background: rgba(0,0,0,.18); }
+.matrix-notes-label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.matrix-notes-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; align-items: center; }
+.matrix-note { min-width: 0; overflow-x: auto; }
+.matrix-note .katex { font-size: 16px; color: var(--text); }
+@media (max-width: 900px) { .matrix-notes-row { grid-template-columns: 1fr; } }
 .matrix-caption { margin: 0; padding: 9px 12px 12px; color: var(--muted); font-size: 9.5px; line-height: 1.6; border-top: 1px solid var(--border); }
 
 body.matrix-modal-open { overflow: hidden; }
