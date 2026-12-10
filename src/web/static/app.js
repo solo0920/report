@@ -665,7 +665,7 @@
 
       <section class="panel report-builder" id="report-builder" style="margin-top:14px">
         <div class="panel-head">
-          <div><h3>個股研究報告產生器</h3><p>選擇標的與章節，匯出 PDF／Markdown／Excel／Word／HTML／PowerPoint；免責聲明固定附上。</p></div>
+          <div><h3>個股研究報告產生器</h3><p>選擇標的與章節，匯出 PDF／Markdown／Excel／Word／HTML／PowerPoint／JSON；免責聲明固定附上。</p></div>
           <span class="mono">CUSTOM STOCK REPORT</span>
         </div>
         <div class="report-builder-grid">

@@ -182,11 +182,11 @@
 ## 個股研究報告產生器（2026-12-10）
 - [x] 章節 registry 與預設／preset（摘要、公司、股價、指標、營收、財務、估值、產業、籌碼、策略、事件、SWOT、資料品質、免責）
 - [x] `GET /api/stocks/report/options` 與 `POST /api/stocks/{code}/report`
-- [x] PDF／Markdown／Excel／Word／HTML／PowerPoint 六種匯出（reportlab／openpyxl／python-docx／python-pptx）
+- [x] PDF／Markdown／Excel／Word／HTML／PowerPoint／JSON 七種匯出（reportlab／openpyxl／python-docx／python-pptx）
 - [x] `POST /api/stocks/{code}/report/preview`：inline HTML，另開新分頁預覽，不建立檔案
 - [x] `/research` 標的搜尋、分組 checklist、格式選擇、「預覽報告」與「產生報告」按鈕
 - [x] 禁用詞、策略組合層級標示、產業鏈資料缺口標示
-- [x] 測試：六種格式、HTML 預覽、PowerPoint 章節、未知章節／格式／股票、未登入
+- [x] 測試：七種格式、HTML 預覽、PowerPoint 章節、JSON 結構、未知章節／格式／股票、未登入
 - [ ] Demo 8788 唯讀報告 bundle（需授權檢查）
 
 ## 交易策略庫（2026-12-08）

@@ -186,7 +186,7 @@
 - 頁面下方：與 TAIEX 的 1M／3M／6M／1Y 相對超額橫條、月／季／年線位置橫條、52 週高低區間
 - 宇宙頁個股連結
 - 無單檔績效與禁用詞測試
-- 個股研究報告產生器（`/research`）：14 個章節（免責聲明必選）、六種格式（PDF／Markdown／Excel／Word／HTML／PowerPoint）、HTML 預覽新分頁、免責聲明固定、策略與產業限制標示（`docs/WEB_SPEC.md` 4.1）
+- 個股研究報告產生器（`/research`）：14 個章節（免責聲明必選）、七種格式（PDF／Markdown／Excel／Word／HTML／PowerPoint／JSON）、HTML 預覽新分頁、免責聲明固定、策略與產業限制標示（`docs/WEB_SPEC.md` 4.1）
 
 尚未完成：
 - 原始價／還原價切換（目前只提供還原價）

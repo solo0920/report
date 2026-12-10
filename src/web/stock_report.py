@@ -45,7 +45,7 @@ class ReportRequest(BaseModel):
     """報告產生請求。"""
 
     sections: list[str] = Field(default_factory=list)
-    format: Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx"] = "pdf"
+    format: Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx", "json"] = "pdf"
     title: str | None = Field(default=None, max_length=_MAX_TITLE)
 
 
@@ -97,7 +97,7 @@ def generate_report(code: str, payload: ReportRequest) -> Response:
         code,
         payload.sections,
         payload.title,
-        include_charts=payload.format in {"pdf", "docx", "html", "pptx"},
+        include_charts=payload.format in {"pdf", "docx", "html", "pptx", "json"},
     )
     content, media_type, extension = report_model.render(document, payload.format)
     filename = report_model.report_filename(document, extension)

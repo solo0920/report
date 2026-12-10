@@ -375,6 +375,7 @@ def test_stock_report_options_catalog(client: TestClient) -> None:
         "docx",
         "html",
         "pptx",
+        "json",
     }
     assert {item["key"] for item in payload["presets"]} >= {"core", "financial", "full"}
 
@@ -392,6 +393,7 @@ def test_stock_report_options_catalog(client: TestClient) -> None:
             b"PK\x03\x04",
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         ),
+        ("json", b"{", "application/json"),
     ],
 )
 def test_stock_report_exports_all_formats(client: TestClient, format_key: str, magic: bytes, media_type: str) -> None:
@@ -455,6 +457,43 @@ def test_stock_report_powerpoint_contains_sections(client: TestClient) -> None:
     assert "執行摘要" in xml
     assert "財務報告與會計報表分析" in xml
     assert "免責聲明" in xml
+
+
+def test_stock_report_json_structure(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2330/report",
+        json={
+            "sections": ["summary", "financials", "disclaimer"],
+            "format": "json",
+            "title": "2330 JSON 測試",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["schema_version"] == 1
+    assert payload["title"] == "2330 JSON 測試"
+    assert payload["stock"]["stock_id"] == "2330"
+    assert payload["stock"]["name"]
+    assert payload["data_as_of"] == "2026-12-09"
+    assert [item["id"] for item in payload["sections"]] == [
+        "summary",
+        "financials",
+        "disclaimer",
+    ]
+    summary = payload["sections"][0]
+    assert summary["metrics"]
+    assert all({"label", "value", "note"} <= set(metric) for metric in summary["metrics"])
+    financials = payload["sections"][1]
+    assert financials["tables"]
+    assert all({"title", "columns", "rows", "note", "align"} <= set(table) for table in financials["tables"])
+    assert all(len(row) == len(table["columns"]) for table in financials["tables"] for row in table["rows"])
+    charts = [chart for section in payload["sections"] for chart in section["charts"]]
+    if charts:
+        assert all({"title", "caption", "aspect_ratio", "png_bytes"} <= set(chart) for chart in charts)
+        assert "base64" not in response.text
+    joined = response.text
+    terms = yaml.safe_load((PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8"))["terms"]
+    assert not [term for term in terms if term in joined]
 
 
 def test_stock_report_selected_sections_and_content(client: TestClient) -> None:

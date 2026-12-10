@@ -13,6 +13,7 @@ HTML／PowerPoint」，不讀取任何資料檔。資料組裝在 `src.web.stock
 from __future__ import annotations
 
 import base64
+import json
 import math
 import re
 from dataclasses import dataclass, field
@@ -21,7 +22,7 @@ from io import BytesIO
 from typing import Any, Literal
 from xml.sax.saxutils import escape
 
-ReportFormat = Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx"]
+ReportFormat = Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx", "json"]
 
 
 @dataclass(frozen=True)
@@ -254,6 +255,12 @@ FORMATS: tuple[dict[str, str], ...] = (
         "label": "PowerPoint",
         "extension": "pptx",
         "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    },
+    {
+        "key": "json",
+        "label": "JSON",
+        "extension": "json",
+        "media_type": "application/json; charset=utf-8",
     },
 )
 FORMAT_BY_KEY = {item["key"]: item for item in FORMATS}
@@ -1937,6 +1944,64 @@ def render_xlsx(report: StockReport) -> bytes:
     return buffer.getvalue()
 
 
+def render_json(report: StockReport) -> bytes:
+    """輸出結構化 JSON；保留所有章節內容，圖表只給中介資料。"""
+    payload = {
+        "schema_version": 1,
+        "generated_at": report.generated_at,
+        "data_as_of": report.data_as_of,
+        "version": report.version,
+        "stock": {
+            "stock_id": report.stock_id,
+            "name": report.name,
+            "industry": report.industry,
+            "market": report.market,
+            "group": report.group,
+        },
+        "title": report.title,
+        "subtitle": report.subtitle,
+        "source_note": report.source_note,
+        "disclaimer": report.disclaimer,
+        "chart_policy": "圖表只列中介資料；PNG 請匯出 PDF／Word／HTML／PowerPoint。",
+        "sections": [
+            {
+                "index": index,
+                "id": section.id,
+                "title": section.title,
+                "subtitle": section.subtitle,
+                "paragraphs": list(section.paragraphs),
+                "metrics": [
+                    {"label": metric.label, "value": metric.value, "note": metric.note}
+                    for metric in section.metrics
+                ],
+                "bullets": list(section.bullets),
+                "tables": [
+                    {
+                        "title": table.title,
+                        "columns": list(table.columns),
+                        "rows": [list(row) for row in table.rows],
+                        "note": table.note,
+                        "align": list(table.align or ["left"] * len(table.columns)),
+                    }
+                    for table in section.tables
+                ],
+                "charts": [
+                    {
+                        "title": chart.title,
+                        "caption": chart.caption,
+                        "aspect_ratio": round(chart.aspect, 4),
+                        "png_bytes": len(chart.png),
+                    }
+                    for chart in section.charts
+                ],
+                "notes": list(section.notes),
+            }
+            for index, section in enumerate(report.sections, start=1)
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+
+
 def render(report: StockReport, fmt: str) -> tuple[bytes, str, str]:
     """依格式輸出，回傳 (內容, media type, 副檔名)。"""
     if fmt not in FORMAT_BY_KEY:
@@ -1948,6 +2013,7 @@ def render(report: StockReport, fmt: str) -> tuple[bytes, str, str]:
         "docx": render_docx,
         "html": render_html,
         "pptx": render_pptx,
+        "json": render_json,
     }
     payload = payloads[fmt](report)
     item = FORMAT_BY_KEY[fmt]

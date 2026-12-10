@@ -585,6 +585,7 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .report-format span { font-size: 11px; font-weight: 600; }
 .report-format small { color: var(--faint); font-size: 9px; }
 .report-format.active { border-color: rgba(94,234,212,.42); background: var(--teal-dim); }
+.report-format:last-child:nth-child(odd) { grid-column: span 2; flex-direction: row; align-items: baseline; justify-content: space-between; }
 .report-side-block .btn { width: 100%; }
 .report-status { margin: 0; font-size: 10px; line-height: 1.55; min-height: 31px; }
 .report-side-note { border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: rgba(251,191,36,.03); }
