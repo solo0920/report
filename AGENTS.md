@@ -20,6 +20,7 @@
 - `docs/STRUCTURAL_CANDIDATES.md`：預先登記的兩個結構性候選
 - `docs/CHECKPOINTS.md`：500／1,000／2,218 資料檢查點
 - `docs/PARQUET_STORAGE.md`：日 K Parquet 儲存配置與體積／讀取評估
+- `docs/HYBRID_DATA_SOURCES.md`：官方 OpenAPI＋FinMind 混合資料源與 anchored return 合併
 - `docs/HOLDOUT_PROTOCOL.md`：2025–2026 實體隔離、讀取保護與一次性驗證
 - `docs/PRICE_ADJUSTMENT_REVIEW.md`：還原價、減資／分割與異常報酬查核
 - `docs/ADJUSTMENT_IMPACT.md`：公司行動修正前後 pilot 差異
