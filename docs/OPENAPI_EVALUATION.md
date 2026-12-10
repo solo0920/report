@@ -173,6 +173,8 @@
 | 期貨年成交量 | 無 | 不適用 | 1998–2025 年度聚合 |
 | 期貨月平均成交金額 | 無 | 不適用 | 2018-08–2026-11 月聚合 |
 
+> 2026-12-10 補充：TPEx OpenAPI 另有 `tpex_mainboard_peratio_analysis`（上櫃 PER／PBR／殖利率最新日），已納入混合資料源 collector；TPEx 月營收未見對應端點，仍由 FinMind 補。
+
 ### 5.1 FinMind 的最新資料與歷史資料
 
 **歷史資料：** FinMind 支援以 `start_date`／`end_date` 逐檔查詢，不是固定快照。本專案已快取：

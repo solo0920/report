@@ -76,15 +76,32 @@ close_adj_t= raw_close_t × factor_t
 
 ## 6. 分階段實作
 
-| 階段 | 內容 | 風險 |
-|---|---|---|
-| 1 | 官方 snapshot collector + staging + 原始欄位測試 | 低 |
-| 2 | 估值、月營收 merge + parity | 低 |
-| 3 | 日行情 anchored return merge + 公司行動 fallback | 中 |
-| 4 | UI provenance（official／FinMind）與 conflict 顯示 | 低 |
-| 5 | FinMind 只做法人／治理／財報／回補 | 中 |
+| 階段 | 內容 | 風險 | 狀態 |
+|---|---|---|---|
+| 1 | 官方 snapshot collector + staging + 原始欄位測試 | 低 | 完成 |
+| 2 | 估值、月營收 merge + parity | 低 | 完成（TPEx 估值已納入） |
+| 3 | 日行情 anchored return merge + 公司行動 fallback | 中 | 完成（缺基底／缺口會跳過） |
+| 4 | UI provenance（official／FinMind）與 conflict 顯示 | 低 | 待做 |
+| 5 | FinMind 只做法人／治理／財報／回補 | 中 | 待做 |
 
-目前狀態：**尚未實作**；先保留此設計，等 sample parity 通過再切換。
+目前狀態：**階段 1–3 已實作並接入每日 18:30 排程**。
+
+- collector：`src/ingest/official_daily.py`
+- merge：`src/ingest/official_merge.py`
+- staging：`data/official/YYYY-MM-DD/`（gitignore）
+- 合併報告：`data/official/YYYY-MM-DD/merge_report.json`
+
+2026-12-09 首次實測：
+
+| 表 | 官方列數 | 新增 | 已存在 | 衝突 | 跳過 |
+|---|---:|---:|---:|---:|---:|
+| 日行情 | 1,945 | 659 | 59 | 0 | 1,227（無還原價基底 1,215、缺參考價 12） |
+| 估值 | 1,984 | 1,924 | 60 | 0 | 0 |
+| 月營收 | 1,090 | 610 | 480 | 0 | 0 |
+
+- 價格新增只涵蓋本地已有前一交易日還原價的股票；沒有歷史基底的股票不憑空塞入。
+- 月營收官方單位為千元，collector 已轉成元。
+- TPEx 估值使用 `tpex_mainboard_peratio_analysis`；TPEx 月營收目前仍由 FinMind 補。
 
 ## 7. 預期效果
 

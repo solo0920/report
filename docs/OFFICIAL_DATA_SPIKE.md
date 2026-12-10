@@ -52,6 +52,7 @@
 - `STOCK_DAY_ALL` 回傳當日快照：`Date=1151207`（民國 115-12-07）。
 - `MI_INDEX` 回傳當日大盤統計：`1151207`。
 - `BWIBBU_ALL` 回傳當日 PBR／PER／殖利率：`1151207`。
+- TPEx `tpex_mainboard_peratio_analysis` 回傳上櫃當日 PER／PBR／殖利率：`1151209`；`tpex_mainboard_daily_close_quotes` 為上櫃日行情快照。
 - 這些端點無法直接回補 2013–2024 歷史。
 
 ### TPEx OpenAPI

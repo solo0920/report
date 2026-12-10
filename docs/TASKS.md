@@ -126,11 +126,14 @@
 - [x] 檢查結果卡、缺資料原因 tooltip 與「回補缺資料」快速動作
 - [x] 歷史資料頁以狀態 tabs 整合，tab 顯示數量 badge
 - [x] 更新進度 inline bar／錯誤訊息／續傳；批次可選全部待更新
+- [x] 官方 OpenAPI 快照 collector（TWSE／TPEx 價格、估值、月營收）
+- [x] 官方快照 anchored return 合併、parity 與 conflict 報告
+- [x] 歷史頁更新按鈕改走混合流程（官方快照 → FinMind → merge）
 - [x] 增量維護模組（`src/ingest/history_maintenance.py`）：只抓 stale／missing 下一批並合併 clean_full
 - [ ] Demo 限時 lease 實作
 - [x] 財務報表 ingest（三大報表）與個股財務分析 API／頁面
 - [ ] 官方歷史 bulk 資料源決策（D2／D5／Q31）
-- [ ] 官方 OpenAPI 最新快照驗證 adapter（P2）
+- [x] 官方 OpenAPI 最新快照驗證 adapter（P2；2026-12-10 完成 collector＋merge）
 - [ ] 以 TWSE 上市日／下市日補強 PIT 宇宙（P1；TPEx 需另尋官方清單）
 - [ ] TAIFEX 期貨 regime 模組（P2；需先取得可授權每日歷史 bulk）
 

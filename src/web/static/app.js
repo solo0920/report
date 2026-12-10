@@ -1072,7 +1072,7 @@
               <button type="button" class="btn ghost small" data-history-page="next" ${payload.offset + rows.length >= total ? "disabled" : ""}>下一頁 →</button>
             </div>
           </div>
-          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；FinMind 免費層約 300 次請求，更新 ${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
+          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；更新會先抓官方快照補最新價／估值／月營收，再用 FinMind 補歷史與法人（免費層有限額）。${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
           ${sourceHelp}
         </section>
       </div>`;

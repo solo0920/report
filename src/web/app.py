@@ -135,8 +135,8 @@ def _actions() -> dict[str, ActionSpec]:
         "history_update": ActionSpec(
             "history_update",
             "更新歷史資料",
-            "抓取下一批完整宇宙資料（預設 55 檔），更新到官方最新交易日並重建清洗表。",
-            (python, "-m", "src.ingest.history_maintenance", "--limit", "55"),
+            "官方 OpenAPI 最新快照優先，FinMind 補歷史與法人缺口（預設 55 檔）。",
+            (python, "-m", "src.ingest.hybrid_update", "--limit", "55"),
             "資料維護",
         ),
         "main": ActionSpec(
