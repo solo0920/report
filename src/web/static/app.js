@@ -665,7 +665,7 @@
 
       <section class="panel report-builder" id="report-builder" style="margin-top:14px">
         <div class="panel-head">
-          <div><h3>個股研究報告產生器</h3><p>選擇標的與章節，匯出 PDF／Markdown／Excel／Word；免責聲明固定附上。</p></div>
+          <div><h3>個股研究報告產生器</h3><p>選擇標的與章節，匯出 PDF／Markdown／Excel／Word／HTML／PowerPoint；免責聲明固定附上。</p></div>
           <span class="mono">CUSTOM STOCK REPORT</span>
         </div>
         <div class="report-builder-grid">
@@ -695,8 +695,9 @@
             <div class="report-side-block">
               <span class="report-label">匯出格式</span>
               <div class="report-format-row" id="report-formats"></div>
+              <button class="btn ghost" id="report-preview" type="button" disabled>預覽報告</button>
               <button class="btn primary" id="report-generate" type="button" disabled>產生報告</button>
-              <p class="faint report-status" id="report-status">選擇標的與章節後即可匯出。</p>
+              <p class="faint report-status" id="report-status">選擇標的與章節後，可先預覽 HTML 或直接匯出。</p>
             </div>
             <div class="report-side-note">
               <strong>使用限制</strong>
@@ -885,6 +886,8 @@
         state.reportTitle = event.target.value;
       });
     }
+    const preview = $("#report-preview");
+    if (preview) preview.addEventListener("click", previewStockReport);
     const generate = $("#report-generate");
     if (generate) generate.addEventListener("click", downloadStockReport);
     bindReportStockSearch();
@@ -986,9 +989,12 @@
   }
 
   function updateReportButton() {
-    const button = $("#report-generate");
-    if (!button || state.reportBusy) return;
-    button.disabled = !state.reportStock || !(state.reportSections || []).length;
+    const buttons = [$("#report-preview"), $("#report-generate")].filter(Boolean);
+    if (!buttons.length || state.reportBusy) return;
+    const disabled = !state.reportStock || !(state.reportSections || []).length;
+    buttons.forEach((button) => {
+      button.disabled = disabled;
+    });
   }
 
   function reportFilenameFromDisposition(disposition, code, format) {
@@ -1005,6 +1011,77 @@
     return `stock_${code}_report.${format}`;
   }
 
+  async function previewStockReport() {
+    if (state.reportBusy || !state.reportStock) return;
+    const sections = $$("#report-sections input[type='checkbox']:checked").map((item) => item.value);
+    if (!sections.length) {
+      showToast("請至少選擇一個章節", true);
+      return;
+    }
+    const previewWindow = window.open("", "_blank");
+    if (!previewWindow) {
+      showToast("瀏覽器阻擋了預覽視窗，請允許彈出視窗後再試", true);
+      return;
+    }
+    previewWindow.document.write('<p style="font-family:sans-serif;padding:24px;color:#475569">正在產生 HTML 預覽…</p>');
+    const code = state.reportStock.stock_id;
+    const title = ($("#report-title")?.value || "").trim();
+    const previewButton = $("#report-preview");
+    const generateButton = $("#report-generate");
+    const status = $("#report-status");
+    state.reportBusy = true;
+    if (previewButton) {
+      previewButton.disabled = true;
+      previewButton.textContent = "預覽中…";
+    }
+    if (generateButton) generateButton.disabled = true;
+    if (status) status.textContent = "正在組裝 HTML 預覽與圖表；不會建立下載檔案。";
+    try {
+      const response = await fetch(`/api/stocks/${encodeURIComponent(code)}/report/preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sections, title: title || null }),
+      });
+      if (response.status === 401) {
+        previewWindow.close();
+        const next = `${window.location.pathname}${window.location.hash || ""}`;
+        window.location.href = `/login?next=${encodeURIComponent(next)}`;
+        throw new Error("需要管理者登入");
+      }
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const payload = await response.json();
+          if (payload?.detail) detail = payload.detail;
+        } catch (_) {
+          /* keep status text */
+        }
+        throw new Error(detail);
+      }
+      const html = await response.text();
+      if (previewWindow.closed) {
+        if (status) status.textContent = "預覽已產生，但預覽視窗已關閉。";
+        showToast("預覽視窗已關閉");
+        return;
+      }
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      previewWindow.location.replace(url);
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+      previewWindow.focus();
+      if (status) status.textContent = "已在新的分頁開啟 HTML 預覽；可列印或另存 PDF。";
+      showToast("HTML 預覽已開啟");
+    } catch (error) {
+      if (!previewWindow.closed) previewWindow.close();
+      if (status) status.textContent = `預覽失敗：${error.message}`;
+      showToast(`預覽失敗：${error.message}`, true);
+    } finally {
+      state.reportBusy = false;
+      if (previewButton) previewButton.textContent = "預覽報告";
+      updateReportButton();
+    }
+  }
+
   async function downloadStockReport() {
     if (state.reportBusy || !state.reportStock) return;
     const sections = $$("#report-sections input[type='checkbox']:checked").map((item) => item.value);
@@ -1016,12 +1093,14 @@
     const format = state.reportFormat || "pdf";
     const title = ($("#report-title")?.value || "").trim();
     const button = $("#report-generate");
+    const previewButton = $("#report-preview");
     const status = $("#report-status");
     state.reportBusy = true;
     if (button) {
       button.disabled = true;
       button.textContent = "產生中…";
     }
+    if (previewButton) previewButton.disabled = true;
     if (status) status.textContent = "正在組裝資料與圖表；含圖表時第一次約需 5–10 秒。";
     try {
       const response = await fetch(`/api/stocks/${encodeURIComponent(code)}/report`, {

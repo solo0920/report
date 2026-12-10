@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 import time
 import urllib.parse
+from io import BytesIO
+from zipfile import ZipFile
 
 import pandas as pd
 import pytest
@@ -371,6 +373,8 @@ def test_stock_report_options_catalog(client: TestClient) -> None:
         "markdown",
         "xlsx",
         "docx",
+        "html",
+        "pptx",
     }
     assert {item["key"] for item in payload["presets"]} >= {"core", "financial", "full"}
 
@@ -382,6 +386,12 @@ def test_stock_report_options_catalog(client: TestClient) -> None:
         ("markdown", b"# ", "text/markdown"),
         ("xlsx", b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
         ("docx", b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+        ("html", b"<!doctype html>", "text/html"),
+        (
+            "pptx",
+            b"PK\x03\x04",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
     ],
 )
 def test_stock_report_exports_all_formats(client: TestClient, format_key: str, magic: bytes, media_type: str) -> None:
@@ -401,6 +411,50 @@ def test_stock_report_exports_all_formats(client: TestClient, format_key: str, m
     assert f".{format_key.replace('markdown', 'md')}" in disposition
     assert "filename*=UTF-8''" in disposition
     assert "no-store" in response.headers["cache-control"]
+
+
+def test_stock_report_html_preview(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2330/report/preview",
+        json={
+            "sections": ["summary", "overview", "valuation", "disclaimer"],
+            "title": "2330 HTML 預覽",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "inline" in response.headers["content-disposition"]
+    text = response.text
+    assert text.startswith("<!doctype html>")
+    assert "2330 HTML 預覽" in text
+    assert "執行摘要" in text
+    assert "公司基本資料與資料範圍" in text
+    assert "免責聲明" in text
+    assert "window.print()" in text
+    terms = yaml.safe_load((PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8"))["terms"]
+    assert not [term for term in terms if term in text]
+
+
+def test_stock_report_powerpoint_contains_sections(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2330/report",
+        json={
+            "sections": ["summary", "financials", "disclaimer"],
+            "format": "pptx",
+        },
+    )
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.content)) as archive:
+        slides = [
+            name
+            for name in archive.namelist()
+            if name.startswith("ppt/slides/slide") and name.endswith(".xml")
+        ]
+        assert slides
+        xml = "".join(archive.read(name).decode("utf-8") for name in slides)
+    assert "執行摘要" in xml
+    assert "財務報告與會計報表分析" in xml
+    assert "免責聲明" in xml
 
 
 def test_stock_report_selected_sections_and_content(client: TestClient) -> None:
@@ -473,6 +527,16 @@ def test_stock_report_validation_and_auth(client: TestClient) -> None:
         json={"sections": ["summary"], "format": "pdf"},
     )
     assert missing.status_code == 404
+    unknown_preview = client.post(
+        "/api/stocks/2330/report/preview",
+        json={"sections": ["summary", "not_a_section"]},
+    )
+    assert unknown_preview.status_code == 400
+    missing_preview = client.post(
+        "/api/stocks/9999/report/preview",
+        json={"sections": ["summary"]},
+    )
+    assert missing_preview.status_code == 404
 
     anonymous = TestClient(app)
     assert anonymous.get("/api/stocks/report/options").status_code == 401
@@ -483,6 +547,13 @@ def test_stock_report_validation_and_auth(client: TestClient) -> None:
         ).status_code
         == 401
     )
+    assert (
+        anonymous.post(
+            "/api/stocks/2330/report/preview",
+            json={"sections": ["summary"]},
+        ).status_code
+        == 401
+    )
 
 
 def test_research_shell_has_report_builder(client: TestClient) -> None:
@@ -490,8 +561,10 @@ def test_research_shell_has_report_builder(client: TestClient) -> None:
     for label in (
         "個股研究報告產生器",
         "報告標題（選填）",
+        "預覽報告",
         "產生報告",
         "/api/stocks/report/options",
+        "/report/preview",
         "reportFilenameFromDisposition",
     ):
         assert label in script

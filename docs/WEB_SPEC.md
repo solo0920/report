@@ -179,10 +179,12 @@
 - 章節：由 `src/report/stock_report.py` 的 section registry 提供，前端依 category 分組 checklist；免責聲明為必要章節，固定勾選且不可取消。
 - 預設章節：執行摘要、公司基本資料、股價、技術指標、月營收、財務報告、估值、產業比較、籌碼、策略排名、SWOT、資料品質、免責聲明。
 - 可選章節另含「近期事件時間軸」；使用者可用 preset（核心／財務／量化／完整）快速切換。
-- 匯出格式：PDF、Markdown、Excel（xlsx）、Word（docx）；檔名含代號、名稱、日期，HTTP header 同時提供 ASCII fallback 與 UTF-8 檔名。
+- 匯出格式：PDF、Markdown、Excel（xlsx）、Word（docx）、HTML、PowerPoint（pptx）；檔名含代號、名稱、日期，HTTP header 同時提供 ASCII fallback 與 UTF-8 檔名。
+- 預覽：格式選擇區的「預覽報告」按鈕位於「產生報告」上方；先以 `POST /api/stocks/{code}/report/preview` 產生 inline HTML，並在新分頁開啟。預覽不建立下載檔案，使用者看過內容後再決定是否匯出。
 - API：
   - `GET /api/stocks/report/options`：回傳 sections、formats、defaults、presets、標題長度上限與限制說明。
-  - `POST /api/stocks/{code}/report`：body 為 `{sections: string[], format: "pdf"|"markdown"|"xlsx"|"docx", title?: string}`；回傳二進位檔案，`Cache-Control: no-store`。
+  - `POST /api/stocks/{code}/report`：body 為 `{sections: string[], format: "pdf"|"markdown"|"xlsx"|"docx"|"html"|"pptx", title?: string}`；回傳二進位檔案，`Cache-Control: no-store`。
+  - `POST /api/stocks/{code}/report/preview`：body 為 `{sections: string[], title?: string}`；回傳 `text/html; charset=utf-8` 與 `Content-Disposition: inline`，不建立檔案。
   - 未知章節回 400；未知格式由 Pydantic 回 422；未知股票回 404；未登入回 401。
 - 內容限制：
   - 個股報告不得出現單檔 Sharpe、單檔策略年化、單檔回測曲線或買進／賣出／目標價字樣。
@@ -190,10 +192,11 @@
   - 產業鏈章節在沒有可驗證上下游對照表前，只做同產業比較，並在報告中標示資料缺口，不得推論供應鏈關係。
   - 2025–2026 僅作描述性顯示；報告需標示 holdout 隔離與非投資建議。
 - 實作：
-  - 資料組裝：`src/web/stock_report.py`；純文件模型與四種 renderer：`src/report/stock_report.py`。
-  - PDF 使用 `reportlab` + `STSong-Light` CID 字型；Excel 使用 `openpyxl`；Word 使用 `python-docx`；Markdown 為純文字。
-  - 圖表只在 PDF／Word 產生，避免 Excel 與 Markdown 檔案過大；所有圖表由程式重繪，不手動修圖。
-  - 測試：`tests/test_web.py` 覆蓋四種格式 magic bytes／content type、選取章節、預設章節、禁用詞、策略與產業限制、未知章節／格式／股票、未登入。
+  - 資料組裝：`src/web/stock_report.py`；純文件模型與六種 renderer：`src/report/stock_report.py`。
+  - PDF 使用 `reportlab` + `STSong-Light` CID 字型；Excel 使用 `openpyxl`；Word 使用 `python-docx`；PowerPoint 使用 `python-pptx`；HTML 為 standalone 文件，圖表以 base64 內嵌；Markdown 為純文字。
+  - 圖表在 PDF／Word／HTML／PowerPoint 產生；Excel 與 Markdown 只保留圖表說明，避免檔案過大；所有圖表由程式重繪，不手動修圖。
+  - PowerPoint 為 16:9，長章節、大表與圖表會自動分頁；HTML 支援螢幕預覽與列印樣式。
+  - 測試：`tests/test_web.py` 覆蓋六種格式 magic bytes／content type、HTML 預覽、PowerPoint 章節內容、選取章節、預設章節、禁用詞、策略與產業限制、未知章節／格式／股票、未登入。
 
 
 - 穩健性表 R1–R8 每列顯示狀態：已實作／待實作／N/A／**無資訊量（與主版本相同）**。

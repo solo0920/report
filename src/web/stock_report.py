@@ -45,7 +45,14 @@ class ReportRequest(BaseModel):
     """報告產生請求。"""
 
     sections: list[str] = Field(default_factory=list)
-    format: Literal["pdf", "markdown", "xlsx", "docx"] = "pdf"
+    format: Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx"] = "pdf"
+    title: str | None = Field(default=None, max_length=_MAX_TITLE)
+
+
+class ReportPreviewRequest(BaseModel):
+    """HTML 預覽請求；不產生下載檔案。"""
+
+    sections: list[str] = Field(default_factory=list)
     title: str | None = Field(default=None, max_length=_MAX_TITLE)
 
 
@@ -85,22 +92,12 @@ def report_options() -> dict[str, Any]:
 
 @router.post("/api/stocks/{code}/report")
 def generate_report(code: str, payload: ReportRequest) -> Response:
-    """產生並回傳個股研究報告（PDF／Markdown／Excel／Word）。"""
-    stock = stocks._require_code(code)
-    version = stocks._resolve_version(None)
-    try:
-        section_ids = report_model.normalize_sections(payload.sections)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    title = (payload.title or "").strip()
-    if len(title) > _MAX_TITLE:
-        raise HTTPException(status_code=400, detail=f"報告標題不可超過 {_MAX_TITLE} 字")
-    document = build_stock_document(
-        stock,
-        section_ids,
-        title=title,
-        version=version,
-        include_charts=payload.format in {"pdf", "docx"},
+    """產生並回傳個股研究報告（PDF／Markdown／Excel／Word／HTML／PowerPoint）。"""
+    document = _build_document(
+        code,
+        payload.sections,
+        payload.title,
+        include_charts=payload.format in {"pdf", "docx", "html", "pptx"},
     )
     content, media_type, extension = report_model.render(document, payload.format)
     filename = report_model.report_filename(document, extension)
@@ -114,6 +111,54 @@ def generate_report(code: str, payload: ReportRequest) -> Response:
             "Content-Length": str(len(content)),
             "Cache-Control": "no-store",
         },
+    )
+
+
+@router.post("/api/stocks/{code}/report/preview")
+def preview_report(code: str, payload: ReportPreviewRequest) -> Response:
+    """產生 inline HTML 預覽；開啟新分頁檢視，不建立下載檔案。"""
+    document = _build_document(
+        code,
+        payload.sections,
+        payload.title,
+        include_charts=True,
+    )
+    content = report_model.render_html(document)
+    return Response(
+        content=content,
+        media_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": "inline",
+            "Content-Length": str(len(content)),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+def _build_document(
+    code: str,
+    sections: list[str],
+    title: str | None,
+    *,
+    include_charts: bool,
+) -> StockReport:
+    """共用報告驗證與資料組裝。"""
+    stock = stocks._require_code(code)
+    version = stocks._resolve_version(None)
+    try:
+        section_ids = report_model.normalize_sections(sections)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    resolved_title = (title or "").strip()
+    if len(resolved_title) > _MAX_TITLE:
+        raise HTTPException(status_code=400, detail=f"報告標題不可超過 {_MAX_TITLE} 字")
+    return build_stock_document(
+        stock,
+        section_ids,
+        title=resolved_title,
+        version=version,
+        include_charts=include_charts,
     )
 
 

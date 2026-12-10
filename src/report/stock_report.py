@@ -1,7 +1,8 @@
 """個股研究報告的文件模型與匯出工具。
 
-這個模組只負責「把已整理好的章節內容排版成 PDF／Markdown／Excel／Word」，
-不讀取任何資料檔。資料組裝在 `src.web.stock_report`，避免報告格式與資料源耦合。
+這個模組只負責「把已整理好的章節內容排版成 PDF／Markdown／Excel／Word／
+HTML／PowerPoint」，不讀取任何資料檔。資料組裝在 `src.web.stock_report`，
+避免報告格式與資料源耦合。
 
 個股報告的硬性限制：
 - 不提供個股層級的風險調整績效、策略報酬或回測曲線。
@@ -11,6 +12,8 @@
 
 from __future__ import annotations
 
+import base64
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -18,7 +21,7 @@ from io import BytesIO
 from typing import Any, Literal
 from xml.sax.saxutils import escape
 
-ReportFormat = Literal["pdf", "markdown", "xlsx", "docx"]
+ReportFormat = Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx"]
 
 
 @dataclass(frozen=True)
@@ -240,6 +243,18 @@ FORMATS: tuple[dict[str, str], ...] = (
         "extension": "docx",
         "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     },
+    {
+        "key": "html",
+        "label": "HTML",
+        "extension": "html",
+        "media_type": "text/html; charset=utf-8",
+    },
+    {
+        "key": "pptx",
+        "label": "PowerPoint",
+        "extension": "pptx",
+        "media_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    },
 )
 FORMAT_BY_KEY = {item["key"]: item for item in FORMATS}
 
@@ -433,6 +448,355 @@ def render_markdown(report: StockReport) -> bytes:
         ]
     )
     return "\n".join(lines).encode("utf-8")
+
+
+# ---------------------------------------------------------------------------
+# HTML
+
+
+def _html_text(value: Any) -> str:
+    """HTML 內文跳脫。"""
+    return escape(str(value))
+
+
+def _html_attr(value: Any) -> str:
+    """HTML 屬性跳脫（含雙引號）。"""
+    return escape(str(value), {'"': "&quot;"})
+
+
+_HTML_CSS = """
+:root {
+  --ink: #0f172a;
+  --muted: #64748b;
+  --faint: #94a3b8;
+  --teal: #0f766e;
+  --teal-soft: #ccfbf1;
+  --line: #dbe3ec;
+  --surface: #f8fafc;
+  --paper: #ffffff;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: #e8eef5;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC",
+    "PingFang TC", "Microsoft JhengHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.75;
+}
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 22px;
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, .96);
+  backdrop-filter: blur(8px);
+  font-size: 11px;
+}
+.toolbar strong { color: #5eead4; letter-spacing: .12em; }
+.toolbar span { color: #94a3b8; }
+.toolbar button {
+  border: 1px solid rgba(94, 234, 212, .4);
+  border-radius: 999px;
+  padding: 6px 14px;
+  color: #5eead4;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.toolbar button:hover { background: rgba(94, 234, 212, .1); }
+.page {
+  max-width: 1080px;
+  margin: 26px auto 60px;
+  padding: 46px 56px 52px;
+  background: var(--paper);
+  border: 1px solid #d7e0ea;
+  border-radius: 8px;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, .1);
+}
+.cover { padding-bottom: 26px; border-bottom: 3px solid var(--teal); }
+.kicker {
+  color: var(--teal);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 10px 0 8px;
+  font-size: 34px;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+.subtitle { margin: 0; color: var(--muted); font-size: 15px; }
+.meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.meta li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--muted);
+}
+.meta strong { display: block; margin-top: 2px; color: var(--ink); font-size: 12px; font-weight: 600; }
+.source-line {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--teal);
+  background: #f0fdfa;
+  color: #334155;
+  font-size: 11px;
+}
+.toc {
+  margin: 30px 0;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.toc h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .12em; color: var(--teal); }
+.toc ol { columns: 2; column-gap: 34px; margin: 0; padding-left: 18px; }
+.toc li { margin: 3px 0; font-size: 12px; break-inside: avoid; }
+.toc a { color: #334155; text-decoration: none; }
+.toc a:hover { color: var(--teal); text-decoration: underline; }
+.section { margin: 0 0 34px; padding-top: 6px; }
+.section-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 0 0 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.section-number {
+  flex: 0 0 auto;
+  min-width: 34px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: var(--teal);
+  background: var(--teal-soft);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.section h2 { margin: 0; font-size: 21px; line-height: 1.35; }
+.section-subtitle { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.section p { margin: 8px 0; }
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.metric {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: linear-gradient(180deg, #ffffff, var(--surface));
+}
+.metric span { display: block; color: var(--muted); font-size: 10px; letter-spacing: .04em; }
+.metric strong { display: block; margin: 3px 0; font-size: 19px; line-height: 1.3; }
+.metric small { color: var(--faint); font-size: 10px; }
+.bullets { margin: 10px 0 14px; padding-left: 20px; }
+.bullets li { margin: 4px 0; }
+.table-block { margin: 16px 0 18px; }
+.table-block h3 { margin: 0 0 7px; font-size: 13px; color: #334155; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 7px; }
+table { width: 100%; border-collapse: collapse; font-size: 11px; }
+th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: #f8fafc; background: #0f172a; font-weight: 600; white-space: nowrap; }
+tbody tr:nth-child(even) { background: #f8fafc; }
+tbody tr:last-child td { border-bottom: 0; }
+th.right, td.right { text-align: right; }
+.note {
+  margin: 6px 0 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+figure.chart {
+  margin: 18px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+figure.chart img { display: block; width: 100%; height: auto; border-radius: 4px; background: #fff; }
+figure.chart figcaption { margin-top: 8px; color: var(--muted); font-size: 10px; text-align: center; }
+.report-footer {
+  margin-top: 36px;
+  padding-top: 22px;
+  border-top: 3px solid var(--teal);
+}
+.report-footer h2 { margin: 0 0 8px; font-size: 18px; }
+.report-footer p { margin: 6px 0; font-size: 11px; color: #334155; }
+.disclaimer {
+  margin-top: 14px !important;
+  padding: 13px 15px;
+  border: 1px solid #fde68a;
+  border-radius: 7px;
+  background: #fffbeb;
+  color: #78350f !important;
+  font-size: 10px !important;
+  line-height: 1.7;
+}
+@media (max-width: 760px) {
+  .page { margin: 0; padding: 28px 20px; border-radius: 0; border-left: 0; border-right: 0; }
+  .toc ol { columns: 1; }
+  h1 { font-size: 27px; }
+  .toolbar span { display: none; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; font-size: 10.5pt; }
+  .toolbar { display: none; }
+  .page { max-width: none; margin: 0; padding: 0; border: 0; box-shadow: none; }
+  .section { break-inside: auto; }
+  .section-head, .metric-grid, .table-block, figure.chart, .toc { break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+"""
+
+
+def render_html(report: StockReport) -> bytes:
+    """輸出 standalone HTML；圖表以 base64 內嵌，可離線預覽與列印。"""
+    parts: list[str] = [
+        "<!doctype html>",
+        '<html lang="zh-Hant">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{_html_text(report.title)}</title>",
+        "<style>",
+        _HTML_CSS,
+        "</style>",
+        "</head>",
+        "<body>",
+        '<div class="toolbar">',
+        "<strong>HTML 預覽</strong>",
+        f"<span>{_html_text(report.generated_at)} · 資料截至 {_html_text(report.data_as_of)}</span>",
+        '<button type="button" onclick="window.print()">列印／另存 PDF</button>',
+        "</div>",
+        '<main class="page">',
+        '<header class="cover">',
+        '<div class="kicker">EQUITY RESEARCH · DESCRIPTIVE REPORT</div>',
+        f"<h1>{_html_text(report.title)}</h1>",
+        f'<p class="subtitle">{_html_text(report.subtitle)}</p>',
+        '<ul class="meta">',
+        f"<li>生成時間<strong>{_html_text(report.generated_at)}</strong></li>",
+        f"<li>資料截至<strong>{_html_text(report.data_as_of)}</strong></li>",
+        f"<li>結果版本<strong>{_html_text(report.version)}</strong></li>",
+        f"<li>市場／群組<strong>{_html_text(report.market)} · {_html_text(report.group)}</strong></li>",
+        "</ul>",
+        f'<p class="source-line">{_html_text(report.source_note)}</p>',
+        "</header>",
+        '<nav class="toc">',
+        "<h2>目錄</h2>",
+        "<ol>",
+    ]
+    for index, section in enumerate(report.sections, start=1):
+        parts.append(f'<li><a href="#section-{index}">{_html_text(section.title)}</a></li>')
+    parts.extend(["</ol>", "</nav>"])
+
+    for index, section in enumerate(report.sections, start=1):
+        parts.extend(
+            [
+                f'<section class="section" id="section-{index}">',
+                '<div class="section-head">',
+                f'<span class="section-number">{index:02d}</span>',
+                "<div>",
+                f"<h2>{_html_text(section.title)}</h2>",
+            ]
+        )
+        if section.subtitle:
+            parts.append(f'<p class="section-subtitle">{_html_text(section.subtitle)}</p>')
+        parts.extend(["</div>", "</div>"])
+        for paragraph in section.paragraphs:
+            parts.append(f"<p>{_html_text(paragraph)}</p>")
+        if section.metrics:
+            parts.append('<div class="metric-grid">')
+            for metric in section.metrics:
+                note = f"<small>{_html_text(metric.note)}</small>" if metric.note else ""
+                parts.append(
+                    '<div class="metric">'
+                    f"<span>{_html_text(metric.label)}</span>"
+                    f"<strong>{_html_text(metric.value)}</strong>"
+                    f"{note}</div>"
+                )
+            parts.append("</div>")
+        if section.bullets:
+            parts.append('<ul class="bullets">')
+            parts.extend(f"<li>{_html_text(bullet)}</li>" for bullet in section.bullets)
+            parts.append("</ul>")
+        for table in section.tables:
+            aligns = table.align or ["left"] * len(table.columns)
+            parts.extend(
+                [
+                    '<div class="table-block">',
+                    f"<h3>{_html_text(table.title)}</h3>",
+                    '<div class="table-wrap"><table>',
+                    "<thead><tr>",
+                ]
+            )
+            for column, align in zip(table.columns, aligns, strict=False):
+                css = ' class="right"' if align == "right" else ""
+                parts.append(f"<th{css}>{_html_text(column)}</th>")
+            parts.extend(["</tr></thead>", "<tbody>"])
+            for row in table.rows:
+                parts.append("<tr>")
+                for value, align in zip(row, aligns, strict=False):
+                    css = ' class="right"' if align == "right" else ""
+                    parts.append(f"<td{css}>{_html_text(value)}</td>")
+                parts.append("</tr>")
+            parts.extend(["</tbody>", "</table></div>"])
+            if table.note:
+                parts.append(f'<p class="note">註：{_html_text(table.note)}</p>')
+            parts.append("</div>")
+        for chart in section.charts:
+            encoded = base64.b64encode(chart.png).decode("ascii")
+            caption = chart.caption or chart.title
+            parts.extend(
+                [
+                    '<figure class="chart">',
+                    f'<img src="data:image/png;base64,{encoded}" alt="{_html_attr(caption)}">',
+                    f"<figcaption>{_html_text(caption)}</figcaption>",
+                    "</figure>",
+                ]
+            )
+        for note in section.notes:
+            parts.append(f'<p class="note">註：{_html_text(note)}</p>')
+        parts.append("</section>")
+
+    parts.extend(
+        [
+            '<footer class="report-footer">',
+            "<h2>資料來源與聲明</h2>",
+            f"<p>{_html_text(report.source_note)}</p>",
+            f'<p class="disclaimer">{_html_text(report.disclaimer)}</p>',
+            "</footer>",
+            "</main>",
+            "</body>",
+            "</html>",
+        ]
+    )
+    return "\n".join(parts).encode("utf-8")
 
 
 # ---------------------------------------------------------------------------
@@ -1032,6 +1396,393 @@ def _sheet_name(value: str, used: set[str], index: int) -> str:
     return candidate
 
 
+# ---------------------------------------------------------------------------
+# PowerPoint
+
+
+def render_pptx(report: StockReport) -> bytes:
+    """輸出 16:9 PowerPoint；長章節、大表與圖表會自動分頁。"""
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.enum.shapes import MSO_SHAPE
+    from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+    from pptx.util import Inches, Pt
+
+    prs = Presentation()
+    prs.slide_width = Inches(13.333)
+    prs.slide_height = Inches(7.5)
+    blank = prs.slide_layouts[6]
+    ink = RGBColor.from_string(_DARK.lstrip("#"))
+    teal = RGBColor.from_string(_TEAL.lstrip("#"))
+    muted = RGBColor.from_string(_MUTED.lstrip("#"))
+    surface = RGBColor.from_string(_SURFACE.lstrip("#"))
+    white = RGBColor(0xFF, 0xFF, 0xFF)
+    pale = RGBColor(0xCB, 0xD5, 0xE1)
+    faint = RGBColor(0x94, 0xA3, 0xB8)
+
+    slide_width = 13.333
+    left = 0.62
+    content_width = 12.09
+    top_limit = 1.30
+    bottom_limit = 7.02
+
+    state: dict[str, Any] = {"slide": None, "cursor": top_limit, "title": "", "subtitle": ""}
+
+    def paint(slide: Any, color: RGBColor) -> None:
+        fill = slide.background.fill
+        fill.solid()
+        fill.fore_color.rgb = color
+
+    def style_run(run: Any, size: float, color: RGBColor, *, bold: bool = False) -> None:
+        run.font.name = "Microsoft JhengHei"
+        run.font.size = Pt(size)
+        run.font.bold = bold
+        run.font.color.rgb = color
+
+    def add_text(
+        slide: Any,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        value: str,
+        size: float,
+        color: RGBColor,
+        *,
+        bold: bool = False,
+        align: Any = PP_ALIGN.LEFT,
+        spacing: float = 1.08,
+    ) -> Any:
+        box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(width), Inches(height))
+        frame = box.text_frame
+        frame.word_wrap = True
+        frame.margin_left = frame.margin_right = Inches(0.02)
+        frame.margin_top = frame.margin_bottom = Inches(0.01)
+        paragraph = frame.paragraphs[0]
+        paragraph.text = value
+        paragraph.alignment = align
+        paragraph.line_spacing = spacing
+        for run in paragraph.runs:
+            style_run(run, size, color, bold=bold)
+        return box
+
+    def add_top_bar(slide: Any) -> None:
+        bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, Inches(0.09))
+        bar.fill.solid()
+        bar.fill.fore_color.rgb = teal
+        bar.line.fill.background()
+
+    def add_footer(slide: Any) -> None:
+        add_text(
+            slide,
+            left,
+            7.14,
+            content_width,
+            0.22,
+            f"{report.stock_id} {report.name} · 資料截至 {report.data_as_of} · 非投資建議",
+            7.5,
+            faint,
+        )
+
+    def new_slide(title: str, subtitle: str, *, continued: bool = False) -> None:
+        slide = prs.slides.add_slide(blank)
+        paint(slide, white)
+        add_top_bar(slide)
+        add_footer(slide)
+        display = f"{title}（續）" if continued else title
+        if display:
+            size = 19 if len(display) <= 30 else 16
+            add_text(slide, left, 0.34, content_width, 0.50, display, size, ink, bold=True)
+        if subtitle and not continued:
+            add_text(slide, left, 0.83, content_width, 0.30, subtitle, 9, muted)
+            cursor = 1.30
+        else:
+            cursor = 1.22
+        state["slide"] = slide
+        state["cursor"] = cursor
+
+    def new_continuation() -> None:
+        new_slide(str(state["title"]), str(state["subtitle"]), continued=True)
+
+    def ensure_space(height: float) -> None:
+        if float(state["cursor"]) + height > bottom_limit:
+            new_continuation()
+
+    def split_text(value: str, limit: int) -> list[str]:
+        value = str(value).strip()
+        if not value:
+            return []
+        if len(value) <= limit:
+            return [value]
+        chunks: list[str] = []
+        start = 0
+        while start < len(value):
+            end = min(len(value), start + limit)
+            if end < len(value):
+                window = value[start:end]
+                for punct in ("。", "！", "？", "；", "\n"):
+                    position = window.rfind(punct)
+                    if position >= int(limit * 0.55):
+                        end = start + position + 1
+                        break
+            if end <= start:
+                end = min(len(value), start + limit)
+            chunk = value[start:end].strip()
+            if chunk:
+                chunks.append(chunk)
+            start = end
+        return chunks
+
+    def add_paragraphs(
+        paragraphs: list[str],
+        *,
+        size: float = 11.0,
+        color: RGBColor | None = None,
+        prefix: str = "",
+    ) -> None:
+        text_color = color or ink
+        for paragraph in paragraphs:
+            for chunk in split_text(prefix + str(paragraph), 470 if size >= 10 else 620):
+                height = max(0.32, (size / 50.0) * math.ceil(len(chunk) / 58.0) + 0.08)
+                ensure_space(height)
+                add_text(
+                    state["slide"],
+                    left,
+                    float(state["cursor"]),
+                    content_width,
+                    height,
+                    chunk,
+                    size,
+                    text_color,
+                    spacing=1.12,
+                )
+                state["cursor"] = float(state["cursor"]) + height + 0.05
+
+    def add_bullets(bullets: list[str]) -> None:
+        group: list[str] = []
+        group_height = 0.10
+
+        def flush() -> None:
+            nonlocal group, group_height
+            if not group:
+                return
+            ensure_space(group_height)
+            box = state["slide"].shapes.add_textbox(
+                Inches(left), Inches(float(state["cursor"])), Inches(content_width), Inches(group_height)
+            )
+            frame = box.text_frame
+            frame.word_wrap = True
+            frame.margin_left = frame.margin_right = Inches(0.02)
+            frame.margin_top = frame.margin_bottom = Inches(0.01)
+            for index, bullet in enumerate(group):
+                paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+                paragraph.text = f"• {bullet}"
+                paragraph.space_after = Pt(4)
+                paragraph.line_spacing = 1.08
+                for run in paragraph.runs:
+                    style_run(run, 10.5, ink)
+            state["cursor"] = float(state["cursor"]) + group_height + 0.08
+            group = []
+            group_height = 0.10
+
+        for bullet in bullets:
+            height = max(0.24, 0.235 * math.ceil(len(bullet) / 54.0))
+            if group and float(state["cursor"]) + group_height + height > bottom_limit:
+                flush()
+            group.append(bullet)
+            group_height += height
+        flush()
+
+    def add_table(
+        rows: list[list[str]],
+        widths: list[float],
+        *,
+        font_size: float = 8.0,
+        row_height: float = 0.28,
+    ) -> None:
+        if not rows:
+            return
+        header = rows[0]
+        pending = list(rows[1:])
+        while True:
+            available = bottom_limit - float(state["cursor"])
+            needed = row_height * (2 if pending else 1)
+            if available < needed:
+                new_continuation()
+                continue
+            max_rows = max(1, int((available - row_height) / row_height))
+            chunk = pending[:max_rows]
+            pending = pending[max_rows:]
+            block = [header, *chunk] if chunk or not pending else [header]
+            if not block:
+                break
+            table_height = row_height * len(block)
+            shape = state["slide"].shapes.add_table(
+                len(block),
+                len(widths),
+                Inches(left),
+                Inches(float(state["cursor"])),
+                Inches(sum(widths)),
+                Inches(table_height),
+            )
+            table = shape.table
+            for index, width in enumerate(widths):
+                table.columns[index].width = Inches(width)
+            for row_index, values in enumerate(block):
+                table.rows[row_index].height = Inches(row_height)
+                for column_index in range(len(widths)):
+                    cell = table.cell(row_index, column_index)
+                    cell.text = str(values[column_index]) if column_index < len(values) else ""
+                    cell.margin_left = cell.margin_right = Inches(0.04)
+                    cell.margin_top = cell.margin_bottom = Inches(0.02)
+                    cell.vertical_anchor = MSO_ANCHOR.TOP
+                    cell.fill.solid()
+                    if row_index == 0:
+                        cell.fill.fore_color.rgb = ink
+                    elif row_index % 2 == 0:
+                        cell.fill.fore_color.rgb = surface
+                    else:
+                        cell.fill.fore_color.rgb = white
+                    for paragraph in cell.text_frame.paragraphs:
+                        paragraph.line_spacing = 1.0
+                        for run in paragraph.runs:
+                            style_run(
+                                run,
+                                font_size,
+                                white if row_index == 0 else ink,
+                                bold=row_index == 0,
+                            )
+            state["cursor"] = float(state["cursor"]) + table_height + 0.12
+            if not pending:
+                break
+            new_continuation()
+
+    def add_chart(chart: Chart) -> None:
+        width = 8.4
+        height = width * chart.aspect
+        if float(state["cursor"]) + height + 0.4 > bottom_limit:
+            new_continuation()
+        available = bottom_limit - float(state["cursor"]) - 0.32
+        if height > available:
+            width = max(3.2, available / max(chart.aspect, 0.12))
+            height = width * chart.aspect
+        chart_left = (slide_width - width) / 2.0
+        state["slide"].shapes.add_picture(
+            BytesIO(chart.png),
+            Inches(chart_left),
+            Inches(float(state["cursor"])),
+            width=Inches(width),
+        )
+        state["cursor"] = float(state["cursor"]) + height + 0.08
+        add_text(
+            state["slide"],
+            left,
+            float(state["cursor"]),
+            content_width,
+            0.26,
+            chart.caption or chart.title,
+            8,
+            muted,
+            align=PP_ALIGN.CENTER,
+        )
+        state["cursor"] = float(state["cursor"]) + 0.28
+
+    # 封面
+    cover = prs.slides.add_slide(blank)
+    paint(cover, ink)
+    accent = cover.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, Inches(0.16), prs.slide_height)
+    accent.fill.solid()
+    accent.fill.fore_color.rgb = teal
+    accent.line.fill.background()
+    add_text(cover, 1.0, 1.05, 11.2, 0.35, "EQUITY RESEARCH · DESCRIPTIVE REPORT", 10, teal, bold=True)
+    add_text(cover, 1.0, 1.55, 11.2, 1.7, report.title, 34, white, bold=True, spacing=1.1)
+    add_text(cover, 1.0, 3.35, 11.2, 0.45, report.subtitle, 16, pale)
+    add_text(
+        cover,
+        1.0,
+        4.15,
+        11.2,
+        0.30,
+        f"生成時間 {report.generated_at} · 資料截至 {report.data_as_of} · 版本 {report.version}",
+        10,
+        faint,
+    )
+    underline = cover.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1.0), Inches(4.70), Inches(4.2), Inches(0.02))
+    underline.fill.solid()
+    underline.fill.fore_color.rgb = teal
+    underline.line.fill.background()
+    add_text(cover, 1.0, 5.0, 11.0, 0.8, report.source_note, 9, pale, spacing=1.15)
+    add_text(cover, 1.0, 6.35, 11.0, 0.6, report.disclaimer, 7.5, faint, spacing=1.15)
+
+    # 目錄
+    toc = prs.slides.add_slide(blank)
+    paint(toc, white)
+    add_top_bar(toc)
+    add_footer(toc)
+    add_text(toc, left, 0.38, content_width, 0.5, "目錄", 24, ink, bold=True)
+    half = math.ceil(len(report.sections) / 2)
+    for column, chunk in enumerate((report.sections[:half], report.sections[half:])):
+        box = toc.shapes.add_textbox(
+            Inches(left + column * 6.1),
+            Inches(1.35),
+            Inches(5.75),
+            Inches(5.35),
+        )
+        frame = box.text_frame
+        frame.word_wrap = True
+        for index, section in enumerate(chunk):
+            number = index + 1 if column == 0 else half + index + 1
+            paragraph = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
+            paragraph.text = f"{number:02d}   {section.title}"
+            paragraph.space_after = Pt(7)
+            paragraph.line_spacing = 1.05
+            for run in paragraph.runs:
+                style_run(run, 11, ink)
+
+    # 章節
+    for index, section in enumerate(report.sections, start=1):
+        state["title"] = f"{index}. {section.title}"
+        state["subtitle"] = section.subtitle
+        new_slide(str(state["title"]), section.subtitle)
+        add_paragraphs(section.paragraphs)
+        if section.metrics:
+            add_table(
+                [["指標", "數值", "說明"], *[[item.label, item.value, item.note] for item in section.metrics]],
+                [2.35, 2.15, 7.59],
+                font_size=8.5,
+                row_height=0.34,
+            )
+        add_bullets(section.bullets)
+        for table in section.tables:
+            width = content_width / max(len(table.columns), 1)
+            add_table(
+                [table.columns, *table.rows],
+                [width] * len(table.columns),
+                font_size=7.8,
+                row_height=0.28,
+            )
+            if table.note:
+                add_paragraphs([table.note], size=8.5, color=muted, prefix="註：")
+        for chart in section.charts:
+            add_chart(chart)
+        add_paragraphs(section.notes, size=8.5, color=muted, prefix="註：")
+
+    # 結尾
+    state["title"] = "資料來源與聲明"
+    state["subtitle"] = ""
+    new_slide("資料來源與聲明", "")
+    add_paragraphs([report.source_note], size=10.5)
+    add_paragraphs([report.disclaimer], size=9, color=muted)
+
+    buffer = BytesIO()
+    prs.save(buffer)
+    return buffer.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Excel
+
+
 def render_xlsx(report: StockReport) -> bytes:
     """輸出多工作表 Excel；每章節一張表。"""
     from openpyxl import Workbook
@@ -1195,6 +1946,8 @@ def render(report: StockReport, fmt: str) -> tuple[bytes, str, str]:
         "markdown": render_markdown,
         "xlsx": render_xlsx,
         "docx": render_docx,
+        "html": render_html,
+        "pptx": render_pptx,
     }
     payload = payloads[fmt](report)
     item = FORMAT_BY_KEY[fmt]
