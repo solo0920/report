@@ -190,7 +190,7 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .indicator-settings-button:hover { color: #5eead4; border-color: rgba(94,234,212,.35); }
 .indicator-modal { position: fixed; inset: 0; z-index: 80; display: none; }
 .indicator-modal.open { display: block; }
-.indicator-modal-backdrop { position: absolute; inset: 0; background: rgba(3,6,10,.34); }
+.indicator-modal-backdrop { position: absolute; inset: 0; background: transparent; }
 .indicator-modal-panel {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   width: min(720px, 88vw); height: min(540px, 80vh);
