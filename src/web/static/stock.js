@@ -36,6 +36,7 @@
     quickIndex: 0,
     quickItems: [],
     quickTimer: null,
+    colors: null,
   };
   const DEFAULT_PARAMS = {
     sma: [5, 20, 60, 120, 240],
@@ -55,6 +56,18 @@
     volumeMa: 20,
     pivotLeft: 5,
     pivotRight: 5,
+  };
+
+  const COLORS_KEY = "surp_stock_colors_v1";
+  const DEFAULT_COLORS = {
+    sma: ["#fbbf24", "#60a5fa", "#c084fc", "#34d399", "#f472b6"],
+    boll: { upper: "#94a3b8", middle: "#64748b", lower: "#94a3b8" },
+    ema: { up: "#22c55e", down: "#be185d", short: "#86efac", long: "#166534" },
+    kd: { k: "#fbbf24", d: "#60a5fa" },
+    rsi: "#c084fc",
+    macd: { macd: "#5eead4", signal: "#fbbf24", up: "#134e4a", down: "#7f1d1d" },
+    volume: { up: "#5eead4", down: "#fb7185", ma: "#fbbf24" },
+    pivots: { high: "#fbbf24", low: "#5eead4" },
   };
 
   const DEFAULT_WATCHLIST = ["2330", "2317", "2454", "2412", "2308"];
@@ -650,7 +663,14 @@
     const pairs = emaCloudPairs(params);
     const series = [];
     const pairPoints = pairs.map(([shortWindow, longWindow], index) => {
-      const style = EMA_CLOUD_STYLES[index % EMA_CLOUD_STYLES.length];
+      const palette = state.colors?.ema || DEFAULT_COLORS.ema;
+      const style = {
+        ...EMA_CLOUD_STYLES[index % EMA_CLOUD_STYLES.length],
+        up: palette.up,
+        down: palette.down,
+        short: palette.short,
+        long: palette.long,
+      };
       const shortKey = `ema_cloud_${index + 1}_short`;
       const longKey = `ema_cloud_${index + 1}_long`;
       const points = rows.map((row) => {
@@ -734,6 +754,7 @@
     state.pivotPrimitive = null;
     state.seriesGroups = { sma: [], bollinger: [], kd: [], rsi: [], macd: [] };
     const indicatorByDate = new Map(indicators.map((row) => [iso(row.date), row]));
+    const colors = state.colors || DEFAULT_COLORS;
 
     const chartElement = $("#stock-chart");
     const chartWidth = chartElement.clientWidth;
@@ -750,9 +771,11 @@
     }, 0);
     volume.setData(rows.map((row) => ({
       time: iso(row.date), value: row.volume,
-      color: row.close >= row.open ? "rgba(94,234,212,.42)" : "rgba(251,113,133,.42)",
+      color: row.close >= row.open
+        ? withAlpha(colors.volume.up, "6b")
+        : withAlpha(colors.volume.down, "6b"),
     })));
-    const volumeMa = lineSeries(priceChart, "#fbbf24", 1, "volume", 0, "volume");
+    const volumeMa = lineSeries(priceChart, colors.volume.ma, 1, "volume", 0, "volume");
     volumeMa.setData(rows.map((row) => {
       const value = indicatorByDate.get(iso(row.date))?.volume_ma;
       return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -791,7 +814,7 @@
       .map((pivot) => ({
         time: iso(pivot.date),
         position: pivot.type === "high" ? "aboveBar" : "belowBar",
-        color: pivot.type === "high" ? "#fbbf24" : "#5eead4",
+        color: pivot.type === "high" ? colors.pivots.high : colors.pivots.low,
         shape: pivot.type === "high" ? "arrowDown" : "arrowUp",
         text: num(pivot.price, 2),
       }));
@@ -806,7 +829,7 @@
       .filter((key) => /^sma_\d+$/.test(key))
       .sort((a, b) => Number(a.split("_")[1]) - Number(b.split("_")[1]));
     state.smaKeys = smaKeys;
-    const smaColors = ["#fbbf24", "#60a5fa", "#c084fc", "#34d399", "#f472b6"];
+    const smaColors = colors.sma;
     const smaVisible = state.overlays.has("sma");
     smaKeys.forEach((key, index) => {
       const line = lineSeries(priceChart, smaColors[index % smaColors.length], 1, "sma");
@@ -818,7 +841,11 @@
       state.seriesGroups.sma.push(line);
     });
     const bollVisible = state.overlays.has("bollinger");
-    for (const [key, color] of [["boll_upper", "#94a3b8"], ["boll_middle", "#64748b"], ["boll_lower", "#94a3b8"]]) {
+    for (const [key, color] of [
+      ["boll_upper", colors.boll.upper],
+      ["boll_middle", colors.boll.middle],
+      ["boll_lower", colors.boll.lower],
+    ]) {
       const line = lineSeries(priceChart, color, 1, "bollinger");
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.[key];
@@ -838,7 +865,7 @@
     priceChart.subscribeDblClick(handleIndicatorDblClick);
 
     const kdVisible = state.osc === "kd";
-    for (const [key, color] of [["k", "#fbbf24"], ["d", "#60a5fa"]]) {
+    for (const [key, color] of [["k", colors.kd.k], ["d", colors.kd.d]]) {
       const line = lineSeries(priceChart, color, 1.2, "kd", 1);
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.[key];
@@ -848,7 +875,7 @@
       state.seriesGroups.kd.push(line);
     }
     const rsiVisible = state.osc === "rsi";
-    const rsiLine = lineSeries(priceChart, "#c084fc", 1.2, "rsi", 1);
+    const rsiLine = lineSeries(priceChart, colors.rsi, 1.2, "rsi", 1);
     rsiLine.setData(rows.map((row) => {
       const value = indicatorByDate.get(iso(row.date))?.rsi;
       return value === null || value === undefined ? null : { time: iso(row.date), value };
@@ -863,12 +890,12 @@
       const value = indicatorByDate.get(iso(row.date))?.histogram;
       return value === null || value === undefined ? null : {
         time: iso(row.date), value,
-        color: value >= 0 ? "#134e4a" : "#7f1d1d",
+        color: value >= 0 ? colors.macd.up : colors.macd.down,
       };
     }).filter(Boolean));
     histogram.applyOptions({ visible: macdVisible });
     state.seriesGroups.macd.push(histogram);
-    for (const [key, color] of [["macd", "#5eead4"], ["signal", "#fbbf24"]]) {
+    for (const [key, color] of [["macd", colors.macd.macd], ["signal", colors.macd.signal]]) {
       const line = lineSeries(priceChart, color, 1.1, "macd", 1);
       line.setData(rows.map((row) => {
         const value = indicatorByDate.get(iso(row.date))?.[key];
@@ -896,23 +923,24 @@
 
   function renderLegend() {
     const params = state.params || DEFAULT_PARAMS;
+    const colors = state.colors || DEFAULT_COLORS;
     const legend = [];
     if (state.overlays.has("sma") && state.smaKeys.length) {
       const windows = state.smaKeys.map((key) => key.split("_")[1]).join(" / ");
-      legend.push(["#fbbf24", `SMA ${windows}`, "sma"]);
+      legend.push([colors.sma[0], `SMA ${windows}`, "sma"]);
     }
     if (state.overlays.has("bollinger")) {
-      legend.push(["#94a3b8", `BOLL ${params.bollWindow} / ${params.bollStd}σ`, "bollinger"]);
+      legend.push([colors.boll.upper, `BOLL ${params.bollWindow} / ${params.bollStd}σ`, "bollinger"]);
     }
     if (state.overlays.has("ema_clouds")) {
       const pairs = emaCloudPairs(params).map(([shortWindow, longWindow]) => `${shortWindow}/${longWindow}`).join(" · ");
-      legend.push([EMA_CLOUD_STYLES[0].up, `EMA 雲 ${pairs}`, "ema_clouds"]);
+      legend.push([colors.ema.up, `EMA 雲 ${pairs}`, "ema_clouds"]);
     }
-    if (state.osc === "kd") legend.push(["#fbbf24", `KD ${params.kdWindow} / ${params.kdK} / ${params.kdD}`, "kd"]);
-    if (state.osc === "rsi") legend.push(["#c084fc", `RSI ${params.rsiWindow}`, "rsi"]);
-    if (state.osc === "macd") legend.push(["#5eead4", `MACD ${params.macdFast} / ${params.macdSlow} / ${params.macdSignal}`, "macd"]);
-    if (state.pivots) legend.push(["#fbbf24", `波段高低 ${params.pivotLeft} / ${params.pivotRight}`, "pivots"]);
-    legend.push(["#fbbf24", `成交量 · 量均 ${params.volumeMa}`, "volume"]);
+    if (state.osc === "kd") legend.push([colors.kd.k, `KD ${params.kdWindow} / ${params.kdK} / ${params.kdD}`, "kd"]);
+    if (state.osc === "rsi") legend.push([colors.rsi, `RSI ${params.rsiWindow}`, "rsi"]);
+    if (state.osc === "macd") legend.push([colors.macd.macd, `MACD ${params.macdFast} / ${params.macdSlow} / ${params.macdSignal}`, "macd"]);
+    if (state.pivots) legend.push([colors.pivots.high, `波段高低 ${params.pivotLeft} / ${params.pivotRight}`, "pivots"]);
+    legend.push([colors.volume.ma, `成交量 · 量均 ${params.volumeMa}`, "volume"]);
     const legendRoot = $("#stock-legend");
     if (legendRoot) {
       legendRoot.innerHTML = legend.map(([color, label, tab]) => `<span class="legend-item" data-legend-tab="${esc(tab)}" title="雙擊開啟指標設定"${tab === "volume" && !state.volumeVisible ? " hidden" : ""}><i style="background:${color}"></i>${esc(label)}</span>`).join("");
@@ -1024,11 +1052,21 @@
     if (body) body.scrollTop = 0;
   }
 
+  function resetIndicatorPanelPosition() {
+    const panel = $("#indicator-settings .indicator-modal-panel");
+    if (!panel) return;
+    panel.style.left = "";
+    panel.style.top = "";
+    panel.style.transform = "";
+  }
+
   function openIndicatorSettings(tab = state.indicatorTab || "sma") {
     syncIndicatorForm();
+    syncColorInputs();
     setIndicatorTab(tab);
     const modal = $("#indicator-settings");
     if (!modal) return;
+    resetIndicatorPanelPosition();
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
     $("#param-status").textContent = "";
@@ -1080,6 +1118,103 @@
     return params;
   }
 
+  function cloneColors(source = DEFAULT_COLORS) {
+    return JSON.parse(JSON.stringify(source));
+  }
+
+  function loadColors() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COLORS_KEY) || "{}");
+      const colors = cloneColors();
+      if (Array.isArray(saved.sma)) colors.sma = colors.sma.map((value, index) => saved.sma[index] || value);
+      for (const key of ["boll", "ema", "kd", "macd", "volume", "pivots"]) {
+        if (saved[key] && typeof saved[key] === "object") Object.assign(colors[key], saved[key]);
+      }
+      if (typeof saved.rsi === "string") colors.rsi = saved.rsi;
+      return colors;
+    } catch (_) {
+      return cloneColors();
+    }
+  }
+
+  function saveColors() {
+    try {
+      localStorage.setItem(COLORS_KEY, JSON.stringify(state.colors || DEFAULT_COLORS));
+    } catch (_) {
+      /* localStorage 不可用時只保留本次 */
+    }
+  }
+
+  function readColors() {
+    const value = (id, fallback) => $(`#${id}`)?.value || fallback;
+    const colors = {
+      sma: [1, 2, 3, 4, 5].map((index) => value(`color-sma-${index}`, DEFAULT_COLORS.sma[index - 1])),
+      boll: {
+        upper: value("color-boll-upper", DEFAULT_COLORS.boll.upper),
+        middle: value("color-boll-middle", DEFAULT_COLORS.boll.middle),
+        lower: value("color-boll-lower", DEFAULT_COLORS.boll.lower),
+      },
+      ema: {
+        up: value("color-ema-up", DEFAULT_COLORS.ema.up),
+        down: value("color-ema-down", DEFAULT_COLORS.ema.down),
+        short: value("color-ema-short", DEFAULT_COLORS.ema.short),
+        long: value("color-ema-long", DEFAULT_COLORS.ema.long),
+      },
+      kd: {
+        k: value("color-kd-k", DEFAULT_COLORS.kd.k),
+        d: value("color-kd-d", DEFAULT_COLORS.kd.d),
+      },
+      rsi: value("color-rsi", DEFAULT_COLORS.rsi),
+      macd: {
+        macd: value("color-macd", DEFAULT_COLORS.macd.macd),
+        signal: value("color-macd-signal", DEFAULT_COLORS.macd.signal),
+        up: value("color-macd-up", DEFAULT_COLORS.macd.up),
+        down: value("color-macd-down", DEFAULT_COLORS.macd.down),
+      },
+      volume: {
+        up: value("color-volume-up", DEFAULT_COLORS.volume.up),
+        down: value("color-volume-down", DEFAULT_COLORS.volume.down),
+        ma: value("color-volume-ma", DEFAULT_COLORS.volume.ma),
+      },
+      pivots: {
+        high: value("color-pivot-high", DEFAULT_COLORS.pivots.high),
+        low: value("color-pivot-low", DEFAULT_COLORS.pivots.low),
+      },
+    };
+    state.colors = colors;
+    saveColors();
+    return colors;
+  }
+
+  function syncColorInputs() {
+    const colors = state.colors || loadColors();
+    state.colors = colors;
+    colors.sma.forEach((color, index) => setParamValue(`color-sma-${index + 1}`, color));
+    setParamValue("color-boll-upper", colors.boll.upper);
+    setParamValue("color-boll-middle", colors.boll.middle);
+    setParamValue("color-boll-lower", colors.boll.lower);
+    setParamValue("color-ema-up", colors.ema.up);
+    setParamValue("color-ema-down", colors.ema.down);
+    setParamValue("color-ema-short", colors.ema.short);
+    setParamValue("color-ema-long", colors.ema.long);
+    setParamValue("color-kd-k", colors.kd.k);
+    setParamValue("color-kd-d", colors.kd.d);
+    setParamValue("color-rsi", colors.rsi);
+    setParamValue("color-macd", colors.macd.macd);
+    setParamValue("color-macd-signal", colors.macd.signal);
+    setParamValue("color-macd-up", colors.macd.up);
+    setParamValue("color-macd-down", colors.macd.down);
+    setParamValue("color-volume-up", colors.volume.up);
+    setParamValue("color-volume-down", colors.volume.down);
+    setParamValue("color-volume-ma", colors.volume.ma);
+    setParamValue("color-pivot-high", colors.pivots.high);
+    setParamValue("color-pivot-low", colors.pivots.low);
+  }
+
+  function withAlpha(color, alpha = "99") {
+    return typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? `${color}${alpha}` : color;
+  }
+
   function paramQuery(params) {
     return new URLSearchParams({
       sma_windows: params.sma.join(","),
@@ -1125,6 +1260,8 @@
     setParamValue("param-ema-offset", DEFAULT_PARAMS.emaOffset);
     const lines = $("#param-ema-lines");
     if (lines) lines.checked = false;
+    state.colors = cloneColors();
+    syncColorInputs();
     $("#param-status").textContent = "已載入預設";
     scheduleLiveApply();
   }
@@ -1139,6 +1276,7 @@
     const close = options.close !== false;
     try {
       state.params = readParams();
+      state.colors = readColors();
       state.emaLines = Boolean($("#param-ema-lines")?.checked);
       document.querySelectorAll("[data-stock-ema-lines]").forEach((button) => {
         button.classList.toggle("active", state.emaLines);
@@ -1552,6 +1690,41 @@
         renderEvents();
       });
     });
+    const settingsPanel = $("#indicator-settings .indicator-modal-panel");
+    const settingsHead = settingsPanel?.querySelector(".indicator-modal-head");
+    if (settingsPanel && settingsHead) {
+      let drag = null;
+      settingsHead.addEventListener("pointerdown", (event) => {
+        if (event.target.closest("button")) return;
+        const rect = settingsPanel.getBoundingClientRect();
+        settingsPanel.style.transform = "none";
+        settingsPanel.style.left = `${rect.left}px`;
+        settingsPanel.style.top = `${rect.top}px`;
+        drag = {
+          id: event.pointerId,
+          x: event.clientX - rect.left,
+          y: event.clientY - rect.top,
+        };
+        settingsHead.setPointerCapture(event.pointerId);
+        event.preventDefault();
+      });
+      settingsHead.addEventListener("pointermove", (event) => {
+        if (!drag || event.pointerId !== drag.id) return;
+        const rect = settingsPanel.getBoundingClientRect();
+        const left = Math.max(8, Math.min(event.clientX - drag.x, window.innerWidth - rect.width - 8));
+        const top = Math.max(8, Math.min(event.clientY - drag.y, window.innerHeight - rect.height - 8));
+        settingsPanel.style.left = `${left}px`;
+        settingsPanel.style.top = `${top}px`;
+      });
+      const endDrag = (event) => {
+        if (drag && event.pointerId === drag.id) {
+          drag = null;
+          try { settingsHead.releasePointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+        }
+      };
+      settingsHead.addEventListener("pointerup", endDrag);
+      settingsHead.addEventListener("pointercancel", endDrag);
+    }
     const applyButton = $("#param-apply");
     if (applyButton) applyButton.addEventListener("click", () => applyParams());
     const settingsBody = $(".indicator-modal-body");
@@ -1602,6 +1775,7 @@
   }
 
   async function boot() {
+    state.colors = loadColors();
     bind();
     initSidebar();
     await loadStrategyOptions();

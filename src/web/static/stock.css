@@ -190,22 +190,25 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .indicator-settings-button:hover { color: #5eead4; border-color: rgba(94,234,212,.35); }
 .indicator-modal { position: fixed; inset: 0; z-index: 80; display: none; }
 .indicator-modal.open { display: block; }
-.indicator-modal-backdrop { position: absolute; inset: 0; background: rgba(3,6,10,.68); backdrop-filter: blur(5px); }
+.indicator-modal-backdrop { position: absolute; inset: 0; background: rgba(3,6,10,.34); }
 .indicator-modal-panel {
-  position: absolute; top: 0; right: 0; height: 100%; width: min(440px, 100%);
-  display: flex; flex-direction: column;
-  background: #0b1119; border-left: 1px solid #1f2a37;
-  box-shadow: -24px 0 80px rgba(0,0,0,.5);
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(960px, 92vw); height: min(760px, 88vh);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #0b1119; border: 1px solid #263445; border-radius: 16px;
+  box-shadow: 0 30px 100px rgba(0,0,0,.65);
 }
-.indicator-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #1f2a37; }
+.indicator-modal-content { display: grid; grid-template-columns: 180px minmax(0, 1fr); flex: 1; min-height: 0; }
+.indicator-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #1f2a37; cursor: move; touch-action: none; user-select: none; }
+.indicator-modal-head button { cursor: pointer; }
 .indicator-modal-head span { color: #5eead4; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; }
 .indicator-modal-head h3 { margin: 4px 0 0; font-size: 18px; color: #e6edf3; }
 .indicator-modal-close { background: transparent; border: 0; color: #8b98a9; font-size: 24px; line-height: 1; cursor: pointer; }
 .indicator-modal-close:hover { color: #e6edf3; }
-.indicator-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 11px 20px; border-bottom: 1px solid #1f2a37; background: #080d14; }
+.indicator-tabs { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-right: 1px solid #1f2a37; background: #080d14; overflow-y: auto; }
 .indicator-tabs button {
-  background: transparent; color: #8b98a9; border: 1px solid transparent;
-  border-radius: 7px; padding: 6px 9px; font: inherit; font-size: 10px; cursor: pointer;
+  width: 100%; background: transparent; color: #8b98a9; border: 1px solid transparent;
+  border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 11px; text-align: left; cursor: pointer;
 }
 .indicator-tabs button:hover { color: #e6edf3; background: rgba(255,255,255,.04); }
 .indicator-tabs button.active { color: #5eead4; border-color: rgba(94,234,212,.35); background: rgba(94,234,212,.08); }
@@ -236,8 +239,11 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .indicator-modal-foot button { background: transparent; color: #8b98a9; border: 1px solid #1f2a37; border-radius: 8px; padding: 7px 11px; font: inherit; font-size: 11px; cursor: pointer; }
 .indicator-modal-foot button:hover { color: #e6edf3; }
 .indicator-modal-foot button.primary { color: #05201c; background: #5eead4; border-color: transparent; }
-@media (max-width: 600px) {
-  .indicator-modal-panel { width: 100%; }
+@media (max-width: 700px) {
+  .indicator-modal-panel { width: 94vw; height: 90vh; }
+  .indicator-modal-content { grid-template-columns: 1fr; }
+  .indicator-tabs { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid #1f2a37; }
+  .indicator-tabs button { width: auto; }
   .indicator-grid-3 { grid-template-columns: 1fr 1fr; }
 }
 .legend-item { cursor: pointer; border-radius: 4px; padding: 2px 4px; margin: -2px -4px; }
@@ -282,3 +288,8 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .stock-quick-item strong { color: #e6edf3; font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stock-quick-item .quick-meta { color: #64748b; font-size: 9px; white-space: nowrap; }
 .stock-quick-hint { color: #526173; font-family: var(--mono, monospace); font-size: 9px; padding: 7px 8px 2px; }
+
+/* Indicator color options */
+.indicator-colors { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(31,42,55,.75); }
+.indicator-settings-group .indicator-colors label { flex-direction: row; align-items: center; gap: 7px; color: #8b98a9; font-size: 10px; }
+.indicator-colors input[type="color"] { width: 34px; height: 26px; padding: 2px; border: 1px solid #2a394b; border-radius: 6px; background: #070b10; cursor: pointer; }

@@ -1121,7 +1121,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261209b" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261209c" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1237,15 +1237,16 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       <button type="button" id="indicator-settings-open" class="indicator-settings-button">⚙ 指標設定</button>
       <div id="indicator-settings" class="indicator-modal" aria-hidden="true">
         <div class="indicator-modal-backdrop" data-close-settings></div>
-        <aside class="indicator-modal-panel" role="dialog" aria-modal="true" aria-labelledby="indicator-settings-title">
+        <div class="indicator-modal-panel" role="dialog" aria-modal="true" aria-labelledby="indicator-settings-title">
           <header class="indicator-modal-head">
             <div>
               <span>INDICATOR SETTINGS</span>
-              <h3 id="indicator-settings-title">指標設定</h3>
+              <h3 id="indicator-settings-title">Settings</h3>
             </div>
             <button type="button" class="indicator-modal-close" id="indicator-settings-close"
-              aria-label="關閉">×</button>
+              aria-label="關閉">✕</button>
           </header>
+          <div class="indicator-modal-content">
           <div class="indicator-tabs" role="tablist" aria-label="指標分類">
             <button type="button" class="active" data-indicator-tab="sma" role="tab" aria-selected="true">均線</button>
             <button type="button" data-indicator-tab="bollinger" role="tab" aria-selected="false">布林</button>
@@ -1262,6 +1263,13 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <strong>均線 SMA</strong><span>以還原收盤價計算</span>
               </div>
               <label>SMA 週期（逗號分隔）<input id="param-sma" type="text" value="5,20,60,120,240" /></label>
+              <div class="indicator-colors">
+                <label><span>SMA 1</span><input type="color" id="color-sma-1" value="#fbbf24" /></label>
+                <label><span>SMA 2</span><input type="color" id="color-sma-2" value="#60a5fa" /></label>
+                <label><span>SMA 3</span><input type="color" id="color-sma-3" value="#c084fc" /></label>
+                <label><span>SMA 4</span><input type="color" id="color-sma-4" value="#34d399" /></label>
+                <label><span>SMA 5</span><input type="color" id="color-sma-5" value="#f472b6" /></label>
+              </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="bollinger">
               <div class="indicator-settings-title"><strong>布林通道</strong><span>Bollinger Bands</span></div>
@@ -1270,6 +1278,11 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>標準差倍數
                   <input id="param-boll-std" type="number" min="0.5" max="5" step="0.1" value="2" />
                 </label>
+              </div>
+              <div class="indicator-colors">
+                <label><span>上軌</span><input type="color" id="color-boll-upper" value="#94a3b8" /></label>
+                <label><span>中軌</span><input type="color" id="color-boll-middle" value="#64748b" /></label>
+                <label><span>下軌</span><input type="color" id="color-boll-lower" value="#94a3b8" /></label>
               </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="ema_clouds">
@@ -1330,6 +1343,12 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <input id="param-ema-lines" type="checkbox" />
                 顯示 EMA 線（Pine 的 Show EMA Line）
               </label>
+              <div class="indicator-colors">
+                <label><span>多頭雲</span><input type="color" id="color-ema-up" value="#22c55e" /></label>
+                <label><span>空頭雲</span><input type="color" id="color-ema-down" value="#be185d" /></label>
+                <label><span>短線</span><input type="color" id="color-ema-short" value="#86efac" /></label>
+                <label><span>長線</span><input type="color" id="color-ema-long" value="#166534" /></label>
+              </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="kd">
               <div class="indicator-settings-title"><strong>KD 隨機指標</strong><span>9, 3, 3</span></div>
@@ -1338,10 +1357,17 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>K 平滑<input id="param-kd-k" type="number" min="1" max="20" value="3" /></label>
                 <label>D 平滑<input id="param-kd-d" type="number" min="1" max="20" value="3" /></label>
               </div>
+              <div class="indicator-colors">
+                <label><span>K 線</span><input type="color" id="color-kd-k" value="#fbbf24" /></label>
+                <label><span>D 線</span><input type="color" id="color-kd-d" value="#60a5fa" /></label>
+              </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="rsi">
               <div class="indicator-settings-title"><strong>RSI</strong><span>Wilder 平滑</span></div>
               <label>週期<input id="param-rsi" type="number" min="2" max="120" value="14" /></label>
+              <div class="indicator-colors">
+                <label><span>線色</span><input type="color" id="color-rsi" value="#c084fc" /></label>
+              </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="macd">
               <div class="indicator-settings-title"><strong>MACD</strong><span>12, 26, 9</span></div>
@@ -1350,10 +1376,21 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>慢線<input id="param-macd-slow" type="number" min="3" max="250" value="26" /></label>
                 <label>訊號<input id="param-macd-signal" type="number" min="2" max="100" value="9" /></label>
               </div>
+              <div class="indicator-colors">
+                <label><span>MACD</span><input type="color" id="color-macd" value="#5eead4" /></label>
+                <label><span>Signal</span><input type="color" id="color-macd-signal" value="#fbbf24" /></label>
+                <label><span>正柱</span><input type="color" id="color-macd-up" value="#134e4a" /></label>
+                <label><span>負柱</span><input type="color" id="color-macd-down" value="#7f1d1d" /></label>
+              </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="volume">
               <div class="indicator-settings-title"><strong>成交量均線</strong><span>Volume MA</span></div>
               <label>週期<input id="param-volume-ma" type="number" min="2" max="250" value="20" /></label>
+              <div class="indicator-colors">
+                <label><span>上漲量</span><input type="color" id="color-volume-up" value="#5eead4" /></label>
+                <label><span>下跌量</span><input type="color" id="color-volume-down" value="#fb7185" /></label>
+                <label><span>量均線</span><input type="color" id="color-volume-ma" value="#fbbf24" /></label>
+              </div>
             </section>
             <section class="indicator-settings-group" data-indicator-section="pivots">
               <div class="indicator-settings-title">
@@ -1363,7 +1400,12 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
                 <label>左側<input id="param-pivot-left" type="number" min="1" max="50" value="5" /></label>
                 <label>右側<input id="param-pivot-right" type="number" min="1" max="50" value="5" /></label>
               </div>
+              <div class="indicator-colors">
+                <label><span>高點</span><input type="color" id="color-pivot-high" value="#fbbf24" /></label>
+                <label><span>低點</span><input type="color" id="color-pivot-low" value="#5eead4" /></label>
+              </div>
             </section>
+          </div>
           </div>
           <footer class="indicator-modal-foot">
             <span id="param-status" class="faint"></span>
@@ -1373,7 +1415,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
               <button type="button" id="param-apply" class="primary">套用</button>
             </div>
           </footer>
-        </aside>
+        </div>
       </div>
     </section>
     <section id="stock-financial" class="stock-panel">
@@ -1443,7 +1485,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261209b"></script>
+  <script src="/static/stock.js?v=20261209c"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

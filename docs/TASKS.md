@@ -182,6 +182,7 @@
 - [x] 個股技術圖表策略訊號（E／X）
 - [x] 成交量整合至 K 線主圖底部，可用「成交量」按鈕 toggle
 - [x] 技術指標改為圖表上方橫向排列；圖內左上顯示指標參數 legend
+- [x] 指標設定改為中央可拖移 dialog，加入顏色選項且背景不模糊
 - [x] 個股頁 descriptive 合併 holdout 全資料；研究 loader 仍只讀 2024 以前
 - [x] Parquet base + current 儲存層（zstd／snappy）與每日 18:30 全市場更新
 - [x] 每日 06:00 全市場股數／公司行動補抓（coverage 未 ok 才抓）

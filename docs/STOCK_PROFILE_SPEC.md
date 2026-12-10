@@ -77,7 +77,9 @@
   KD 2–120/平滑 1–20、RSI 2–120、MACD 2–100/3–250/2–100 且 fast < slow、EMA 雲 1–5 組且 short < long）。
 - 技術分析依 `data/clean/` → `data/clean_full/` → `data/holdout/clean_full/` 合併；因此個股頁可顯示 2025–2026 最新走勢。研究報告、風險模型與 Q5 仍只使用 2024-12-31 以前的資料。
 - 雙擊圖例（或圖上指標線）可直接開啟對應指標設定；參數變更以 debounce 即時重繪。
-- 指標設定採右側抽屜：均線、布林、EMA Clouds（5 組、來源、類型、offset、顯示線）、KD、RSI、MACD、波段。
+- 指標設定採中央可拖移 dialog：左側分類、右側參數與顏色；背景不模糊，方便即時看圖。
+- 可調顏色：SMA 各線、布林三軌、EMA 雲／線、KD／RSI／MACD、成交量與波段高低；顏色存 localStorage。
+- 指標設定包含均線、布林、EMA Clouds（5 組、來源、類型、offset、顯示線）、KD、RSI、MACD、量、波段。
 - 與 TradingView 比較時，需先確認商品／週期、還原價 vs 原始價、offset 與顯示層數；不同設定不會得到相同雲帶。
 - 指標只做描述，不產生交易訊號。
 - 指標列的 toggle 只切換既有 series 的可見性，不重建圖表；只有換股票、換週期或改參數才需要重新繪圖。
