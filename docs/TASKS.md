@@ -125,6 +125,7 @@
 - [x] 歷史資料維護頁：全市場狀態、指定日期覆蓋、TWSE／TPEx OpenAPI 檢查、分批更新
 - [x] 檢查結果卡、缺資料原因 tooltip 與「回補缺資料」快速動作
 - [x] 歷史資料頁以狀態 tabs 整合，tab 顯示數量 badge
+- [x] 更新進度 inline bar／錯誤訊息／續傳；批次可選全部待更新
 - [x] 增量維護模組（`src/ingest/history_maintenance.py`）：只抓 stale／missing 下一批並合併 clean_full
 - [ ] Demo 限時 lease 實作
 - [x] 財務報表 ingest（三大報表）與個股財務分析 API／頁面

@@ -129,6 +129,7 @@
     historyBatch: 55,
     historyChecking: false,
     historyCheckResult: null,
+    historyRun: null,
     historyTimer: null,
     indicators: null,
     strategies: null,
@@ -850,6 +851,52 @@
       : '<span class="data-missing" title="無資料">—</span>';
   }
 
+  function historyRunHtml(run) {
+    if (!run) return "";
+    const output = run.output || "";
+    const progress = [...output.matchAll(/\[(\d+)\/(\d+)\]/g)].at(-1);
+    const current = progress ? Number(progress[1]) : 0;
+    const total = progress ? Number(progress[2]) : 0;
+    const percent = total ? Math.min(100, current ? Math.max(1, Math.round((current / total) * 100)) : 0) : 0;
+    const status = run.status || "queued";
+    const rateLimited = /RATE LIMITED|免費額度|HTTP 402/i.test(output);
+    const displayStatus = rateLimited && status === "succeeded" ? "incomplete" : status;
+    const statusLabel = displayStatus === "incomplete" ? "配額中斷" : displayStatus;
+    const errors = output.split("\n").filter((line) => /RATE LIMITED|FAILED|ERROR|錯誤|失敗|額度/i.test(line)).slice(-4);
+    const lines = output.trim().split("\n").filter(Boolean);
+    const lastLine = [...lines].reverse().find((line) => /RATE LIMITED|FAILED|\[\d+\/\d+\]|wrote |完成|沒有需要/.test(line)) || lines.at(-1) || "等待輸出…";
+    return `
+      <section class="history-run-panel ${esc(displayStatus)}">
+        <div class="history-run-head">
+          <div><span class="stage-badge ${displayStatus === "succeeded" ? "done" : displayStatus === "failed" ? "blocked" : "doing"}">UPDATE</span><strong>${esc(run.label || "更新資料")}</strong></div>
+          <span class="pill ${displayStatus === "succeeded" ? "ok" : displayStatus === "failed" ? "failed" : "warn"}">${esc(statusLabel)}</span>
+        </div>
+        <div class="history-run-progress"><span style="width:${percent}%"></span></div>
+        <div class="history-run-meta">
+          <span>${current.toLocaleString()} / ${total.toLocaleString()} 檔</span>
+          <span>${fmtDuration(durationOf(run))}</span>
+          <span class="mono">${esc(run.action || "")}</span>
+        </div>
+        <p class="history-run-step">${esc(lastLine)}</p>
+        ${rateLimited ? '<div class="history-run-warning"><strong>額度中斷：</strong>已保留目前進度與 raw cache；稍後再按「更新資料」會續傳，不會重抓已完成股票。</div>' : ""}
+        ${errors.length ? `<div class="history-run-errors">${errors.map((line) => `<div>${esc(line)}</div>`).join("")}</div>` : ""}
+        <div class="history-run-actions">
+          <button type="button" class="btn ghost small" data-history-log>查看完整輸出</button>
+          ${rateLimited ? '<button type="button" class="btn ghost small" data-history-retry>再次更新（續傳）</button>' : ""}
+        </div>
+      </section>`;
+  }
+
+  function renderHistoryRun(run) {
+    state.historyRun = run;
+    const root = $("#history-run-panel");
+    if (root) root.innerHTML = historyRunHtml(run);
+    if (["succeeded", "failed", "cancelled"].includes(run?.status)) {
+      const button = $("#history-update");
+      if (button) button.disabled = false;
+    }
+  }
+
   function paintHistory(root) {
     const payload = state.history;
     if (!payload) {
@@ -863,7 +910,9 @@
     const total = payload.filtered_total || 0;
     const day = payload.day || "";
     const checked = payload.checked_at;
-    const batch = Number(state.historyBatch || 55);
+    const batchAll = state.historyBatch === "all";
+    const batch = batchAll ? 100000 : Number(state.historyBatch || 55);
+    const batchLabel = batchAll ? "全部待更新" : `${batch} 檔`;
     const sourceCard = (label, value, note, tone = "") => `
       <div class="history-source ${tone}" title="${esc(note || "")}">
         <span class="source-dot"></span>
@@ -891,7 +940,7 @@
         <div class="history-check-actions">
           <button type="button" class="btn ghost small" data-history-focus="stale">看待更新</button>
           <button type="button" class="btn ghost small" data-history-focus="missing">看缺資料</button>
-          <button type="button" class="btn primary small" id="history-backfill" title="依官方日期抓取 stale／缺資料；每批 ${batch} 檔，額度中斷會從快取續傳" ${summary.stale || summary.missing ? "" : "disabled"}>回補缺資料</button>
+          <button type="button" class="btn primary small" id="history-backfill" title="依官方日期抓取 stale／缺資料；${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，額度中斷會從快取續傳" ${summary.stale || summary.missing ? "" : "disabled"}>回補缺資料</button>
         </div>
       </section>` : "";
     const sourceLimitNote = `
@@ -932,15 +981,16 @@
             <button type="button" class="btn ghost" id="history-check" title="只查 TWSE／TPEx OpenAPI 最新日期，不消耗 FinMind 額度" ${state.historyChecking ? "disabled" : ""}>${state.historyChecking ? "檢查中…" : "檢查更新"}</button>
             <label class="history-batch">批次
               <select id="history-batch">
-                ${[25, 55, 100].map((value) => `<option value="${value}" ${value === batch ? "selected" : ""}>${value} 檔</option>`).join("")}
+                ${[["25", "25 檔"], ["55", "55 檔"], ["100", "100 檔"], ["all", "全部待更新"]].map(([value, label]) => `<option value="${value}" ${String(state.historyBatch) === value ? "selected" : ""}>${label}</option>`).join("")}
               </select>
             </label>
-            <button type="button" class="btn primary" id="history-update" title="依官方日期抓取 stale／缺資料；每批 ${batch} 檔，額度中斷會從快取續傳" ${checked ? "" : "disabled"}>更新資料</button>
+            <button type="button" class="btn primary" id="history-update" title="依官方日期抓取 stale／缺資料；${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，額度中斷會從快取續傳" ${checked ? "" : "disabled"}>更新資料</button>
           </div>
         </section>
 
         ${checked ? "" : '<div class="config-banner history-banner"><span>◷</span><div><strong>尚未檢查官方來源。</strong>目前只依本地快取顯示；按「檢查更新」後才會出現最新／待更新的判定。</div></div>'}
         ${checkPanel}
+        <div id="history-run-panel">${historyRunHtml(state.historyRun)}</div>
         ${errors.length ? `<div class="config-banner history-banner warn"><span>!</span><div><strong>部分來源檢查失敗：</strong>${errors.map((item) => esc(item)).join(" · ")}</div></div>` : ""}
 
         <section class="panel history-panel">
@@ -1022,7 +1072,7 @@
               <button type="button" class="btn ghost small" data-history-page="next" ${payload.offset + rows.length >= total ? "disabled" : ""}>下一頁 →</button>
             </div>
           </div>
-          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；FinMind 免費層約 300 次請求，更新每批 ${batch} 檔，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
+          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；FinMind 免費層約 300 次請求，更新 ${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
           ${sourceHelp}
         </section>
       </div>`;
@@ -1065,12 +1115,14 @@
   }
 
   async function startHistoryUpdate() {
-    const batch = Number(state.historyBatch || 55);
+    const all = state.historyBatch === "all";
+    const limit = all ? 100000 : Number(state.historyBatch || 55);
     try {
-      const run = await api(`/api/history/update?limit=${encodeURIComponent(batch)}`, { method: "POST" });
-      showToast(`已開始更新 ${batch} 檔`);
-      showRun(run);
+      const run = await api(`/api/history/update?limit=${encodeURIComponent(limit)}`, { method: "POST" });
+      showToast(all ? "已開始更新全部待更新標的" : `已開始更新 ${limit} 檔`);
+      state.historyRun = run;
       state.activeRun = run;
+      renderHistoryRun(run);
       const button = $("#history-update");
       if (button) button.disabled = true;
       startPolling(run.id, false);
@@ -2597,6 +2649,9 @@
       const run = await api(`/api/runs/${id}`);
       state.activeRun = run;
       showRun(run, open || drawerIsOpen());
+      if (state.page === "history" && (run.action === "history_update" || state.historyRun)) {
+        renderHistoryRun(run);
+      }
       $("#quick-test").disabled = ["running", "queued"].includes(run.status);
       if (["running", "queued"].includes(run.status)) {
         state.pollTimer = setTimeout(() => startPolling(id, false), 900);
@@ -2846,6 +2901,16 @@
         loadHistory().catch((error) => showToast(`載入失敗：${error.message}`, true));
         return;
       }
+      if (event.target.closest("[data-history-log]")) {
+        event.preventDefault();
+        if (state.historyRun) showRun(state.historyRun);
+        return;
+      }
+      if (event.target.closest("[data-history-retry]")) {
+        event.preventDefault();
+        startHistoryUpdate();
+        return;
+      }
       if (event.target.closest("#history-reset")) {
         event.preventDefault();
         resetHistoryFilters();
@@ -2970,7 +3035,7 @@
         loadHistory().catch((error) => showToast(`查詢失敗：${error.message}`, true));
       }
       if (event.target.id === "history-batch") {
-        state.historyBatch = Number(event.target.value || 55);
+        state.historyBatch = event.target.value === "all" ? "all" : Number(event.target.value || 55);
       }
     });
     document.addEventListener("click", async (event) => {

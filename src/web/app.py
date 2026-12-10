@@ -1084,9 +1084,9 @@ def run_detail(job_id: str) -> dict[str, Any]:
 
 @app.post("/api/history/update", status_code=202)
 def start_history_update(limit: int = 55) -> dict[str, Any]:
-    """啟動白名單的完整宇宙分批更新；limit 只能是 1–100 的整數。"""
-    if limit < 1 or limit > 100:
-        raise HTTPException(status_code=400, detail="limit 必須介於 1–100")
+    """啟動白名單的完整宇宙更新；limit=100000 代表全部待更新。"""
+    if limit < 1 or limit > 100000:
+        raise HTTPException(status_code=400, detail="limit 必須介於 1–100000")
     spec = ACTIONS["history_update"]
     command = [*spec.command[:-1], str(limit)]
     try:
