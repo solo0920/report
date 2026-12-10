@@ -778,6 +778,7 @@ def test_models_shell_has_tabs_and_worked_example(client: TestClient) -> None:
         "matrix-modal",
         "matrix-tab-stage",
         "matrix-katex",
+        "matrix-notes",
     ):
         assert token in script
     styles = client.get("/static/styles.css").text
