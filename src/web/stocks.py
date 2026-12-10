@@ -300,14 +300,14 @@ def indicator_catalog() -> dict[str, Any]:
         },
         {
             "key": "pivots",
-            "label": "波段高低點",
+            "label": "高低價（波段高低點）",
             "type": "markers",
             "params": {
                 "left": int(pivots.get("left", 5)),
                 "right": int(pivots.get("right", 5)),
             },
             "description": "以左右 N 根 K 線偵測局部高點與低點，標記價格位置。",
-            "usage": "價格主圖；可用「波段高低」按鈕開關，參數可調。",
+            "usage": "價格主圖；可用「高低價」按鈕開關，參數可調。",
         },
     ]
     return {"items": items}
@@ -1197,7 +1197,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
         <button type="button" data-stock-overlay="bollinger">布林</button>
         <button type="button" data-stock-overlay="ema_clouds">EMA 雲</button>
         <button type="button" data-stock-ema-lines>EMA 線</button>
-        <button type="button" data-stock-pivot="on" class="active">波段高低</button>
+        <button type="button" data-stock-pivot="on" class="active" title="顯示／隱藏波段高低價">高低價</button>
         <button type="button" data-stock-volume class="active">成交量</button>
         <button type="button" data-stock-osc="kd" class="active">KD</button>
         <button type="button" data-stock-osc="rsi">RSI</button>
@@ -1255,7 +1255,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
             <button type="button" data-indicator-tab="rsi" role="tab" aria-selected="false">RSI</button>
             <button type="button" data-indicator-tab="macd" role="tab" aria-selected="false">MACD</button>
             <button type="button" data-indicator-tab="volume" role="tab" aria-selected="false">量</button>
-            <button type="button" data-indicator-tab="pivots" role="tab" aria-selected="false">波段</button>
+            <button type="button" data-indicator-tab="pivots" role="tab" aria-selected="false">高低價</button>
           </div>
           <div class="indicator-modal-body">
             <section class="indicator-settings-group active" data-indicator-section="sma">
@@ -1394,7 +1394,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
             </section>
             <section class="indicator-settings-group" data-indicator-section="pivots">
               <div class="indicator-settings-title">
-                <strong>波段高低點</strong><span>左右各 N 根 K 線</span>
+                <strong>高低價（波段高低點）</strong><span>左右各 N 根 K 線；顯示價格標記</span>
               </div>
               <div class="indicator-grid-2">
                 <label>左側<input id="param-pivot-left" type="number" min="1" max="50" value="5" /></label>
@@ -1491,7 +1491,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261210d"></script>
+  <script src="/static/stock.js?v=20261210e"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

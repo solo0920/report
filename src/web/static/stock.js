@@ -949,7 +949,7 @@
     if (state.osc === "kd") legend.push([colors.kd.k, `KD ${params.kdWindow} / ${params.kdK} / ${params.kdD}`, "kd"]);
     if (state.osc === "rsi") legend.push([colors.rsi, `RSI ${params.rsiWindow}`, "rsi"]);
     if (state.osc === "macd") legend.push([colors.macd.macd, `MACD ${params.macdFast} / ${params.macdSlow} / ${params.macdSignal}`, "macd"]);
-    if (state.pivots) legend.push([colors.pivots.high, `波段高低 ${params.pivotLeft} / ${params.pivotRight}`, "pivots"]);
+    if (state.pivots) legend.push([colors.pivots.high, `高低價 ${params.pivotLeft} / ${params.pivotRight}`, "pivots"]);
     legend.push([colors.volume.ma, `成交量 · 量均 ${params.volumeMa}`, "volume"]);
     const legendRoot = $("#stock-legend");
     if (legendRoot) {
