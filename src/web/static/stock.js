@@ -615,9 +615,27 @@
   }
 
   function handleIndicatorDblClick(param) {
-    const series = param?.hoveredSeries || Array.from(param?.seriesData?.keys() || [])[0];
-    const tab = series ? state.seriesTabs.get(series) : null;
-    if (tab) openIndicatorSettings(tab);
+    if (!param?.point) return;
+    const hovered = state.seriesTabs.get(param.hoveredSeries);
+    if (hovered) {
+      openIndicatorSettings(hovered);
+      return;
+    }
+    // 線條很細，允許雙擊線附近 12px；以該 series 的價格座標換算距離。
+    const candidates = [];
+    for (const [series, data] of param.seriesData || []) {
+      const tab = state.seriesTabs.get(series);
+      if (!tab) continue;
+      const value = data?.value ?? data?.close;
+      if (value === null || value === undefined) continue;
+      const y = series.priceToCoordinate?.(Number(value));
+      if (y === null || y === undefined) continue;
+      candidates.push({ tab, distance: Math.abs(Number(y) - Number(param.point.y)) });
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    if (candidates[0] && candidates[0].distance <= 12) {
+      openIndicatorSettings(candidates[0].tab);
+    }
   }
 
   function drawEmaClouds(priceChart, candle, rows, indicatorByDate, params) {
@@ -741,6 +759,8 @@
     }).filter(Boolean));
     state.volumeSeries = [volume, volumeMa];
     state.volumeSeries.forEach((series) => series.applyOptions({ visible: state.volumeVisible }));
+    state.seriesTabs.set(volume, "volume");
+    state.seriesTabs.set(volumeMa, "volume");
     priceChart.priceScale("volume").applyOptions({
       scaleMargins: { top: 0.8, bottom: 0 },
       borderVisible: false,
@@ -1563,6 +1583,7 @@
       const item = event.target.closest("[data-legend-tab]");
       if (item && item.dataset.legendTab) {
         event.preventDefault();
+        event.stopPropagation();
         openIndicatorSettings(item.dataset.legendTab);
       }
     });
