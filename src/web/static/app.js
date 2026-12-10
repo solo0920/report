@@ -2763,7 +2763,7 @@
       "\\sigma_p^2 = \\mathbf{w}^{\\top} X F X^{\\top}\\mathbf{w} + \\mathbf{w}^{\\top} D\\mathbf{w}",
       caption,
       [
-        `\\sum_{i=1}^{${n}} w_i = w_1 + \\cdots + w_${n} = 1`,
+        `\\sum_{i=1}^{${n}} w_i = w_1 + \\cdots + w_{${n}} = 1`,
         `(X^{\\top}w)_k = \\sum_{i=1}^{${n}} x_{i,k} w_i`,
         `w^{\\top}Dw = \\sum_{i=1}^{${n}} w_i^2 d_i`,
         `w^{\\top}XFX^{\\top}w = \\sum_{k=1}^{${k}} e_k (Fe)_k,\\quad e = X^{\\top}w`,
