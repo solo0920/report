@@ -1121,7 +1121,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta name="color-scheme" content="dark" />
   <title>{_escape(title)} · SURP × Flow</title>
   <link rel="stylesheet" href="/static/styles.css" />
-  <link rel="stylesheet" href="/static/stock.css?v=20261210b" />
+  <link rel="stylesheet" href="/static/stock.css?v=20261210c" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body class="{'embed' if embed else ''}" data-stock="{_escape(stock)}" data-version="{_escape(resolved)}">
@@ -1474,6 +1474,9 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
       （Apache 2.0） · 非投資建議</span>
     </footer>
   </main>
+  <div id="chart-context-menu" class="chart-context-menu" role="menu" hidden>
+    <button type="button" data-chart-action="settings" role="menuitem">Settings</button>
+  </div>
   <div id="stock-quick-search" class="stock-quick-search" role="dialog" aria-label="快速切換股票" hidden>
     <div class="stock-quick-input-row">
       <input id="stock-quick-input" type="search" autocomplete="off" spellcheck="false"
@@ -1485,7 +1488,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   </div>
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/static/vendor/katex/katex.min.js"></script>
-  <script src="/static/stock.js?v=20261209c"></script>
+  <script src="/static/stock.js?v=20261210c"></script>
 </body>
 </html>"""
     return HTMLResponse(body)

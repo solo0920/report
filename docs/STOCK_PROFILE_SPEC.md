@@ -76,7 +76,8 @@
   API 以 query 參數覆寫並驗證範圍（SMA 最多 5 組、SMA 2–500、布林 2–250/0.5–5、
   KD 2–120/平滑 1–20、RSI 2–120、MACD 2–100/3–250/2–100 且 fast < slow、EMA 雲 1–5 組且 short < long）。
 - 技術分析依 `data/clean/` → `data/clean_full/` → `data/holdout/clean_full/` 合併；因此個股頁可顯示 2025–2026 最新走勢。研究報告、風險模型與 Q5 仍只使用 2024-12-31 以前的資料。
-- 雙擊圖例（或圖上指標線）可直接開啟對應指標設定；參數變更以 debounce 即時重繪。
+- 雙擊圖例（或圖上指標線）可直接開啟對應指標設定；右鍵點擊圖表也會顯示 Settings 選單。
+- 參數變更以 debounce 即時重繪；顏色變更只更新 series，不重建整張圖。
 - 指標設定採中央可拖移 dialog：左側分類、右側參數與顏色；背景不模糊，方便即時看圖。
 - 可調顏色：SMA 各線、布林三軌、EMA 雲／線、KD／RSI／MACD、成交量與波段高低；顏色存 localStorage。
 - 指標設定包含均線、布林、EMA Clouds（5 組、來源、類型、offset、顯示線）、KD、RSI、MACD、量、波段。

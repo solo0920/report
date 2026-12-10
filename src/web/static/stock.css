@@ -293,3 +293,9 @@ body.embed .stock-sidebar, body.embed .stock-sidebar-toggle { display: none; }
 .indicator-colors { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 12px; padding-top: 11px; border-top: 1px solid rgba(31,42,55,.75); }
 .indicator-settings-group .indicator-colors label { flex-direction: row; align-items: center; gap: 7px; color: #8b98a9; font-size: 10px; }
 .indicator-colors input[type="color"] { width: 34px; height: 26px; padding: 2px; border: 1px solid #2a394b; border-radius: 6px; background: #070b10; cursor: pointer; }
+
+/* Chart context menu */
+.chart-context-menu { position: fixed; z-index: 130; min-width: 150px; padding: 4px; border: 1px solid #263445; border-radius: 9px; background: #0d1219; box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+.chart-context-menu[hidden] { display: none; }
+.chart-context-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #cbd5e1; font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.chart-context-menu button:hover, .chart-context-menu button:focus-visible { background: rgba(94,234,212,.1); color: #5eead4; outline: none; }

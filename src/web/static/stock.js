@@ -1785,6 +1785,35 @@
       settingsHead.addEventListener("pointerup", endDrag);
       settingsHead.addEventListener("pointercancel", endDrag);
     }
+    const chartElement = $("#stock-chart");
+    const chartMenu = $("#chart-context-menu");
+    if (chartElement && chartMenu) {
+      const hideChartMenu = () => { chartMenu.hidden = true; };
+      chartElement.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        chartMenu.hidden = false;
+        const width = chartMenu.offsetWidth || 150;
+        const height = chartMenu.offsetHeight || 40;
+        chartMenu.style.left = `${Math.max(8, Math.min(event.clientX + 2, window.innerWidth - width - 8))}px`;
+        chartMenu.style.top = `${Math.max(8, Math.min(event.clientY + 2, window.innerHeight - height - 8))}px`;
+      });
+      chartMenu.addEventListener("click", (event) => {
+        const action = event.target.closest("[data-chart-action]");
+        if (!action) return;
+        if (action.dataset.chartAction === "settings") {
+          hideChartMenu();
+          openIndicatorSettings();
+        }
+      });
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest("#chart-context-menu")) hideChartMenu();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") hideChartMenu();
+      });
+      window.addEventListener("scroll", hideChartMenu, true);
+      window.addEventListener("resize", hideChartMenu);
+    }
     const applyButton = $("#param-apply");
     if (applyButton) applyButton.addEventListener("click", () => applyParams());
     const settingsBody = $(".indicator-modal-body");
