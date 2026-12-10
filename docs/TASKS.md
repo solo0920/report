@@ -106,6 +106,7 @@
 - [x] 公式符號表：`ᵀ` 轉置、w／X／Xᵀ／F／D 的維度與方向
 - [x] 實際代入示例：`GET /api/models/{id}/worked-example`、`src/risk/worked_example.py`、報告旁 `worked_example.json`
 - [x] Barra 示例逐步顯示 `Xᵀw`、`F(Xᵀw)`、因子貢獻、`wᵀDw` 與 σ²ₚ；Ledoit-Wolf／Historical 亦有示例
+- [x] 矩陣實際代入圖（KaTeX＋SVG）：inline／modal／新分頁，滾輪縮放與拖移
 - [ ] 1566 發行股數空白原因與替代資料
 - [ ] 自由流通股數來源決策（D13 修訂；總市值已可自算）
 - [x] 確認 2025–2026 為最終 holdout；已切到 `data/holdout/` 並加讀取保護

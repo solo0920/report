@@ -148,7 +148,6 @@
     modelTab: null,
     modelWorked: {},
     modelWorkedErrors: {},
-    matrixZoom: 100,
     risk: null,
     strategyKey: null,
     strategyRegime: null,
@@ -2678,11 +2677,15 @@
     return `<div class="matrix-figure" data-matrix-figure>
       <div class="matrix-toolbar">
         <strong>矩陣實際代入圖</strong>
-        <div class="matrix-zoom">
-          <button type="button" data-matrix-zoom="-1" aria-label="縮小">−</button>
-          <span data-matrix-zoom-label>100%</span>
-          <button type="button" data-matrix-zoom="1" aria-label="放大">＋</button>
-          <button type="button" data-matrix-zoom="reset">重設</button>
+        <div class="matrix-actions">
+          <button type="button" class="matrix-open" data-matrix-open="tab">新分頁</button>
+          <button type="button" class="matrix-open" data-matrix-open="modal">放大檢視</button>
+          <div class="matrix-zoom">
+            <button type="button" data-matrix-zoom="-1" aria-label="縮小">−</button>
+            <span data-matrix-zoom-label>100%</span>
+            <button type="button" data-matrix-zoom="1" aria-label="放大">＋</button>
+            <button type="button" data-matrix-zoom="reset">重設</button>
+          </div>
         </div>
       </div>
       <div class="matrix-katex" data-katex="${esc(katex)}"></div>
@@ -2799,26 +2802,268 @@
     return "";
   }
 
-  function bindWorkedInteractions() {
-    const figure = document.querySelector("#model-worked-body [data-matrix-figure]");
-    if (!figure) return;
-    const canvas = figure.querySelector(".matrix-canvas");
-    const label = figure.querySelector("[data-matrix-zoom-label]");
-    if (!canvas) return;
+  function initMatrixViewer(root) {
+    if (!root || root.dataset.matrixBound === "1") return;
+    const stage = root.querySelector(".matrix-stage");
+    const canvas = root.querySelector(".matrix-canvas");
+    const label = root.querySelector("[data-matrix-zoom-label]");
+    if (!stage || !canvas) return;
+    root.dataset.matrixBound = "1";
+    const state = { scale: 1, tx: 0, ty: 0 };
+    const clamp = (value, minimum, maximum) => Math.min(maximum, Math.max(minimum, value));
     const apply = () => {
-      const zoom = Math.min(220, Math.max(60, Number(state.matrixZoom) || 100));
-      state.matrixZoom = zoom;
-      canvas.style.width = `${zoom}%`;
-      if (label) label.textContent = `${zoom}%`;
+      canvas.style.transform = `translate(${state.tx}px, ${state.ty}px) scale(${state.scale})`;
+      if (label) label.textContent = `${Math.round(state.scale * 100)}%`;
     };
-    figure.querySelectorAll("[data-matrix-zoom]").forEach((button) => {
+    const center = () => {
+      canvas.style.transform = "none";
+      const stageRect = stage.getBoundingClientRect();
+      const canvasRect = canvas.getBoundingClientRect();
+      state.scale = 1;
+      state.tx = Math.max(0, (stageRect.width - canvasRect.width) / 2);
+      state.ty = Math.max(0, (stageRect.height - canvasRect.height) / 2);
+      apply();
+    };
+    const zoomAt = (clientX, clientY, factor) => {
+      const rect = stage.getBoundingClientRect();
+      const next = clamp(state.scale * factor, 0.5, 4);
+      if (next === state.scale) return;
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+      state.tx = x - (x - state.tx) * (next / state.scale);
+      state.ty = y - (y - state.ty) * (next / state.scale);
+      state.scale = next;
+      apply();
+    };
+    stage.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      zoomAt(event.clientX, event.clientY, event.deltaY < 0 ? 1.12 : 1 / 1.12);
+    }, { passive: false });
+    let drag = null;
+    stage.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, tx: state.tx, ty: state.ty };
+      stage.setPointerCapture(event.pointerId);
+      stage.classList.add("dragging");
+    });
+    stage.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      state.tx = drag.tx + event.clientX - drag.x;
+      state.ty = drag.ty + event.clientY - drag.y;
+      apply();
+    });
+    const endDrag = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag = null;
+      stage.classList.remove("dragging");
+      if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+    };
+    stage.addEventListener("pointerup", endDrag);
+    stage.addEventListener("pointercancel", endDrag);
+    root.querySelectorAll("[data-matrix-zoom]").forEach((button) => {
       button.addEventListener("click", () => {
         const action = button.dataset.matrixZoom;
-        state.matrixZoom = action === "reset" ? 100 : (Number(state.matrixZoom) || 100) + Number(action) * 20;
-        apply();
+        if (action === "reset") {
+          center();
+          return;
+        }
+        const rect = stage.getBoundingClientRect();
+        zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, Number(action) > 0 ? 1.2 : 1 / 1.2);
       });
     });
+    center();
+  }
+
+  let matrixModal = null;
+
+  function closeMatrixModal() {
+    if (!matrixModal) return;
+    matrixModal.remove();
+    matrixModal = null;
+    document.body.classList.remove("matrix-modal-open");
+    document.removeEventListener("keydown", matrixModalEscape);
+  }
+
+  function matrixModalEscape(event) {
+    if (event.key === "Escape") closeMatrixModal();
+  }
+
+  function openMatrixModal(figure) {
+    closeMatrixModal();
+    const overlay = document.createElement("div");
+    overlay.className = "matrix-modal";
+    overlay.innerHTML = `
+      <div class="matrix-modal-shell" role="dialog" aria-modal="true" aria-label="矩陣實際代入圖">
+        <div class="matrix-modal-head">
+          <div><strong>矩陣實際代入圖</strong><small>滾輪縮放 · 按住拖移</small></div>
+          <div class="matrix-modal-actions">
+            <button type="button" data-matrix-modal-tab>新分頁</button>
+            <button type="button" data-matrix-modal-close>關閉</button>
+          </div>
+        </div>
+        <div class="matrix-modal-body"></div>
+      </div>`;
+    const clone = figure.cloneNode(true);
+    clone.removeAttribute("data-matrix-bound");
+    clone.querySelectorAll("[data-matrix-open]").forEach((button) => button.remove());
+    overlay.querySelector(".matrix-modal-body").appendChild(clone);
+    document.body.appendChild(overlay);
+    document.body.classList.add("matrix-modal-open");
+    matrixModal = overlay;
+    initMatrixViewer(clone);
+    overlay.querySelector("[data-matrix-modal-close]").addEventListener("click", closeMatrixModal);
+    overlay.querySelector("[data-matrix-modal-tab]").addEventListener("click", () => openMatrixNewTab(clone));
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) closeMatrixModal();
+    });
+    document.addEventListener("keydown", matrixModalEscape);
+  }
+
+  function openMatrixNewTab(figure) {
+    const svg = figure.querySelector("svg.matrix-svg");
+    if (!svg) return;
+    const katexNode = figure.querySelector(".matrix-katex");
+    const katexHtml = katexNode
+      ? (katexNode.dataset.katexRendered === "1" ? katexNode.innerHTML : esc(katexNode.textContent || ""))
+      : "";
+    const caption = figure.querySelector(".matrix-caption")?.textContent || "";
+    const origin = window.location.origin;
+    const html = `<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>矩陣實際代入圖</title>
+<link rel="stylesheet" href="${origin}/static/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="${origin}/static/styles.css">
+<style>
+  html, body { height: 100%; }
+  body { margin: 0; background: #070b10; color: var(--text); overflow: hidden; }
+  .matrix-tab-shell { display: flex; flex-direction: column; height: 100vh; }
+  .matrix-tab-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: rgba(15,23,42,.96); }
+  .matrix-tab-head strong { display: block; font-size: 12px; }
+  .matrix-tab-head small { display: block; margin-top: 2px; color: var(--faint); font-size: 9.5px; }
+  .matrix-tab-katex { padding: 10px 16px 0; }
+  .matrix-tab-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 50% 0%, rgba(94,234,212,.05), transparent 60%); }
+  .matrix-tab-stage.dragging { cursor: grabbing; }
+  .matrix-tab-canvas { position: absolute; top: 0; left: 0; width: 100%; transform-origin: 0 0; }
+  .matrix-tab-canvas svg { display: block; width: 100%; height: auto; }
+  .matrix-tab-caption { margin: 0; padding: 8px 16px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 10px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="matrix-tab-shell">
+  <div class="matrix-tab-head">
+    <div><strong>矩陣實際代入圖</strong><small>滾輪縮放 · 按住拖移</small></div>
+    <div class="matrix-zoom">
+      <button type="button" data-zoom="-1" aria-label="縮小">−</button>
+      <span id="tab-zoom-label">100%</span>
+      <button type="button" data-zoom="1" aria-label="放大">＋</button>
+      <button type="button" data-zoom="reset">重設</button>
+    </div>
+  </div>
+  <div class="matrix-tab-katex matrix-katex">${katexHtml}</div>
+  <div class="matrix-tab-stage" id="tab-stage">
+    <div class="matrix-tab-canvas" id="tab-canvas">${svg.outerHTML}</div>
+  </div>
+  <p class="matrix-tab-caption">${esc(caption)}</p>
+</div>
+<script>
+(() => {
+  const stage = document.getElementById("tab-stage");
+  const canvas = document.getElementById("tab-canvas");
+  const label = document.getElementById("tab-zoom-label");
+  let scale = 1;
+  let tx = 0;
+  let ty = 0;
+  const apply = () => {
+    canvas.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + scale + ")";
+    label.textContent = Math.round(scale * 100) + "%";
+  };
+  const center = () => {
+    canvas.style.transform = "none";
+    const stageRect = stage.getBoundingClientRect();
+    const canvasRect = canvas.getBoundingClientRect();
+    scale = 1;
+    tx = Math.max(0, (stageRect.width - canvasRect.width) / 2);
+    ty = Math.max(0, (stageRect.height - canvasRect.height) / 2);
     apply();
+  };
+  const zoomAt = (clientX, clientY, factor) => {
+    const rect = stage.getBoundingClientRect();
+    const next = Math.min(4, Math.max(0.5, scale * factor));
+    if (next === scale) return;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    tx = x - (x - tx) * (next / scale);
+    ty = y - (y - ty) * (next / scale);
+    scale = next;
+    apply();
+  };
+  stage.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    zoomAt(event.clientX, event.clientY, event.deltaY < 0 ? 1.12 : 1 / 1.12);
+  }, { passive: false });
+  let drag = null;
+  stage.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, tx: tx, ty: ty };
+    stage.setPointerCapture(event.pointerId);
+    stage.classList.add("dragging");
+  });
+  stage.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    tx = drag.tx + event.clientX - drag.x;
+    ty = drag.ty + event.clientY - drag.y;
+    apply();
+  });
+  const end = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    drag = null;
+    stage.classList.remove("dragging");
+    if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+  };
+  stage.addEventListener("pointerup", end);
+  stage.addEventListener("pointercancel", end);
+  document.querySelectorAll("[data-zoom]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const action = button.dataset.zoom;
+      if (action === "reset") { center(); return; }
+      const rect = stage.getBoundingClientRect();
+      zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, Number(action) > 0 ? 1.2 : 1 / 1.2);
+    });
+  });
+  center();
+  window.addEventListener("resize", center);
+})();
+<\/script>
+</body>
+</html>`;
+    const tab = window.open("", "_blank");
+    if (!tab) {
+      showToast("瀏覽器阻擋了新分頁，請允許彈出視窗", true);
+      return;
+    }
+    tab.document.open();
+    tab.document.write(html);
+    tab.document.close();
+    tab.focus();
+  }
+
+  function bindWorkedInteractions() {
+    document.querySelectorAll("#model-worked-body [data-matrix-figure]").forEach((figure) => {
+      initMatrixViewer(figure);
+      figure.querySelectorAll("[data-matrix-open]").forEach((button) => {
+        if (button.dataset.matrixOpenBound === "1") return;
+        button.dataset.matrixOpenBound = "1";
+        button.addEventListener("click", () => {
+          const target = button.closest("[data-matrix-figure]");
+          if (!target) return;
+          if (button.dataset.matrixOpen === "tab") openMatrixNewTab(target);
+          else openMatrixModal(target);
+        });
+      });
+    });
   }
 
   function renderWorkedExample(payload) {

@@ -1172,16 +1172,20 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .worked-details summary { cursor: pointer; color: var(--muted); font-size: 9.5px; }
 
 .matrix-figure { margin-top: 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(0,0,0,.16); overflow: hidden; }
-.matrix-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+.matrix-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .matrix-toolbar strong { font-size: 11.5px; }
+.matrix-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.matrix-open { border: 1px solid var(--border); border-radius: 6px; background: rgba(255,255,255,.03); color: var(--muted); font: inherit; font-size: 10px; padding: 3px 9px; cursor: pointer; }
+.matrix-open:hover { color: var(--teal); border-color: rgba(94,234,212,.35); }
 .matrix-zoom { display: flex; align-items: center; gap: 4px; }
 .matrix-zoom button { border: 1px solid var(--border); border-radius: 6px; background: rgba(255,255,255,.03); color: var(--muted); font: inherit; font-size: 10px; padding: 3px 8px; cursor: pointer; }
 .matrix-zoom button:hover { color: var(--text); border-color: var(--border-strong); }
 .matrix-zoom span { min-width: 44px; text-align: center; font-family: var(--mono); font-size: 9.5px; color: var(--teal); }
 .matrix-katex { padding: 12px 14px 0; overflow-x: auto; }
 .matrix-katex .katex { font-size: 16px; color: var(--teal); }
-.matrix-stage { height: 560px; overflow: auto; margin-top: 8px; background: radial-gradient(ellipse at 50% 0%, rgba(94,234,212,.05), transparent 60%); }
-.matrix-canvas { width: 100%; margin: 0 auto; transition: width .16s ease; }
+.matrix-stage { position: relative; height: 560px; overflow: hidden; margin-top: 8px; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 50% 0%, rgba(94,234,212,.05), transparent 60%); }
+.matrix-stage.dragging { cursor: grabbing; }
+.matrix-canvas { position: absolute; top: 0; left: 0; width: 100%; transform-origin: 0 0; will-change: transform; }
 .matrix-svg { display: block; width: 100%; height: auto; }
 .matrix-svg .matrix-value { font-family: var(--mono); font-size: 12px; fill: #e2e8f0; }
 .matrix-svg .matrix-title { font-size: 17px; fill: var(--teal); font-weight: 700; }
@@ -1193,6 +1197,24 @@ details.raw-block pre { margin: 0; padding: 0 16px 16px; overflow: auto; max-hei
 .matrix-svg .matrix-row-label { font-size: 13px; fill: var(--teal); font-weight: 600; }
 .matrix-svg .matrix-summary { font-size: 16px; fill: var(--text); font-family: var(--mono); }
 .matrix-caption { margin: 0; padding: 9px 12px 12px; color: var(--muted); font-size: 9.5px; line-height: 1.6; border-top: 1px solid var(--border); }
+
+body.matrix-modal-open { overflow: hidden; }
+.matrix-modal { position: fixed; inset: 0; z-index: 1400; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(2,6,12,.84); backdrop-filter: blur(5px); }
+.matrix-modal-shell { width: min(1680px, 97vw); height: min(94vh, 1200px); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 16px; background: #0b1118; overflow: hidden; box-shadow: 0 30px 100px rgba(0,0,0,.7); }
+.matrix-modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.matrix-modal-head strong { display: block; font-size: 13px; }
+.matrix-modal-head small { display: block; margin-top: 2px; color: var(--faint); font-size: 9.5px; }
+.matrix-modal-actions { display: flex; gap: 6px; align-items: center; }
+.matrix-modal-actions button { border: 1px solid var(--border); border-radius: 7px; background: rgba(255,255,255,.03); color: var(--muted); font: inherit; font-size: 10.5px; padding: 5px 12px; cursor: pointer; }
+.matrix-modal-actions button:hover { color: var(--teal); border-color: rgba(94,234,212,.35); }
+.matrix-modal-actions [data-matrix-modal-close]:hover { color: var(--red); border-color: rgba(251,113,133,.35); }
+.matrix-modal-body { flex: 1; min-height: 0; overflow: hidden; }
+.matrix-modal-body .matrix-figure { height: 100%; margin: 0; border: 0; border-radius: 0; display: flex; flex-direction: column; background: #0b1118; }
+.matrix-modal-body .matrix-toolbar { flex: 0 0 auto; }
+.matrix-modal-body .matrix-toolbar > strong { display: none; }
+.matrix-modal-body .matrix-katex { flex: 0 0 auto; }
+.matrix-modal-body .matrix-stage { flex: 1; height: auto; min-height: 0; }
+.matrix-modal-body .matrix-caption { flex: 0 0 auto; }
 @media (max-width: 1100px) {
   .models-detail-top { grid-template-columns: 1fr; }
   .models-detail-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }

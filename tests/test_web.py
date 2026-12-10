@@ -774,11 +774,21 @@ def test_models_shell_has_tabs_and_worked_example(client: TestClient) -> None:
         "matrix-figure",
         "matrix-svg",
         "data-matrix-zoom",
+        "data-matrix-open",
+        "matrix-modal",
+        "matrix-tab-stage",
         "matrix-katex",
     ):
         assert token in script
     styles = client.get("/static/styles.css").text
-    for token in (".models-switcher", ".model-tab", ".worked-table", ".worked-result", ".matrix-figure"):
+    for token in (
+        ".models-switcher",
+        ".model-tab",
+        ".worked-table",
+        ".worked-result",
+        ".matrix-figure",
+        ".matrix-modal",
+    ):
         assert token in styles
     assert "model-tab-top" not in script
 
