@@ -346,6 +346,160 @@ def test_stock_quotes_and_context(client: TestClient) -> None:
     assert payload["relative_to_taiex"]
 
 
+def test_stock_report_options_catalog(client: TestClient) -> None:
+    response = client.get("/api/stocks/report/options")
+    assert response.status_code == 200
+    payload = response.json()
+    sections = {item["id"]: item for item in payload["sections"]}
+    assert {
+        "summary",
+        "financials",
+        "industry",
+        "strategies",
+        "flows",
+        "swot",
+        "disclaimer",
+    } <= set(sections)
+    assert sections["disclaimer"]["required"] is True
+    assert sections["disclaimer"]["id"] in payload["defaults"]
+    assert sections["financials"]["title"] == "財務報告與會計報表分析"
+    assert sections["industry"]["title"] == "基本面與產業鏈上中下游股價表現"
+    assert sections["flows"]["title"] == "籌碼面與法人買賣超"
+    assert sections["swot"]["title"] == "長期展望與 SWOT"
+    assert {item["key"] for item in payload["formats"]} == {
+        "pdf",
+        "markdown",
+        "xlsx",
+        "docx",
+    }
+    assert {item["key"] for item in payload["presets"]} >= {"core", "financial", "full"}
+
+
+@pytest.mark.parametrize(
+    ("format_key", "magic", "media_type"),
+    [
+        ("pdf", b"%PDF", "application/pdf"),
+        ("markdown", b"# ", "text/markdown"),
+        ("xlsx", b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("docx", b"PK\x03\x04", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ],
+)
+def test_stock_report_exports_all_formats(client: TestClient, format_key: str, magic: bytes, media_type: str) -> None:
+    response = client.post(
+        "/api/stocks/2330/report",
+        json={
+            "sections": ["summary", "overview", "financials", "disclaimer"],
+            "format": format_key,
+            "title": "2330 測試報告",
+        },
+    )
+    assert response.status_code == 200
+    assert response.content.startswith(magic)
+    assert media_type in response.headers["content-type"]
+    disposition = response.headers["content-disposition"]
+    assert "attachment" in disposition
+    assert f".{format_key.replace('markdown', 'md')}" in disposition
+    assert "filename*=UTF-8''" in disposition
+    assert "no-store" in response.headers["cache-control"]
+
+
+def test_stock_report_selected_sections_and_content(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2330/report",
+        json={
+            "sections": ["revenue", "financials", "flows"],
+            "format": "markdown",
+        },
+    )
+    assert response.status_code == 200
+    text = response.text
+    assert "月營收與 SURP" in text
+    assert "財務報告與會計報表分析" in text
+    assert "籌碼面與法人買賣超" in text
+    assert "免責聲明" in text
+    assert "執行摘要" not in text
+    assert "技術指標數據" not in text
+    assert "長期展望與 SWOT" not in text
+    terms = yaml.safe_load((PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8"))["terms"]
+    assert not [term for term in terms if term in text]
+
+
+def test_stock_report_non_pilot_valuation_fallback(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2354/report",
+        json={"sections": ["summary", "overview", "valuation"], "format": "markdown"},
+    )
+    assert response.status_code == 200
+    text = response.text
+    assert "# 2354 鴻準 個股研究報告" in text
+    assert "全市場候選清單" in text
+    assert "22.80" in text
+    assert "3.26%" in text
+    assert "全報告" not in text
+
+
+def test_stock_report_strategy_and_industry_guards(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2330/report",
+        json={
+            "sections": ["industry", "strategies", "swot", "disclaimer"],
+            "format": "markdown",
+        },
+    )
+    assert response.status_code == 200
+    text = response.text
+    assert "pilot 宇宙等權組合" in text
+    assert "不是本檔的個股績效" in text
+    assert "單檔 Sharpe" not in text
+    assert "單檔策略年化" not in text
+    assert "個股回測曲線" not in text
+    if "同產業比較" in text:
+        assert "沒有可驗證的上下游供應鏈對照表" in text
+
+
+def test_stock_report_validation_and_auth(client: TestClient) -> None:
+    unknown = client.post(
+        "/api/stocks/2330/report",
+        json={"sections": ["summary", "not_a_section"], "format": "pdf"},
+    )
+    assert unknown.status_code == 400
+    bad_format = client.post(
+        "/api/stocks/2330/report",
+        json={"sections": ["summary"], "format": "exe"},
+    )
+    assert bad_format.status_code == 422
+    missing = client.post(
+        "/api/stocks/9999/report",
+        json={"sections": ["summary"], "format": "pdf"},
+    )
+    assert missing.status_code == 404
+
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/stocks/report/options").status_code == 401
+    assert (
+        anonymous.post(
+            "/api/stocks/2330/report",
+            json={"sections": ["summary"], "format": "pdf"},
+        ).status_code
+        == 401
+    )
+
+
+def test_research_shell_has_report_builder(client: TestClient) -> None:
+    script = client.get("/static/app.js").text
+    for label in (
+        "個股研究報告產生器",
+        "報告標題（選填）",
+        "產生報告",
+        "/api/stocks/report/options",
+        "reportFilenameFromDisposition",
+    ):
+        assert label in script
+    styles = client.get("/static/styles.css").text
+    assert ".report-builder-grid" in styles
+    assert ".report-section-groups" in styles
+
+
 def test_strategy_library_and_signals(client: TestClient) -> None:
     strategies = client.get("/api/strategies").json()["items"]
     assert len(strategies) >= 6

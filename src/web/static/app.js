@@ -112,6 +112,13 @@
     overview: null,
     research: null,
     researchVersion: null,
+    reportOptions: null,
+    reportSections: null,
+    reportFormat: "pdf",
+    reportStock: null,
+    reportBusy: false,
+    reportSearchTimer: null,
+    reportTitle: "",
     stockCode: "2330",
     stockProfile: null,
     stockQuote: null,
@@ -656,6 +663,54 @@
         </div>
       </section>
 
+      <section class="panel report-builder" id="report-builder" style="margin-top:14px">
+        <div class="panel-head">
+          <div><h3>個股研究報告產生器</h3><p>選擇標的與章節，匯出 PDF／Markdown／Excel／Word；免責聲明固定附上。</p></div>
+          <span class="mono">CUSTOM STOCK REPORT</span>
+        </div>
+        <div class="report-builder-grid">
+          <div class="report-builder-main">
+            <div class="report-field">
+              <label class="report-label" for="report-stock-search">標的</label>
+              <div class="report-stock-picker">
+                <input id="report-stock-search" type="search" autocomplete="off" placeholder="輸入代號、名稱或產業，例如 2330、台積電" />
+                <div id="report-stock-results" class="stock-tv-results" hidden></div>
+              </div>
+              <div id="report-stock-selected" class="report-stock-selected"><span class="faint">載入中…</span></div>
+            </div>
+            <div class="report-field">
+              <label class="report-label" for="report-title">報告標題（選填）</label>
+              <input id="report-title" type="text" maxlength="120" placeholder="留空則使用「代號 名稱 個股研究報告」" />
+            </div>
+            <div class="report-field">
+              <div class="report-field-head">
+                <span class="report-label">章節</span>
+                <span class="faint" id="report-section-count"></span>
+              </div>
+              <div class="report-preset-row" id="report-presets"></div>
+              <div class="report-section-groups" id="report-sections"><div class="empty">載入章節清單…</div></div>
+            </div>
+          </div>
+          <aside class="report-builder-side">
+            <div class="report-side-block">
+              <span class="report-label">匯出格式</span>
+              <div class="report-format-row" id="report-formats"></div>
+              <button class="btn primary" id="report-generate" type="button" disabled>產生報告</button>
+              <p class="faint report-status" id="report-status">選擇標的與章節後即可匯出。</p>
+            </div>
+            <div class="report-side-note">
+              <strong>使用限制</strong>
+              <ul>
+                <li>不含單檔 Sharpe、單檔策略年化或回測曲線。</li>
+                <li>策略章節為 pilot 宇宙等權組合排名，不是本檔績效。</li>
+                <li>2025–2026 只作描述性顯示，不進入研究驗證。</li>
+                <li>產業鏈位置無授權對照表，以同產業替代並標示。</li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+
       <div class="metric-grid">
         ${metricCard("多空淨年化", pct(h.long_short_net_ann, 1, true), "50/50，扣成本", (h.long_short_net_ann || 0) >= 0 ? "pos" : "neg")}
         ${metricCard("多空 Sharpe", num(h.long_short_sharpe, 2, true), `${h.n_months || 0} 個月`, (h.long_short_sharpe || 0) >= 0 ? "pos" : "neg")}
@@ -680,6 +735,7 @@
         <div class="prose" style="padding:0 16px 18px">${qualityHtml}</div>
       </details>
     `;
+    loadReportBuilder();
   }
 
   function figureGrid(figures, base) {
@@ -699,6 +755,316 @@
     random_mid: "中型股隨機",
     delisted: "下市樣本",
   };
+
+  const REPORT_MARKET_LABELS = { twse: "上市", tpex: "上櫃", rotc: "興櫃" };
+  const REPORT_CATEGORY_ORDER = ["摘要與公司", "市場與量化", "財務與基本面", "籌碼", "事件與展望", "附錄"];
+  let reportSearchSequence = 0;
+
+  async function loadReportBuilder() {
+    const sectionRoot = $("#report-sections");
+    if (!sectionRoot) return;
+    try {
+      if (!state.reportOptions) {
+        state.reportOptions = await api("/api/stocks/report/options");
+      }
+      if (!state.reportSections) {
+        state.reportSections = [...(state.reportOptions.defaults || [])];
+      }
+      paintReportOptions();
+      if (sectionRoot.dataset.bound !== "1") {
+        bindReportBuilder();
+        sectionRoot.dataset.bound = "1";
+      }
+      if (state.reportStock) {
+        paintReportStock();
+      } else {
+        await selectReportStock(state.stockCode || "2330");
+      }
+      updateReportButton();
+    } catch (error) {
+      if ($("#report-sections")) {
+        $("#report-sections").innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+      }
+    }
+  }
+
+  function paintReportOptions() {
+    const options = state.reportOptions;
+    if (!options) return;
+    const selected = new Set(state.reportSections || []);
+    const presets = [
+      `<button type="button" class="report-preset" data-report-preset="all">全部章節</button>`,
+      ...(options.presets || []).map((item) => `<button type="button" class="report-preset" data-report-preset="${esc(item.key)}">${esc(item.label)}</button>`),
+      `<button type="button" class="report-preset" data-report-preset="minimal">僅必要</button>`,
+    ];
+    const presetRoot = $("#report-presets");
+    if (presetRoot) presetRoot.innerHTML = presets.join("");
+
+    const groups = new Map();
+    (options.sections || []).forEach((item) => {
+      const category = String(item.category || "其他");
+      if (!groups.has(category)) groups.set(category, []);
+      groups.get(category).push(item);
+    });
+    const ordered = [...groups.entries()].sort((left, right) => {
+      const leftIndex = REPORT_CATEGORY_ORDER.indexOf(left[0]);
+      const rightIndex = REPORT_CATEGORY_ORDER.indexOf(right[0]);
+      return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex);
+    });
+    const sectionRoot = $("#report-sections");
+    if (sectionRoot) {
+      sectionRoot.innerHTML = ordered.map(([category, items]) => `
+        <div class="report-section-group">
+          <div class="report-section-group-head"><span>${esc(category)}</span><small>${items.length} 章</small></div>
+          <div class="report-section-list">
+            ${items.map((item) => {
+              const checked = item.required || selected.has(item.id);
+              return `<label class="report-section-item ${item.required ? "required" : ""}" title="${esc(item.description || "")}">
+                <input type="checkbox" value="${esc(item.id)}" ${checked ? "checked" : ""} ${item.required ? "disabled" : ""} />
+                <span><strong>${esc(item.title)}</strong><small>${esc(item.description || "")}</small></span>
+              </label>`;
+            }).join("")}
+          </div>
+        </div>`).join("");
+    }
+
+    const formatRoot = $("#report-formats");
+    if (formatRoot) {
+      formatRoot.innerHTML = (options.formats || []).map((item) => `
+        <label class="report-format ${state.reportFormat === item.key ? "active" : ""}">
+          <input type="radio" name="report-format" value="${esc(item.key)}" ${state.reportFormat === item.key ? "checked" : ""} />
+          <span>${esc(item.label)}</span>
+          <small>.${esc(item.extension)}</small>
+        </label>`).join("");
+    }
+    const titleInput = $("#report-title");
+    if (titleInput && state.reportTitle) titleInput.value = state.reportTitle;
+    updateReportSectionCount();
+  }
+
+  function updateReportSectionCount() {
+    const options = state.reportOptions;
+    if (!options) return;
+    const selected = new Set(state.reportSections || []);
+    const count = (options.sections || []).filter((item) => item.required || selected.has(item.id)).length;
+    const label = $("#report-section-count");
+    if (label) label.textContent = `${count} / ${(options.sections || []).length} 章`;
+  }
+
+  function bindReportBuilder() {
+    const sectionRoot = $("#report-sections");
+    if (sectionRoot) {
+      sectionRoot.addEventListener("change", (event) => {
+        if (!event.target.matches("input[type='checkbox']")) return;
+        state.reportSections = $$("#report-sections input[type='checkbox']:checked").map((item) => item.value);
+        updateReportSectionCount();
+        updateReportButton();
+      });
+    }
+    const presetRoot = $("#report-presets");
+    if (presetRoot) {
+      presetRoot.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-report-preset]");
+        if (!button) return;
+        applyReportPreset(button.dataset.reportPreset);
+      });
+    }
+    const formatRoot = $("#report-formats");
+    if (formatRoot) {
+      formatRoot.addEventListener("change", (event) => {
+        if (event.target.name !== "report-format") return;
+        state.reportFormat = event.target.value;
+        $$("#report-formats .report-format").forEach((label) => {
+          label.classList.toggle("active", label.querySelector("input").checked);
+        });
+      });
+    }
+    const titleInput = $("#report-title");
+    if (titleInput) {
+      titleInput.addEventListener("input", (event) => {
+        state.reportTitle = event.target.value;
+      });
+    }
+    const generate = $("#report-generate");
+    if (generate) generate.addEventListener("click", downloadStockReport);
+    bindReportStockSearch();
+  }
+
+  function applyReportPreset(key) {
+    const options = state.reportOptions;
+    if (!options) return;
+    let ids = [];
+    if (key === "all") {
+      ids = (options.sections || []).map((item) => item.id);
+    } else if (key === "minimal") {
+      ids = (options.sections || []).filter((item) => item.required).map((item) => item.id);
+    } else {
+      const preset = (options.presets || []).find((item) => item.key === key);
+      ids = preset ? [...preset.sections] : [];
+    }
+    const required = (options.sections || []).filter((item) => item.required).map((item) => item.id);
+    state.reportSections = [...new Set([...ids, ...required])];
+    paintReportOptions();
+    updateReportButton();
+  }
+
+  function bindReportStockSearch() {
+    const input = $("#report-stock-search");
+    const results = $("#report-stock-results");
+    if (!input || !results) return;
+    input.addEventListener("input", () => {
+      const query = input.value.trim();
+      clearTimeout(state.reportSearchTimer);
+      if (!query) {
+        results.hidden = true;
+        return;
+      }
+      state.reportSearchTimer = setTimeout(async () => {
+        const sequence = ++reportSearchSequence;
+        try {
+          const payload = await api(`/api/stocks/search?q=${encodeURIComponent(query)}&limit=8`);
+          if (sequence !== reportSearchSequence) return;
+          results.innerHTML = (payload.items || []).map((item) => `
+            <button type="button" data-report-stock="${esc(item.stock_id)}">
+              <strong>${esc(item.stock_id)} ${esc(item.name || "")}</strong>
+              <span>${esc(item.industry || "未分類")} · ${item.group === "delisted" ? "下市" : "現行"}</span>
+            </button>`).join("") || '<div class="empty">沒有符合的股票</div>';
+          results.hidden = false;
+        } catch (error) {
+          if (sequence !== reportSearchSequence) return;
+          results.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+          results.hidden = false;
+        }
+      }, 220);
+    });
+    results.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-report-stock]");
+      if (!button) return;
+      results.hidden = true;
+      input.value = "";
+      selectReportStock(button.dataset.reportStock);
+    });
+  }
+
+  async function selectReportStock(code) {
+    const root = $("#report-stock-selected");
+    if (root) root.innerHTML = '<span class="faint">載入標的資料…</span>';
+    try {
+      const profile = await api(`/api/stocks/${encodeURIComponent(code)}/profile`);
+      state.reportStock = {
+        stock_id: profile.stock_id,
+        name: profile.name,
+        industry: profile.industry,
+        market: profile.market,
+        group: profile.group,
+      };
+    } catch (error) {
+      if (root) root.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
+      showToast(`無法載入標的：${error.message}`, true);
+      state.reportStock = null;
+      updateReportButton();
+      return;
+    }
+    paintReportStock();
+    updateReportButton();
+  }
+
+  function paintReportStock() {
+    const root = $("#report-stock-selected");
+    if (!root) return;
+    const stock = state.reportStock;
+    if (!stock) {
+      root.innerHTML = '<span class="faint">尚未選擇標的</span>';
+      return;
+    }
+    const market = REPORT_MARKET_LABELS[String(stock.market || "").toLowerCase()] || stock.market || "—";
+    root.innerHTML = `
+      <div class="report-stock-card">
+        <div><strong>${esc(stock.stock_id)} ${esc(stock.name || "")}</strong><span>${esc(stock.industry || "未分類")} · ${esc(market)} · ${stock.group === "delisted" ? "下市" : "現行"}</span></div>
+        <span class="pill ok">已選擇</span>
+      </div>`;
+  }
+
+  function updateReportButton() {
+    const button = $("#report-generate");
+    if (!button || state.reportBusy) return;
+    button.disabled = !state.reportStock || !(state.reportSections || []).length;
+  }
+
+  function reportFilenameFromDisposition(disposition, code, format) {
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition || "");
+    if (encoded) {
+      try {
+        return decodeURIComponent(encoded[1]);
+      } catch (_) {
+        /* fall through */
+      }
+    }
+    const plain = /filename="?([^";]+)"?/i.exec(disposition || "");
+    if (plain) return plain[1];
+    return `stock_${code}_report.${format}`;
+  }
+
+  async function downloadStockReport() {
+    if (state.reportBusy || !state.reportStock) return;
+    const sections = $$("#report-sections input[type='checkbox']:checked").map((item) => item.value);
+    if (!sections.length) {
+      showToast("請至少選擇一個章節", true);
+      return;
+    }
+    const code = state.reportStock.stock_id;
+    const format = state.reportFormat || "pdf";
+    const title = ($("#report-title")?.value || "").trim();
+    const button = $("#report-generate");
+    const status = $("#report-status");
+    state.reportBusy = true;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "產生中…";
+    }
+    if (status) status.textContent = "正在組裝資料與圖表；含圖表時第一次約需 5–10 秒。";
+    try {
+      const response = await fetch(`/api/stocks/${encodeURIComponent(code)}/report`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sections, format, title: title || null }),
+      });
+      if (response.status === 401) {
+        const next = `${window.location.pathname}${window.location.hash || ""}`;
+        window.location.href = `/login?next=${encodeURIComponent(next)}`;
+        throw new Error("需要管理者登入");
+      }
+      if (!response.ok) {
+        let detail = `HTTP ${response.status}`;
+        try {
+          const payload = await response.json();
+          if (payload?.detail) detail = payload.detail;
+        } catch (_) {
+          /* keep status text */
+        }
+        throw new Error(detail);
+      }
+      const blob = await response.blob();
+      const filename = reportFilenameFromDisposition(response.headers.get("Content-Disposition"), code, format);
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      if (status) status.textContent = `已產生 ${filename}（${fmtBytes(blob.size)}）`;
+      showToast("報告已產生，開始下載");
+    } catch (error) {
+      if (status) status.textContent = `產生失敗：${error.message}`;
+      showToast(`報告產生失敗：${error.message}`, true);
+    } finally {
+      state.reportBusy = false;
+      if (button) button.textContent = "產生報告";
+      updateReportButton();
+    }
+  }
 
   async function renderStock() {
     const root = pageRoot("stock");

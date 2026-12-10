@@ -179,6 +179,15 @@
 - [x] 測試：個股頁無單檔績效與買賣字樣
 - [ ] 測試：探索抓取後主版本結果雜湊不變
 
+## 個股研究報告產生器（2026-12-10）
+- [x] 章節 registry 與預設／preset（摘要、公司、股價、指標、營收、財務、估值、產業、籌碼、策略、事件、SWOT、資料品質、免責）
+- [x] `GET /api/stocks/report/options` 與 `POST /api/stocks/{code}/report`
+- [x] PDF／Markdown／Excel／Word 四種匯出（reportlab／openpyxl／python-docx）
+- [x] `/research` 標的搜尋、分組 checklist、格式選擇與下載
+- [x] 禁用詞、策略組合層級標示、產業鏈資料缺口標示
+- [x] 測試：四種格式、章節選取、未知章節／格式／股票、未登入
+- [ ] Demo 8788 唯讀報告 bundle（需授權檢查）
+
 ## 交易策略庫（2026-12-08）
 - [x] 策略 registry：SMA／MACD／RSI／布林／KD／突破
 - [x] 單檔 long/flat 訊號、下一個開盤執行、成本

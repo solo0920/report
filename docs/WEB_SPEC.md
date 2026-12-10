@@ -172,6 +172,29 @@
 
 ## 4. 研究報告頁調整（配合 SPEC v3）
 
+### 4.1 個股研究報告產生器（2026-12-10）
+
+- 位置：`#/research` 的 pilot 結果摘要下方；不需離開研究頁。
+- 標的選擇：沿用 `/api/stocks/search`，涵蓋 `config/full_universe_candidates.csv` 全部候選股；選取後以 `/api/stocks/{code}/profile` 顯示名稱、產業、市場與群組。
+- 章節：由 `src/report/stock_report.py` 的 section registry 提供，前端依 category 分組 checklist；免責聲明為必要章節，固定勾選且不可取消。
+- 預設章節：執行摘要、公司基本資料、股價、技術指標、月營收、財務報告、估值、產業比較、籌碼、策略排名、SWOT、資料品質、免責聲明。
+- 可選章節另含「近期事件時間軸」；使用者可用 preset（核心／財務／量化／完整）快速切換。
+- 匯出格式：PDF、Markdown、Excel（xlsx）、Word（docx）；檔名含代號、名稱、日期，HTTP header 同時提供 ASCII fallback 與 UTF-8 檔名。
+- API：
+  - `GET /api/stocks/report/options`：回傳 sections、formats、defaults、presets、標題長度上限與限制說明。
+  - `POST /api/stocks/{code}/report`：body 為 `{sections: string[], format: "pdf"|"markdown"|"xlsx"|"docx", title?: string}`；回傳二進位檔案，`Cache-Control: no-store`。
+  - 未知章節回 400；未知格式由 Pydantic 回 422；未知股票回 404；未登入回 401。
+- 內容限制：
+  - 個股報告不得出現單檔 Sharpe、單檔策略年化、單檔回測曲線或買進／賣出／目標價字樣。
+  - 策略章節只列 pilot 97 檔等權組合層級的排名（2013–2024），並明確標示不是本檔個股績效；本檔只列訊號日期、持有狀態與持有天數。
+  - 產業鏈章節在沒有可驗證上下游對照表前，只做同產業比較，並在報告中標示資料缺口，不得推論供應鏈關係。
+  - 2025–2026 僅作描述性顯示；報告需標示 holdout 隔離與非投資建議。
+- 實作：
+  - 資料組裝：`src/web/stock_report.py`；純文件模型與四種 renderer：`src/report/stock_report.py`。
+  - PDF 使用 `reportlab` + `STSong-Light` CID 字型；Excel 使用 `openpyxl`；Word 使用 `python-docx`；Markdown 為純文字。
+  - 圖表只在 PDF／Word 產生，避免 Excel 與 Markdown 檔案過大；所有圖表由程式重繪，不手動修圖。
+  - 測試：`tests/test_web.py` 覆蓋四種格式 magic bytes／content type、選取章節、預設章節、禁用詞、策略與產業限制、未知章節／格式／股票、未登入。
+
 
 - 穩健性表 R1–R8 每列顯示狀態：已實作／待實作／N/A／**無資訊量（與主版本相同）**。
 - 新增 Holm／BH 校正後顯著性欄位。
