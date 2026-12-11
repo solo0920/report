@@ -24,7 +24,9 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "fonttools>=4.69.1",
     "httpx>=0.29.0",
+    "pymupdf>=2.2",
     "pytest>=8",
     "ruff>=0.6",
 ]

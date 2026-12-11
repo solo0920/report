@@ -17,10 +17,12 @@ import json
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from io import BytesIO
 from typing import Any, Literal
 from xml.sax.saxutils import escape
+
+from src.report import fonts, freshness
 
 ReportFormat = Literal["pdf", "markdown", "xlsx", "docx", "html", "pptx", "json"]
 
@@ -98,6 +100,19 @@ class StockReport:
     sections: list[ReportSection]
     source_note: str
     disclaimer: str
+    schema_version: int = 1
+    report_id: str = ""
+    snapshot_id: str | None = None
+    config_hash: str | None = None
+    git_commit: str | None = None
+    git_dirty: bool = False
+    git_diff_sha256: str | None = None
+    input_hashes: dict[str, str] = field(default_factory=dict)
+    holdout_policy_sha256: str | None = None
+    dataset_as_of: dict[str, str] = field(default_factory=dict)
+    expected_as_of: dict[str, str] = field(default_factory=dict)
+    stale_datasets: list[str] = field(default_factory=list)
+    freshness_as_of: str = ""
 
     @property
     def subtitle(self) -> str:
@@ -163,8 +178,16 @@ SECTIONS: tuple[SectionSpec, ...] = (
         70,
     ),
     SectionSpec(
+        "risk",
+        "風險特徵（描述性）",
+        "市場與量化",
+        "近 252 交易日的波動、beta、最大回撤與流動性；營運監控用途，不用於研究驗證。",
+        True,
+        75,
+    ),
+    SectionSpec(
         "industry",
-        "基本面與產業鏈上中下游股價表現",
+        "同業比較",
         "財務與基本面",
         "同產業候選股的報酬、營收與估值對照；產業鏈位置需另備可驗證對照表。",
         True,
@@ -183,7 +206,7 @@ SECTIONS: tuple[SectionSpec, ...] = (
         "指標數據與歷史回測排名策略",
         "市場與量化",
         "pilot 宇宙組合層級的策略排名，以及本檔目前訊號狀態。",
-        True,
+        False,
         100,
     ),
     SectionSpec(
@@ -196,9 +219,9 @@ SECTIONS: tuple[SectionSpec, ...] = (
     ),
     SectionSpec(
         "swot",
-        "長期展望與 SWOT",
+        "長期觀察與量化檢核（非 SWOT）",
         "事件與展望",
-        "由可驗證描述統計產生的優勢、弱勢、機會與威脅清單，不是預測。",
+        "由可驗證描述統計產生的正向、負向、估值位置與風險觀察；不是質化 SWOT 或預測。",
         True,
         120,
     ),
@@ -351,7 +374,8 @@ def report_filename(report: StockReport, extension: str) -> str:
     name = re.sub(r"[\\/:*?\"<>|\s]+", "", report.name or "")
     name = name[:24] or report.stock_id
     stamp = datetime.now().strftime("%Y%m%d")
-    return f"{report.stock_id}_{name}_研究報告_{stamp}.{extension}"
+    suffix = f"_{report.report_id[:8]}" if report.report_id else ""
+    return f"{report.stock_id}_{name}_研究報告_{stamp}{suffix}.{extension}"
 
 
 def ascii_filename(report: StockReport, extension: str) -> str:
@@ -366,6 +390,7 @@ def flatten_text(report: StockReport) -> str:
         report.subtitle,
         report.source_note,
         report.disclaimer,
+        report.report_id,
     ]
     for section in report.sections:
         parts.extend([section.title, section.subtitle, *section.paragraphs, *section.bullets])
@@ -376,6 +401,59 @@ def flatten_text(report: StockReport) -> str:
         parts.extend(chart.title + " " + chart.caption for chart in section.charts)
         parts.extend(section.notes)
     return "\n".join(parts)
+
+
+def _freshness_date(report: StockReport) -> date | None:
+    """Freshness reference date; freeze it at generation time for determinism."""
+    if report.freshness_as_of:
+        try:
+            return datetime.strptime(report.freshness_as_of, "%Y-%m-%d").date()
+        except ValueError:
+            pass
+    return None
+
+
+def freshness_rows(report: StockReport) -> list[list[str]]:
+    """資料新鮮度表格列；供 PDF／HTML／Markdown／Word／Excel 共用。"""
+    rows: list[list[str]] = []
+    for item in freshness.evaluate(
+        report.dataset_as_of,
+        as_of=_freshness_date(report),
+        expected_as_of=report.expected_as_of,
+    ):
+        rows.append(
+            [
+                item.label,
+                item.as_of or "—",
+                item.expected_as_of or "—",
+                item.lag_label,
+                f"{item.threshold_days} 天",
+                "落後" if item.stale else "正常",
+            ]
+        )
+    return rows
+
+
+def stale_labels(report: StockReport) -> list[str]:
+    """回傳已落後門檻的資料集名稱。"""
+    return [
+        item.label
+        for item in freshness.evaluate(
+            report.dataset_as_of,
+            as_of=_freshness_date(report),
+            expected_as_of=report.expected_as_of,
+        )
+        if item.stale
+    ]
+
+
+def data_version_label(report: StockReport) -> str:
+    """Human-readable data/code version for the cover."""
+    if report.snapshot_id:
+        return report.snapshot_id
+    if report.git_dirty:
+        return "live（工作區有未提交變更）"
+    return "live（非凍結快照）"
 
 
 # ---------------------------------------------------------------------------
@@ -394,13 +472,34 @@ def render_markdown(report: StockReport) -> bytes:
         f"**{report.subtitle}**",
         "",
         f"- 生成時間：{report.generated_at}",
-        f"- 資料截至：{report.data_as_of}",
+        f"- 資料截至（最新）：{report.data_as_of}",
+        f"- 新鮮度計算日：{report.freshness_as_of or '—'}",
         f"- 結果版本：{report.version}",
+        f"- 報告 ID：{report.report_id or '—'}",
+        f"- 資料版本：{data_version_label(report)}",
         f"- 文件性質：{report.source_note}",
         "",
-        "## 目錄",
-        "",
     ]
+    if report.dataset_as_of:
+        lines.extend(
+            [
+                "## 資料新鮮度",
+                "",
+                "| 資料集 | 最新 | 預期 | 落後 | 門檻 | 狀態 |",
+                "|---|---|---|---:|---:|---|",
+            ]
+        )
+        for row in freshness_rows(report):
+            lines.append("| " + " | ".join(_md_cell(value) for value in row) + " |")
+        lines.append("")
+    if report.stale_datasets:
+        lines.extend([f"> **資料落後警示：** {'、'.join(report.stale_datasets)}未達預期日期。", ""])
+    lines.extend(
+        [
+            "## 目錄",
+            "",
+        ]
+    )
     for index, section in enumerate(report.sections, start=1):
         lines.append(f"{index}. {section.title}")
     lines.extend(["", "---", ""])
@@ -568,6 +667,25 @@ h1 {
   color: #334155;
   font-size: 11px;
 }
+.freshness {
+  margin: 18px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.freshness h2 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; color: var(--teal); }
+.freshness table { font-size: 11px; }
+.freshness tr.stale td { color: #b91c1c; background: #fef2f2; }
+.freshness-warning {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 7px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 11px;
+}
 .toc {
   margin: 30px 0;
   padding: 20px 24px;
@@ -698,7 +816,7 @@ def render_html(report: StockReport) -> bytes:
         "<body>",
         '<div class="toolbar">',
         "<strong>HTML 預覽</strong>",
-        f"<span>{_html_text(report.generated_at)} · 資料截至 {_html_text(report.data_as_of)}</span>",
+        f"<span>{_html_text(report.generated_at)} · 最新資料 {_html_text(report.data_as_of)}</span>",
         '<button type="button" onclick="window.print()">列印／另存 PDF</button>',
         "</div>",
         '<main class="page">',
@@ -708,16 +826,44 @@ def render_html(report: StockReport) -> bytes:
         f'<p class="subtitle">{_html_text(report.subtitle)}</p>',
         '<ul class="meta">',
         f"<li>生成時間<strong>{_html_text(report.generated_at)}</strong></li>",
-        f"<li>資料截至<strong>{_html_text(report.data_as_of)}</strong></li>",
+        f"<li>資料截至（最新）<strong>{_html_text(report.data_as_of)}</strong></li>",
         f"<li>結果版本<strong>{_html_text(report.version)}</strong></li>",
         f"<li>市場／群組<strong>{_html_text(report.market)} · {_html_text(report.group)}</strong></li>",
+        f"<li>報告 ID<strong>{_html_text((report.report_id[:12] + '…') if report.report_id else '—')}</strong></li>",
+        f"<li>資料版本<strong>{_html_text(data_version_label(report))}</strong></li>",
         "</ul>",
         f'<p class="source-line">{_html_text(report.source_note)}</p>',
-        "</header>",
-        '<nav class="toc">',
-        "<h2>目錄</h2>",
-        "<ol>",
     ]
+    if report.dataset_as_of:
+        parts.extend(
+            [
+                '<div class="freshness">',
+                "<h2>資料新鮮度</h2>",
+                "<table><thead><tr><th>資料集</th><th>最新</th><th>預期</th><th class=\"right\">落後</th>"
+                "<th class=\"right\">門檻</th><th>狀態</th></tr></thead><tbody>",
+            ]
+        )
+        for row in freshness_rows(report):
+            css = ' class="stale"' if row[-1] == "落後" else ""
+            parts.append(
+                f"<tr{css}>"
+                + "".join(f"<td>{_html_text(value)}</td>" for value in row)
+                + "</tr>"
+            )
+        parts.extend(["</tbody></table>", "</div>"])
+    if report.stale_datasets:
+        parts.append(
+            f'<p class="freshness-warning">資料落後警示：{_html_text("、".join(report.stale_datasets))}'
+            "未達預期日期；相關指標不代表最新狀況。</p>"
+        )
+    parts.extend(
+        [
+            "</header>",
+            '<nav class="toc">',
+            "<h2>目錄</h2>",
+            "<ol>",
+        ]
+    )
     for index, section in enumerate(report.sections, start=1):
         parts.append(f'<li><a href="#section-{index}">{_html_text(section.title)}</a></li>')
     parts.extend(["</ol>", "</nav>"])
@@ -823,13 +969,8 @@ def _rgb(hex_color: str) -> tuple[float, float, float]:
 
 
 def _register_pdf_font() -> str:
-    from reportlab.pdfbase import pdfmetrics
-    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
-
-    name = "STSong-Light"
-    if name not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(UnicodeCIDFont(name))
-    return name
+    """Register the vendored TrueType font so CJK glyphs are embedded."""
+    return fonts.register_pdf_font()
 
 
 def _pdf_styles() -> dict[str, Any]:
@@ -869,6 +1010,7 @@ def _pdf_styles() -> dict[str, Any]:
             textColor=_rgb(_TEAL),
             spaceBefore=16,
             spaceAfter=8,
+            keepWithNext=True,
         ),
         "h2": ParagraphStyle(
             "h2",
@@ -878,6 +1020,7 @@ def _pdf_styles() -> dict[str, Any]:
             textColor=_rgb(_DARK),
             spaceBefore=9,
             spaceAfter=4,
+            keepWithNext=True,
         ),
         "body": ParagraphStyle(
             "body",
@@ -1030,12 +1173,14 @@ def _pdf_data_table(table: ReportTable, styles: dict[str, Any], width: float) ->
 
 
 def render_pdf(report: StockReport) -> bytes:
-    """輸出 A4 PDF；使用 ReportLab 內建 CID 中文字型。"""
+    """輸出 A4 PDF；使用 vendored Noto Sans TC TrueType 字型（嵌入子集）。"""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.platypus import (
+        CondPageBreak,
         Image,
+        KeepTogether,
         PageBreak,
         Paragraph,
         SimpleDocTemplate,
@@ -1047,6 +1192,7 @@ def render_pdf(report: StockReport) -> bytes:
     buffer = BytesIO()
     styles = _pdf_styles()
     page_width, page_height = A4
+    content_width = page_width - 36 * mm
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
@@ -1067,8 +1213,10 @@ def render_pdf(report: StockReport) -> bytes:
     story.append(Spacer(1, 12 * mm))
     meta_rows = [
         ["生成時間", report.generated_at],
-        ["資料截至", report.data_as_of],
+        ["資料截至（最新）", report.data_as_of],
         ["結果版本", report.version],
+        ["報告 ID", (report.report_id[:12] + "…") if report.report_id else "—"],
+        ["資料版本", data_version_label(report)],
         ["產業 / 市場", f"{report.industry or '—'} / {report.market}"],
         ["文件性質", report.source_note],
     ]
@@ -1093,7 +1241,24 @@ def render_pdf(report: StockReport) -> bytes:
         )
     )
     story.append(meta)
-    story.append(Spacer(1, 9 * mm))
+    story.append(Spacer(1, 6 * mm))
+    if report.dataset_as_of:
+        story.append(Paragraph("資料新鮮度", styles["h2"]))
+        freshness_table = ReportTable(
+            "資料新鮮度",
+            ["資料集", "最新", "預期", "落後", "門檻", "狀態"],
+            freshness_rows(report),
+            align=["left", "left", "left", "right", "right", "left"],
+        )
+        story.append(_pdf_data_table(freshness_table, styles, content_width))
+        if report.stale_datasets:
+            story.append(
+                Paragraph(
+                    "資料落後警示：" + "、".join(report.stale_datasets) + "未達預期日期；相關指標不代表最新狀況。",
+                    styles["small"],
+                )
+            )
+        story.append(Spacer(1, 4 * mm))
     story.append(Paragraph("報告章節", styles["h2"]))
     contents = [f"{index}. {section.title}" for index, section in enumerate(report.sections, start=1)]
     story.append(
@@ -1130,8 +1295,8 @@ def render_pdf(report: StockReport) -> bytes:
     )
     story.append(PageBreak())
 
-    content_width = page_width - 36 * mm
     for index, section in enumerate(report.sections, start=1):
+        story.append(CondPageBreak(55 * mm))
         story.append(Paragraph(f"{index}. {escape(section.title)}", styles["h1"]))
         if section.subtitle:
             story.append(Paragraph(escape(section.subtitle), styles["small"]))
@@ -1144,18 +1309,24 @@ def render_pdf(report: StockReport) -> bytes:
         for bullet in section.bullets:
             story.append(Paragraph(f"• {escape(bullet)}", styles["body"]))
         for table in section.tables:
-            story.append(Paragraph(escape(table.title), styles["h2"]))
-            story.append(_pdf_data_table(table, styles, content_width))
+            block: list[Any] = [
+                Paragraph(escape(table.title), styles["h2"]),
+                _pdf_data_table(table, styles, content_width),
+            ]
             if table.note:
-                story.append(Paragraph(f"註：{escape(table.note)}", styles["small"]))
+                block.append(Paragraph(f"註：{escape(table.note)}", styles["small"]))
+            story.append(KeepTogether(block))
             story.append(Spacer(1, 2 * mm))
         for chart in section.charts:
-            story.append(Paragraph(escape(chart.title), styles["h2"]))
             image_width = content_width
             image_height = image_width * max(0.18, min(chart.aspect, 0.8))
-            story.append(Image(BytesIO(chart.png), width=image_width, height=image_height))
+            block = [
+                Paragraph(escape(chart.title), styles["h2"]),
+                Image(BytesIO(chart.png), width=image_width, height=image_height),
+            ]
             if chart.caption:
-                story.append(Paragraph(escape(chart.caption), styles["small"]))
+                block.append(Paragraph(escape(chart.caption), styles["small"]))
+            story.append(KeepTogether(block))
             story.append(Spacer(1, 2 * mm))
         for note in section.notes:
             story.append(Paragraph(f"註：{escape(note)}", styles["small"]))
@@ -1168,9 +1339,9 @@ def render_pdf(report: StockReport) -> bytes:
         canvas.line(18 * mm, page_height - 14 * mm, page_width - 18 * mm, page_height - 14 * mm)
         canvas.setFont(styles["font"], 6.5)
         canvas.setFillColor(colors.HexColor(_FAINT))
-        canvas.drawString(18 * mm, page_height - 12 * mm, f"{report.stock_id} {report.name} · {report.title}")
+        canvas.drawString(18 * mm, page_height - 12 * mm, report.title)
         canvas.drawRightString(page_width - 18 * mm, 11 * mm, f"第 {document.page} 頁")
-        canvas.drawString(18 * mm, 11 * mm, f"資料截至 {report.data_as_of} · 研究用途")
+        canvas.drawString(18 * mm, 11 * mm, f"最新資料 {report.data_as_of} · 研究用途")
         canvas.restoreState()
 
     doc.build(story, onFirstPage=decorate, onLaterPages=decorate)
@@ -1249,9 +1420,9 @@ def render_docx(report: StockReport) -> bytes:
     section.right_margin = Cm(2.0)
 
     normal = document.styles["Normal"]
-    normal.font.name = "Heiti TC"
+    normal.font.name = "Noto Sans TC"
     normal.font.size = Pt(9.5)
-    normal._element.rPr.rFonts.set(qn("w:eastAsia"), "Heiti TC")
+    normal._element.rPr.rFonts.set(qn("w:eastAsia"), "Noto Sans TC")
     normal.paragraph_format.line_spacing = 1.35
     normal.paragraph_format.space_after = Pt(4)
 
@@ -1261,10 +1432,10 @@ def render_docx(report: StockReport) -> bytes:
         ("Heading 2", 11, _DARK),
     ):
         style = document.styles[name]
-        style.font.name = "Heiti TC"
+        style.font.name = "Noto Sans TC"
         style.font.size = Pt(size)
         style.font.color.rgb = RGBColor(*[int(color[index : index + 2], 16) for index in (1, 3, 5)])
-        style._element.rPr.rFonts.set(qn("w:eastAsia"), "Heiti TC")
+        style._element.rPr.rFonts.set(qn("w:eastAsia"), "Noto Sans TC")
         style.paragraph_format.space_before = Pt(10 if name != "Title" else 0)
         style.paragraph_format.space_after = Pt(4)
 
@@ -1281,8 +1452,10 @@ def render_docx(report: StockReport) -> bytes:
     meta.style = "Table Grid"
     for key, value in (
         ("生成時間", report.generated_at),
-        ("資料截至", report.data_as_of),
+        ("資料截至（最新）", report.data_as_of),
         ("結果版本", report.version),
+        ("報告 ID", (report.report_id[:12] + "…") if report.report_id else "—"),
+        ("資料版本", data_version_label(report)),
         ("產業 / 市場", f"{report.industry or '—'} / {report.market}"),
         ("文件性質", report.source_note),
     ):
@@ -1291,6 +1464,24 @@ def render_docx(report: StockReport) -> bytes:
         _docx_set_cell_text(cells[1], value, size=8)
         _docx_set_cell_shading(cells[0], _SURFACE)
 
+    document.add_paragraph()
+    if report.dataset_as_of:
+        document.add_heading("資料新鮮度", level=2)
+        fresh_table = document.add_table(rows=1, cols=6)
+        fresh_table.style = "Table Grid"
+        for index, column in enumerate(["資料集", "最新", "預期", "落後", "門檻", "狀態"]):
+            _docx_set_cell_text(fresh_table.rows[0].cells[index], column, bold=True, color="#FFFFFF", size=7)
+            _docx_set_cell_shading(fresh_table.rows[0].cells[index], _DARK)
+        for row in freshness_rows(report):
+            cells = fresh_table.add_row().cells
+            for index, value in enumerate(row):
+                _docx_set_cell_text(cells[index], value, size=7)
+        if report.stale_datasets:
+            warning = document.add_paragraph(
+                "資料落後警示：" + "、".join(report.stale_datasets) + "未達預期日期；相關指標不代表最新狀況。"
+            )
+            warning.runs[0].font.size = Pt(7)
+            warning.runs[0].font.color.rgb = RGBColor(185, 28, 28)
     document.add_paragraph()
     document.add_heading("報告章節", level=2)
     for index, item in enumerate(report.sections, start=1):
@@ -1374,7 +1565,7 @@ def render_docx(report: StockReport) -> bytes:
     footer = document.sections[0].footer
     footer_paragraph = footer.paragraphs[0]
     footer_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    footer_run = footer_paragraph.add_run(f"SURP × Flow 研究控制台 · 資料截至 {report.data_as_of} · 第 ")
+    footer_run = footer_paragraph.add_run(f"SURP × Flow 研究控制台 · 最新資料 {report.data_as_of} · 第 ")
     footer_run.font.size = Pt(7)
     footer_run.font.color.rgb = RGBColor(148, 163, 184)
     _docx_page_number(footer_paragraph)
@@ -1441,7 +1632,7 @@ def render_pptx(report: StockReport) -> bytes:
         fill.fore_color.rgb = color
 
     def style_run(run: Any, size: float, color: RGBColor, *, bold: bool = False) -> None:
-        run.font.name = "Microsoft JhengHei"
+        run.font.name = "Noto Sans TC"
         run.font.size = Pt(size)
         run.font.bold = bold
         run.font.color.rgb = color
@@ -1486,7 +1677,7 @@ def render_pptx(report: StockReport) -> bytes:
             7.14,
             content_width,
             0.22,
-            f"{report.stock_id} {report.name} · 資料截至 {report.data_as_of} · 非投資建議",
+            f"{report.stock_id} {report.name} · 最新資料 {report.data_as_of} · 非投資建議",
             7.5,
             faint,
         )
@@ -1710,7 +1901,7 @@ def render_pptx(report: StockReport) -> bytes:
         4.15,
         11.2,
         0.30,
-        f"生成時間 {report.generated_at} · 資料截至 {report.data_as_of} · 版本 {report.version}",
+        f"生成時間 {report.generated_at} · 最新資料 {report.data_as_of} · 版本 {report.version}",
         10,
         faint,
     )
@@ -1803,11 +1994,11 @@ def render_xlsx(report: StockReport) -> bytes:
 
     workbook = Workbook()
     workbook.remove(workbook.active)
-    title_font = Font(name="Heiti TC", size=18, bold=True, color=argb(_DARK))
-    h1_font = Font(name="Heiti TC", size=14, bold=True, color=argb(_TEAL))
-    h2_font = Font(name="Heiti TC", size=10, bold=True, color=argb(_DARK))
-    body_font = Font(name="Heiti TC", size=9, color=argb("#334155"))
-    faint_font = Font(name="Heiti TC", size=8, color=argb(_MUTED))
+    title_font = Font(name="Noto Sans TC", size=18, bold=True, color=argb(_DARK))
+    h1_font = Font(name="Noto Sans TC", size=14, bold=True, color=argb(_TEAL))
+    h2_font = Font(name="Noto Sans TC", size=10, bold=True, color=argb(_DARK))
+    body_font = Font(name="Noto Sans TC", size=9, color=argb("#334155"))
+    faint_font = Font(name="Noto Sans TC", size=8, color=argb(_MUTED))
     head_fill = PatternFill("solid", fgColor=argb(_DARK))
     surface_fill = PatternFill("solid", fgColor=argb(_SURFACE))
     thin = Side(style="thin", color=argb(_LINE))
@@ -1831,17 +2022,21 @@ def render_xlsx(report: StockReport) -> bytes:
     cover = workbook.create_sheet("封面")
     cover.column_dimensions["A"].width = 20
     cover.column_dimensions["B"].width = 72
+    for column in ("C", "D", "E", "F"):
+        cover.column_dimensions[column].width = 12
     cover["A1"] = report.title
     cover["A1"].font = title_font
     cover.merge_cells("A1:B1")
     cover["A2"] = report.subtitle
-    cover["A2"].font = Font(name="Heiti TC", size=11, color=argb(_MUTED))
+    cover["A2"].font = Font(name="Noto Sans TC", size=11, color=argb(_MUTED))
     cover.merge_cells("A2:B2")
     row = 4
     for key, value in (
         ("生成時間", report.generated_at),
-        ("資料截至", report.data_as_of),
+        ("資料截至（最新）", report.data_as_of),
         ("結果版本", report.version),
+        ("報告 ID", (report.report_id[:12] + "…") if report.report_id else "—"),
+        ("資料版本", data_version_label(report)),
         ("產業 / 市場", f"{report.industry or '—'} / {report.market}"),
         ("文件性質", report.source_note),
     ):
@@ -1850,6 +2045,29 @@ def render_xlsx(report: StockReport) -> bytes:
         cover.cell(row=row, column=2, value=value).font = body_font
         cover.cell(row=row, column=2).alignment = wrap
         row += 1
+    row += 1
+    if report.dataset_as_of:
+        cover.cell(row=row, column=1, value="資料新鮮度").font = h2_font
+        row += 1
+        for index, value in enumerate(("資料集", "最新", "預期", "落後", "門檻", "狀態"), start=1):
+            cell = cover.cell(row=row, column=index, value=value)
+            cell.font = faint_font
+            cell.fill = surface_fill
+        row += 1
+        for fresh in freshness_rows(report):
+            for index, value in enumerate(fresh, start=1):
+                cell = cover.cell(row=row, column=index, value=value)
+                cell.font = body_font
+                if fresh[-1] == "落後":
+                    cell.fill = PatternFill("solid", fgColor="FEE2E2")
+            row += 1
+        if report.stale_datasets:
+            cover.cell(
+                row=row,
+                column=1,
+                value="資料落後警示：" + "、".join(report.stale_datasets) + "未達預期日期。",
+            ).font = faint_font
+            row += 1
     row += 1
     cover.cell(row=row, column=1, value="報告章節").font = h2_font
     row += 1
@@ -1891,7 +2109,7 @@ def render_xlsx(report: StockReport) -> bytes:
                 sheet,
                 row,
                 ["指標", "數值", "說明"],
-                font=Font(name="Heiti TC", size=9, bold=True, color=argb("#FFFFFF")),
+                font=Font(name="Noto Sans TC", size=9, bold=True, color=argb("#FFFFFF")),
                 fill=head_fill,
             )
             for metric in item.metrics:
@@ -1912,7 +2130,7 @@ def render_xlsx(report: StockReport) -> bytes:
                 sheet,
                 row,
                 table.columns,
-                font=Font(name="Heiti TC", size=8, bold=True, color=argb("#FFFFFF")),
+                font=Font(name="Noto Sans TC", size=8, bold=True, color=argb("#FFFFFF")),
                 fill=head_fill,
             )
             aligns = table.align or ["left"] * len(table.columns)
@@ -1947,9 +2165,39 @@ def render_xlsx(report: StockReport) -> bytes:
 def render_json(report: StockReport) -> bytes:
     """輸出結構化 JSON；保留所有章節內容，圖表只給中介資料。"""
     payload = {
-        "schema_version": 1,
+        "schema_version": report.schema_version,
+        "report_id": report.report_id or None,
+        "snapshot_id": report.snapshot_id,
+        "config_hash": report.config_hash,
+        "git_commit": report.git_commit,
+        "git_dirty": report.git_dirty,
+        "git_diff_sha256": report.git_diff_sha256,
+        "input_hashes": report.input_hashes,
+        "holdout_policy_sha256": report.holdout_policy_sha256,
         "generated_at": report.generated_at,
         "data_as_of": report.data_as_of,
+        "dataset_as_of": report.dataset_as_of,
+        "expected_as_of": report.expected_as_of,
+        "freshness_as_of": report.freshness_as_of,
+        "stale_datasets": report.stale_datasets,
+        "freshness": [
+            {
+                "key": item.key,
+                "label": item.label,
+                "as_of": item.as_of,
+                "expected_as_of": item.expected_as_of,
+                "lag_days": item.lag_days,
+                "lag_label": item.lag_label,
+                "threshold_days": item.threshold_days,
+                "stale": item.stale,
+                "status_note": item.status_note,
+            }
+            for item in freshness.evaluate(
+                report.dataset_as_of,
+                as_of=_freshness_date(report),
+                expected_as_of=report.expected_as_of,
+            )
+        ],
         "version": report.version,
         "stock": {
             "stock_id": report.stock_id,

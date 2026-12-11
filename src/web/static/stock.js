@@ -167,7 +167,7 @@
     $("#stock-meta").innerHTML = [
       profile.industry,
       status,
-      `上市 ${profile.listing_date || "—"}`,
+      `上市 ${profile.official_listing_date || "未知（待官方來源）"}`,
       profile.delisting_date ? `下市 ${profile.delisting_date}` : "",
       `資料至 ${profile.coverage.price_end || "—"}`,
     ].filter(Boolean).map(esc).join(" · ");
@@ -324,7 +324,9 @@
     const cards = [
       ["產業", profile.industry || "—"],
       ["狀態", profile.group === "delisted" ? "下市" : "現行"],
-      ["上市日", profile.listing_date || "—"],
+      ["成立日", profile.founded_date || "—"],
+      ["上市日", profile.official_listing_date || "未知（待官方來源）"],
+      ["行情資料起日（近似）", profile.listing_date || "—"],
       ["資料覆蓋", `${profile.coverage.price_days || 0} 個交易日`],
       ["Q5 入選月數", research.q5_months ?? 0],
       ["平均 SURP", num(research.avg_surp, 2, true)],
@@ -409,6 +411,7 @@
   function renderFinancial(payload) {
     if (!payload) return;
     const latest = payload.latest || {};
+    const ttm = payload.ttm || {};
     const valuation = payload.valuation || {};
     const risk = payload.risk || {};
     const dupont = payload.dupont || {};
@@ -416,11 +419,11 @@
       ["本益比 PE", num(valuation.pe, 2), TEX.pe],
       ["股價淨值比 PBR", num(valuation.pbr, 2), TEX.pbr],
       ["殖利率", pct(valuation.dividend_yield, 2), TEX.dividend],
-      ["ROE（年化）", pct(latest.roe, 1), TEX.roe],
-      ["淨利率", pct(latest.net_margin, 1), TEX.netMargin],
+      ["ROE（TTM）", pct(ttm.roe_ttm ?? latest.roe, 1), TEX.roe],
+      ["淨利率（TTM）", pct(ttm.net_margin_ttm ?? latest.net_margin, 1), TEX.netMargin],
       ["負債比", pct(latest.debt_ratio, 1), TEX.debtRatio],
       ["營收 YoY", pct(latest.revenue_yoy, 1, true), TEX.revenueYoy],
-      ["EPS", num(latest.eps, 2), null],
+      ["EPS（TTM）", num(ttm.eps_ttm ?? latest.eps, 2), null],
     ];
     const summary = $("#stock-fin-summary");
     if (summary) {

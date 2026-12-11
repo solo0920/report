@@ -26,6 +26,27 @@
 - 免費層有 requests/hour 上限；超過時 API 回傳 HTTP 402。抓取器會停止、保留快取，
   稍後重跑會從已下載的股票續傳。原始 JSON 存放於 `data/raw/finmind/`（gitignore）。
 
+### 1.1 2025–2026 財報（holdout 描述性）
+
+- `uv run python -m src.ingest.financials_holdout --codes 2330,2317,2454 --start 2025-01-01`：
+  使用獨立 start/end 與快取檔名，寫入 `data/holdout/pilot/`；`--promote` 才合併到
+  `data/holdout/clean_full/financial_statements.parquet`。
+- **不改 `config/main.yaml` 的 `data.end_date`**；研究 loader 仍只讀 2024-12-31 以前。
+- 2026-12-11 3 檔 pilot：9 requests 全部 HTTP 200，無 402；涵蓋 2025Q1–2026Q3，3,049 rows。
+- 2026-12-11 第二批（`--only-missing --limit 30`）在第 11 檔 2382 遇到 HTTP 402；
+  前 10 檔已 promote。16:27 額度恢復後，以 5 個批次補齊 pilot 宇宙：
+  **85 檔有 2025+ 財報、12 檔無資料（多為已下市）**，total 74,291 rows。
+  無資料清單記在 `data/holdout/clean_full/financial_statements_no_data.json`，
+  `--only-missing` 會跳過，避免重試。
+- FinMind 現金流量表為年初至今累計；報告與 TTM 會先差分為單季，不能把 Q3 累計值當單季。
+
+### 1.2 2026-12-10 跨市場日期差異（2330 行情為何停在 12/09）
+
+- `.run/history_check.json`：`twse_price_date=2026-12-09`、`tpex_price_date=2026-12-10`。
+- 2330 是 TWSE 股票；12/09 是 TWSE 官方快照的最新日，不是 2330 單獨落後。
+- 同業表若混用 TWSE 與 TPEx，會出現 12/09 與 12/10 並存；比較時要對齊日期或明確標示。
+- 2026-12-11 嘗試用 FinMind 補 12/10 時遇到 HTTP 402；額度恢復後應重跑，讓 TWSE 股票也能到 12/10。
+
 ## 2. Pilot 宇宙
 
 固定清單：`config/pilot_universe.csv`（`selection_reason`、`selected_as_of` 已補齊）。
@@ -40,6 +61,24 @@
   - `random_mid`：中型股隨機（8 檔）
   - `delisted`：歷史下市樣本（13 檔）
 - `selected_as_of`：2026-12-08。
+
+### 2.1 公司基本資料（顯示用）
+
+- `uv run python -m src.ingest.official_profile` 抓取 TWSE OpenAPI `t187ap03_L`，快取於
+  `data/official/company_profile/twse_listed.parquet`（gitignore）。
+- 欄位：`stock_id`、`name`、`founded_date`、`listing_date`、`source`、`license`、`fetched_at`。
+- 用途：個股報告的「成立日」與「掛牌日」。找不到官方值時顯示「未知（待官方來源）」，
+  不以行情資料起日代替；行情起日單獨標為「近似」。
+- 僅涵蓋 TWSE 上市公司；TPEx 與未收錄標的仍待官方來源。
+- 每週維護：`./scripts/update_official_profile.sh`（預設 7 天內跳過；log 在 `.run/official_profile.log`）。
+  cron 範例：`17 3 * * 1 cd /Users/leesolomon/projects/report && ./scripts/update_official_profile.sh`。
+
+### 2.2 可比公司群組（`config/peer_groups.csv`）
+
+- 依主要業務人工維護的子產業群組（晶圓代工、封測、IC 設計、矽晶圓、基板、記憶體）。
+- **不是官方產業分類，也不是供應鏈關係**；只用於報告的同業比較分組。
+- 未收錄的標的會 fallback 到既有產業大分類，並在報告中標示。
+- 每筆有 `basis`、`reviewed_at`；新增或修改需在 PR／commit 說明依據。
 - 刻意包含下市股以降低部分生存者偏誤，但**無法消除**以下偏誤：
   - 以 2026 年市值與現行清單選股，再回測 2013–2024，存在選擇與前視偏誤。
   - 未涵蓋完整上櫃（TPEx）與新上市／微型股。

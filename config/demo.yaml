@@ -8,3 +8,5 @@ demo:
     - "2615"
     - "3443"
   max_cases: 4
+  # Tier 1 衍生量研究卡；2024-12-31 截止，與 pilot_v1_method 研究窗口一致。
+  stock_cards: true

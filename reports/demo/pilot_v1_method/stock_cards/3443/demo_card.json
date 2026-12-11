@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "demo_tier": 1,
+  "as_of": "2024-12-31",
+  "stock_id": "3443",
+  "name": "創意",
+  "industry": "半導體業",
+  "market": "上市",
+  "group": "current",
+  "selection_reason": "mktcap_top30",
+  "selected_as_of": "2026-12-08",
+  "surp_month": "2024-11",
+  "surp": 0.8344805376,
+  "q5_months": 37,
+  "avg_surp": 0.03893282386990605,
+  "q5_contribution": 0.05000257719222557,
+  "ttm_date": "2024-12-31",
+  "ttm_net_margin": 0.13777996910421386,
+  "ttm_operating_margin": 0.15184710291312253,
+  "ttm_roe": 0.32900597344430293,
+  "debt_ratio": 0.5707108664672008,
+  "pe_percentile": 0.8682215743440234,
+  "pbr_percentile": 0.9067055393586005,
+  "data_boundary": {
+    "holdout": "本卡截至 2024-12-31，不含 2025–2026",
+    "research_window": "SURP／Q5／TTM 均在 2013–2024 研究窗口內",
+    "announcement_dates": "財報公告日未逐檔驗證（Q29）",
+    "universe": "pilot 97 檔，非完整上市櫃宇宙",
+    "not_investment_advice": true
+  },
+  "generated_at": "2026-12-11T18:02:42+08:00",
+  "source_note": "衍生量來自本機 SURP × Flow 研究管線；不含原始價格、營收金額或法人張數。"
+}

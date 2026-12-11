@@ -15,6 +15,9 @@
 - `docs/BARRA_RISK_MODEL_EVALUATION.md`：Barra-style 多因子風險模型可行性與資料缺口
 - `docs/RISK_MODEL_IMPLEMENTATION.md`：reduced Barra-style 模型架構、驗收與目前結果
 - `docs/PIPELINE_SPEC.md`：執行紀錄、資料快照與 Pipeline 頁規格
+- `docs/REPORT_BUNDLE.md`：個股報告凍結 bundle、report_run.json 與 diff
+- `docs/REPORT_RECONCILIATION.md`：報告關鍵數字對帳紀錄
+- `docs/DEMO_AUTHORIZATION_REVIEW.md`：Tier 1 demo 授權複核與殘餘風險
 - `docs/RISK_DIAGNOSTICS.md`：資料 ablation、年度 bias、半衰期與樣本分布
 - `docs/MODEL_READINESS.md`：model_ready 量化條件與目前結果
 - `docs/STRUCTURAL_CANDIDATES.md`：預先登記的兩個結構性候選
@@ -48,7 +51,10 @@
 ├── AGENTS.md                  # OpenCode 自動載入（根目錄）
 ├── config/
 │   ├── main.yaml              # 所有研究參數
+│   ├── report.yaml            # 報告顯示層設定（新鮮度門檻；非研究參數）
 │   └── pilot_universe.csv     # 含 selection_reason、selected_as_of
+├── assets/
+│   └── fonts/                 # Noto Sans TC（OFL）與授權；PDF／圖表內嵌用
 ├── data/                      # gitignore
 │   ├── raw/  clean/  features/
 │   └── explore/               # 探索區專用，研究管線禁止讀取

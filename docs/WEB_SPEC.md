@@ -199,12 +199,17 @@
 - 位置：`#/research` 的 pilot 結果摘要下方；不需離開研究頁。
 - 標的選擇：沿用 `/api/stocks/search`，涵蓋 `config/full_universe_candidates.csv` 全部候選股；選取後以 `/api/stocks/{code}/profile` 顯示名稱、產業、市場與群組。
 - 章節：由 `src/report/stock_report.py` 的 section registry 提供，前端依 category 分組 checklist；免責聲明為必要章節，固定勾選且不可取消。
-- 預設章節：執行摘要、公司基本資料、股價、技術指標、月營收、財務報告、估值、產業比較、籌碼、策略排名、SWOT、資料品質、免責聲明。
+- 預設章節：執行摘要、公司基本資料、股價、技術指標、月營收、財務報告、估值、產業比較、籌碼、量化觀察、資料品質、免責聲明。策略排名預設關閉，放在「量化與籌碼」preset。
 - 可選章節另含「近期事件時間軸」；使用者可用 preset（核心／財務／量化／完整）快速切換。
-- 匯出格式：PDF、Markdown、Excel（xlsx）、Word（docx）、HTML、PowerPoint（pptx）、JSON；檔名含代號、名稱、日期，HTTP header 同時提供 ASCII fallback 與 UTF-8 檔名。
+- 報告版本比較：`#/research` 下方可選兩個已凍結 bundle，呼叫 diff API，以表格顯示方法／資料／指標變更；只比 JSON，不比 PDF 排版。
+- 匯出格式：PDF、Markdown、Excel（xlsx）、Word（docx）、HTML、PowerPoint（pptx）、JSON；檔名含代號、名稱、日期與 report_id 前 8 碼，HTTP header 同時提供 ASCII fallback 與 UTF-8 檔名。
+- 報告 provenance：封面與 JSON 含 report_id、snapshot_id（目前為 live）、config_hash、git_commit、input_hashes 與 holdout policy hash。
+- 資料新鮮度：封面與資料品質章節列出各資料集截至日、落後天數、門檻與狀態；落後時顯示警示。
 - 預覽：格式選擇區的「預覽報告」按鈕位於「產生報告」上方；先以 `POST /api/stocks/{code}/report/preview` 產生 inline HTML，並在新分頁開啟。預覽不建立下載檔案，使用者看過內容後再決定是否匯出。
 - API：
   - `GET /api/stocks/report/options`：回傳 sections、formats、defaults、presets、標題長度上限與限制說明。
+  - `GET /api/stocks/reports/bundles`：列出 `reports/stock/*` 已凍結報告 bundle（需 report_run.json 與 report.json）。
+  - `GET /api/stocks/reports/diff?old=&new=`：比較兩個 bundle 的 report.json，回傳方法／資料／指標變更與 Markdown。
   - `POST /api/stocks/{code}/report`：body 為 `{sections: string[], format: "pdf"|"markdown"|"xlsx"|"docx"|"html"|"pptx"|"json", title?: string}`；回傳二進位檔案，`Cache-Control: no-store`。
   - `POST /api/stocks/{code}/report/preview`：body 為 `{sections: string[], title?: string}`；回傳 `text/html; charset=utf-8` 與 `Content-Disposition: inline`，不建立檔案。
   - 未知章節回 400；未知格式由 Pydantic 回 422；未知股票回 404；未登入回 401。

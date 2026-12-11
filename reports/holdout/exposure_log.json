@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "policy_version": "2026-12-11",
+  "log_created_at": "2026-12-11",
+  "entries": [
+    {
+      "exposed_at": "2026-12-10",
+      "recorded_at": "2026-12-11",
+      "actor": "owner",
+      "surface": "stock_report_pdf",
+      "stock_id": "2330",
+      "scope": [
+        "2025-2026 daily prices",
+        "2025-2026 monthly revenue",
+        "2025-2026 valuation",
+        "2025-2026 institutional flows"
+      ],
+      "purpose": "描述性報告檢視",
+      "post_exposure_changes": [],
+      "backfilled": true,
+      "notes": "PDF 在 exposure log 建立前已檢視；owner 與 assistant 都看過其中 2025–2026 的描述性價格、營收、估值與法人序列。此紀錄為事後補登，不假裝從 2026-12-11 才開始。"
+    },
+    {
+      "exposed_at": "2026-12-11",
+      "recorded_at": "2026-12-11",
+      "actor": "owner + assistant",
+      "surface": "demo_card",
+      "stock_id": "2330",
+      "scope": [
+        "2025-2026 TTM ratios",
+        "2025-2026 valuation percentiles"
+      ],
+      "purpose": "Tier 1 demo card generation",
+      "post_exposure_changes": [],
+      "backfilled": false,
+      "notes": "Demo card 使用 2025–2026 TTM 比率與估值百分位作為描述性顯示；未用於模型選擇、調參或 holdout 判定。"
+    }
+  ]
+}

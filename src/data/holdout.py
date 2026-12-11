@@ -22,6 +22,7 @@ import pandas as pd
 import yaml
 
 from src.config import PROJECT_ROOT
+from src.data.io import atomic_to_parquet
 
 HOLDOUT_CONFIG = PROJECT_ROOT / "config" / "main.yaml"
 HOLDOUT_RECORD = PROJECT_ROOT / "reports" / "holdout" / "run_record.json"
@@ -440,7 +441,7 @@ def write_holdout_tables(
                 merged = merged.drop_duplicates(subset=keys, keep="last")
         else:
             merged = fresh.copy()
-        merged.to_parquet(path, index=False)
+        atomic_to_parquet(merged, path)
         counts[name] = len(fresh)
         print(f"  wrote holdout {path} (+{len(fresh):,} rows)", flush=True)
     return counts
@@ -458,7 +459,7 @@ def split_clean_dir(clean_dir: Path, *, holdout_root: Path | None = None) -> dic
             summary["tables"][path.name] = {"holdout_rows": 0, "research_rows": len(research)}
             continue
         write_holdout_tables(target, {path.stem: holdout})
-        research.to_parquet(path, index=False)
+        atomic_to_parquet(research, path)
         summary["tables"][path.name] = {
             "holdout_rows": len(holdout),
             "research_rows": len(research),

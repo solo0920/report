@@ -161,6 +161,28 @@ def build_bundle(
     _validate_object(report, "report", fields, terms)
     (output / "demo_report.md").write_text(report, encoding="utf-8")
 
+    if demo_cfg.get("stock_cards", True):
+        from src.report.demo_one_pager import write_bundle as write_stock_card
+
+        cards: list[dict[str, Any]] = []
+        for code in case_codes:
+            card_dir = output / "stock_cards" / code
+            card_manifest = write_stock_card(code, target, card_dir, as_of="2024-12-31")
+            cards.append(
+                {
+                    "stock_id": code,
+                    "as_of": card_manifest.get("as_of"),
+                    "json": f"stock_cards/{code}/demo_card.json",
+                    "pdf": f"stock_cards/{code}/demo_card.pdf",
+                }
+            )
+        card_payload = {"version": target, "items": cards}
+        _validate_object(card_payload, "stock_cards", fields, terms)
+        (output / "stock_cards.json").write_text(
+            json.dumps(card_payload, ensure_ascii=False, indent=2, allow_nan=False),
+            encoding="utf-8",
+        )
+
     files = {
         str(path.relative_to(output)): sha256(path)
         for path in sorted(output.rglob("*"))

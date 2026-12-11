@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "demo_tier": 1,
+  "as_of": "2024-12-31",
+  "stock_id": "2615",
+  "name": "萬海",
+  "industry": "航運業",
+  "market": "上市",
+  "group": "current",
+  "selection_reason": "industry_top2",
+  "selected_as_of": "2026-12-08",
+  "surp_month": "2024-11",
+  "surp": -0.6222855986,
+  "q5_months": 23,
+  "avg_surp": 0.16578964852270528,
+  "q5_contribution": 0.10197635208738472,
+  "ttm_date": "2024-12-31",
+  "ttm_net_margin": 0.293094870900869,
+  "ttm_operating_margin": 0.3122974357331928,
+  "ttm_roe": 0.20266752786095715,
+  "debt_ratio": 0.3639514379244637,
+  "pe_percentile": 0.19478908188585609,
+  "pbr_percentile": 0.12244897959183673,
+  "data_boundary": {
+    "holdout": "本卡截至 2024-12-31，不含 2025–2026",
+    "research_window": "SURP／Q5／TTM 均在 2013–2024 研究窗口內",
+    "announcement_dates": "財報公告日未逐檔驗證（Q29）",
+    "universe": "pilot 97 檔，非完整上市櫃宇宙",
+    "not_investment_advice": true
+  },
+  "generated_at": "2026-12-11T18:02:42+08:00",
+  "source_note": "衍生量來自本機 SURP × Flow 研究管線；不含原始價格、營收金額或法人張數。"
+}

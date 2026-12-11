@@ -1,0 +1,10 @@
+# 報告顯示層設定（非研究參數；不進入模型、回測或 holdout 判定）
+report:
+  freshness:
+    # 資料落後超過門檻時，報告顯示 stale 警示。數值為日曆天。
+    thresholds_days:
+      price: 2
+      revenue: 30
+      flows: 2
+      valuation: 2
+      financials: 150

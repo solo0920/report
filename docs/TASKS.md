@@ -185,14 +185,42 @@
 - [ ] 測試：探索抓取後主版本結果雜湊不變
 
 ## 個股研究報告產生器（2026-12-10）
-- [x] 章節 registry 與預設／preset（摘要、公司、股價、指標、營收、財務、估值、產業、籌碼、策略、事件、SWOT、資料品質、免責）
+- [x] 章節 registry 與預設／preset（摘要、公司、股價、指標、營收、財務、估值、產業、籌碼、策略、事件、量化觀察、資料品質、免責）
 - [x] `GET /api/stocks/report/options` 與 `POST /api/stocks/{code}/report`
 - [x] PDF／Markdown／Excel／Word／HTML／PowerPoint／JSON 七種匯出（reportlab／openpyxl／python-docx／python-pptx）
 - [x] `POST /api/stocks/{code}/report/preview`：inline HTML，另開新分頁預覽，不建立檔案
 - [x] `/research` 標的搜尋、分組 checklist、格式選擇、「預覽報告」與「產生報告」按鈕
 - [x] 禁用詞、策略組合層級標示、產業鏈資料缺口標示
 - [x] 測試：七種格式、HTML 預覽、PowerPoint 章節、JSON 結構、未知章節／格式／股票、未登入
-- [ ] Demo 8788 唯讀報告 bundle（需授權檢查）
+- [x] P0：PDF 改用 vendored Noto Sans TC（嵌入子集）＋ Linux／本機字型渲染測試
+- [x] P0：每個資料集獨立 freshness metadata、stale 警示、月營收以次月 10 日計算落後
+- [x] P0：成立日／掛牌日改讀 TWSE OpenAPI `t187ap03_L`；缺失顯示未知，不以行情起日代替
+- [x] P0：移除財務章節殘留句；量化觀察改為中性類別，移除法人賣超重複與低 PER＝機會的推論
+- [x] P0：策略章節預設關閉，保留在「量化與籌碼」preset
+- [x] P0：報告 provenance 骨架（report_id、config_hash、git_commit、input_hashes、holdout policy hash）
+- [x] P1：2025–2026 財報 ingest 獨立 holdout 路徑（3 檔 pilot 完成並 promote：2330／2317／2454，2025Q1–2026Q3）
+- [x] P1：2025–2026 財報分批補齊 pilot 宇宙（5 批完成；85 檔有資料、12 檔無 2025+ 資料已記錄 no_data；402 於 16:27 恢復）
+- [x] P1：FinMind 402 觀測與續傳（第二批第 11 檔遇 402；額度恢復後以 `--only-missing` 完成；no_data ledger 防重試）
+- [x] P1：真 TTM（4 季淨利合計 ÷ 期初／期末平均權益；現金流先由累計差分為單季）
+- [x] P1：5 個關鍵數字對帳（2330／2317／2454：月營收、PER、PBR 對官方快照；TTM EPS／營收算術一致；見 `docs/REPORT_RECONCILIATION.md`）
+- [x] P1：穩定 JSON schema、`report_run.json` 與報告 diff（`stock_bundle.py`、`diff.py`；見 `docs/REPORT_BUNDLE.md`）
+- [x] P1：報告 diff 接入控制台 UI（`#/research` 報告版本比較；`/api/stocks/reports/bundles`、`/api/stocks/reports/diff`）
+- [x] P2：一頁式 memo（`src/report/one_pager.py`；本地 PDF／Markdown）
+- [x] P1：clean／holdout parquet 原子寫入（`src/data/io.py`；避免每小時排程與測試／控制台競態）
+- [x] P2：official_profile 每週維護腳本（`scripts/update_official_profile.sh`；7 天內跳過）
+- [ ] P2：把 official_profile 排進 cron／automation（每週一次；目前為手動腳本）
+- [x] P1：新鮮度改以預期日期計（官方快照／月營收公告／季報期限；日頻以交易日）
+- [x] P1：TAIEX 含本檔註記＋市值（自算）＋TWSE 總市值權重估算
+- [x] P1：資本支出與自由現金流（TTM；現金流累計先差分為單季）
+- [x] P1：凍結報告預設拒絕 dirty 工作樹（`--allow-dirty` 僅本機草稿）
+- [x] P2：同業表依子產業分組（`config/peer_groups.csv`）並在表內保留資料日欄；群組為專案維護，非官方分類
+- [x] P2：PDF 排版收尾（`CondPageBreak`、`KeepTogether`、移除估值圖 suptitle 重疊）
+- [x] P2：描述性風險章節（波動、beta、回撤、ADV；標明營運監控用途）
+- [x] P2：Tier 1 demo 授權複核（`docs/DEMO_AUTHORIZATION_REVIEW.md`；有條件通過，待使用者確認方案）
+- [x] P2：Tier 1 demo-safe 研究卡（`src/report/demo_one_pager.py`；欄位掃描通過）
+- [x] P2：demo card 接入 8788 唯讀 bundle（`stock_cards.json`、HTML／PDF／JSON 路由；`as_of=2024-12-31`）
+- [ ] P2：official_profile 接入每週維護（新上市／TPEx 來源待補）
+- [x] Demo 8788 唯讀報告 bundle（研究卡已接入；授權與欄位白名單見 Q42）
 
 ## 交易策略庫（2026-12-08）
 - [x] 策略 registry：SMA／MACD／RSI／布林／KD／突破

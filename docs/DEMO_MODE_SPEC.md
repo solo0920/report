@@ -68,7 +68,17 @@ MacBook（127.0.0.1:8788）
 - 其餘 Pilot 股票在 Tier 1 只提供宇宙頁的元資料與彙總統計。
 - Tier 1 不註冊任何「依代號與日期區間」查詢序列的端點。
 
-### 4.2 Tier 2 啟動檢查
+### 4.2 Tier 1 研究卡（2026-12-11）
+- 來源：`reports/demo/stock_cards/<code>/`，由 `src/report/demo_one_pager.py` 產生。
+- 只放衍生量：SURP、Q5 入選月數／平均 SURP／Q5 貢獻、TTM 淨利率／ROE、負債比、
+  PER／PBR 百分位；不含原始價格、營收金額、法人張數或 PER／PBR 原值。
+- 對外 demo 版本固定 `as_of=2024-12-31`，與 `pilot_v1_method` 研究窗口一致。
+- `demo_bundle.py` 會把 `case_codes` 的研究卡放進 bundle，並在 `stock_cards.json` 列路徑。
+- `demo_app.py` 路由：`GET /api/stock_cards`、`GET /stock_cards/{code}`、
+  `GET /stock_cards/{code}/json`、`GET /stock_cards/{code}/pdf`。
+- JSON 產生時已對 `config/demo_forbidden_fields.yaml` 做欄位掃描；Demo 啟動時驗證 bundle manifest。
+
+### 4.3 Tier 2 啟動檢查
 - 啟動時若 `data_tier: 2`：檢查 `tier2_authorization_ref` 檔案存在且非空，否則拒絕啟動，並提示依 `DATA_TERMS.md` 取得授權。
 - Tier 2 啟用時，橫幅需顯示「含原始序列」，並在日誌記錄。
 

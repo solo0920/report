@@ -1,0 +1,17 @@
+{
+  "version": "pilot_v1_method",
+  "items": [
+    {
+      "stock_id": "2615",
+      "as_of": "2024-12-31",
+      "json": "stock_cards/2615/demo_card.json",
+      "pdf": "stock_cards/2615/demo_card.pdf"
+    },
+    {
+      "stock_id": "3443",
+      "as_of": "2024-12-31",
+      "json": "stock_cards/3443/demo_card.json",
+      "pdf": "stock_cards/3443/demo_card.pdf"
+    }
+  ]
+}

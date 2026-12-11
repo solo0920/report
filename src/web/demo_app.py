@@ -16,8 +16,8 @@ from typing import Any
 import markdown
 import uvicorn
 import yaml
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse, HTMLResponse
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEMO_CONFIG_PATH = PROJECT_ROOT / "config" / "demo.yaml"
@@ -80,9 +80,18 @@ def create_demo_app(bundle_dir: Path | None = None) -> FastAPI:
     cases = _load(path, "cases")
     universe = _load(path, "universe")
     monthly = _load(path, "monthly_series")
+    cards_payload = _load(path, "stock_cards") if (path / "stock_cards.json").is_file() else {"items": []}
+    cards = list(cards_payload.get("items") or [])
+    cards_by_id = {str(card.get("stock_id")): card for card in cards}
     report_md = (path / "demo_report.md").read_text(encoding="utf-8")
 
-    app = FastAPI(title="SURP × Flow Demo", version="0.1.0")
+    app = FastAPI(
+        title="SURP × Flow Demo",
+        version="0.1.0",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.bundle_dir = path
     app.state.manifest = manifest
 
@@ -131,6 +140,36 @@ def create_demo_app(bundle_dir: Path | None = None) -> FastAPI:
     def api_report() -> dict[str, str]:
         return {"markdown": report_md}
 
+    @app.get("/api/stock_cards")
+    def api_stock_cards() -> dict[str, Any]:
+        return {"version": meta.get("version"), "items": cards}
+
+    def _card(code: str) -> dict[str, Any]:
+        card = cards_by_id.get(str(code))
+        if card is None:
+            raise HTTPException(status_code=404, detail="研究卡不存在")
+        return card
+
+    @app.get("/stock_cards/{code}/json")
+    def stock_card_json(code: str) -> Any:
+        card = _card(code)
+        return json.loads((path / str(card["json"])).read_text(encoding="utf-8"))
+
+    @app.get("/stock_cards/{code}/pdf")
+    def stock_card_pdf(code: str) -> FileResponse:
+        card = _card(code)
+        target = (path / str(card["pdf"])).resolve()
+        if path.resolve() not in target.parents or not target.is_file():
+            raise HTTPException(status_code=404, detail="研究卡 PDF 不存在")
+        return FileResponse(target, media_type="application/pdf", filename=f"{code}_demo_card.pdf")
+
+    @app.get("/stock_cards/{code}", response_class=HTMLResponse)
+    def stock_card_page(code: str) -> HTMLResponse:
+        card = _card(code)
+        payload = json.loads((path / str(card["json"])).read_text(encoding="utf-8"))
+        body = _stock_card_html(payload)
+        return HTMLResponse(_page(f"{code} 研究卡", body))
+
     @app.get("/healthz")
     def healthz() -> dict[str, Any]:
         return {"ok": True, "version": meta.get("version"), "tier": "Tier 1"}
@@ -146,7 +185,7 @@ def create_demo_app(bundle_dir: Path | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
-        return HTMLResponse(_page("Tier 1 Demo", _dashboard(meta, headline, pilot, robustness, cases)))
+        return HTMLResponse(_page("Tier 1 Demo", _dashboard(meta, headline, pilot, robustness, cases, cards)))
 
     return app
 
@@ -192,7 +231,7 @@ def _page(title: str, body: str) -> str:
     {body}
     <footer>
       資料來源：FinMind（原始來源含臺灣證券交易所等）；僅呈現研究衍生結果。<br>
-      本頁不構成投資建議，也不提供原始序列、下載或即時生成。
+      本頁不構成投資建議，不提供原始序列下載或即時生成；研究卡 PDF 僅含衍生量。
     </footer>
   </main>
 </body>
@@ -205,7 +244,9 @@ def _dashboard(
     pilot: dict[str, Any],
     robustness: list[dict[str, Any]],
     cases: list[dict[str, Any]],
+    cards: list[dict[str, Any]] | None = None,
 ) -> str:
+    cards = cards or []
     rows = "".join(
         "<tr>"
         f"<td>{html.escape(str(row.get('version', '—')))}</td>"
@@ -222,6 +263,22 @@ def _dashboard(
         f"<td class='num'>{_pct(case.get('event_excess_vs_taiex'))}</td>"
         "</tr>"
         for case in cases
+    )
+    card_rows = "".join(
+        "<tr>"
+        f"<td>{html.escape(str(card.get('stock_id', '—')))}</td>"
+        f"<td>{html.escape(str(card.get('as_of', '—')))}</td>"
+        f"<td><a href='/stock_cards/{html.escape(str(card.get('stock_id', '')))}'>HTML</a></td>"
+        f"<td><a href='/stock_cards/{html.escape(str(card.get('stock_id', '')))}/pdf'>PDF</a></td>"
+        "</tr>"
+        for card in cards
+    )
+    card_section = (
+        f"<h2>研究卡（Tier 1 衍生量）</h2>"
+        f"<table><thead><tr><th>股票</th><th>截止</th><th>HTML</th><th>PDF</th></tr></thead>"
+        f"<tbody>{card_rows}</tbody></table>"
+        if card_rows
+        else ""
     )
     return f"""
     <div class="banner">Tier 1：只呈現處理後的研究衍生結果；
@@ -243,8 +300,54 @@ def _dashboard(
     <h2>個案（只列衍生超額）</h2>
     <table><thead><tr><th>股票</th><th>月份</th><th>結果</th><th>事件期相對 TAIEX</th></tr></thead>
     <tbody>{case_rows}</tbody></table>
+    {card_section}
     <p><a href="/report">完整 Demo 報告 →</a></p>
     """
+
+
+def _stock_card_html(payload: dict[str, Any]) -> str:
+    """Render a demo card JSON as a simple read-only HTML page."""
+    boundary = payload.get("data_boundary") or {}
+    rows = [
+        ("最新可得 SURP", _num(payload.get("surp"), 3, signed=True), f"月份 {payload.get('surp_month') or '—'}"),
+        ("Q5 入選月數", str(payload.get("q5_months") or 0), "pilot 宇宙"),
+        ("平均 SURP", _num(payload.get("avg_surp"), 3, signed=True), "Q5 入選月"),
+        ("Q5 貢獻", _pct(payload.get("q5_contribution")), "組合層級，非本檔績效"),
+        ("淨利率 TTM", _pct(payload.get("ttm_net_margin")), f"至 {payload.get('ttm_date') or '—'}"),
+        ("ROE TTM", _pct(payload.get("ttm_roe")), "近四季"),
+        ("負債比", _pct(payload.get("debt_ratio")), "總負債 ÷ 總資產"),
+        ("PER 百分位", _pct(payload.get("pe_percentile")), "近 3 年位置"),
+        ("PBR 百分位", _pct(payload.get("pbr_percentile")), "近 3 年位置"),
+    ]
+    cards = "".join(
+        f"<div class='card'><span>{html.escape(label)}</span>"
+        f"<strong>{html.escape(value)}</strong><small>{html.escape(note)}</small></div>"
+        for label, value, note in rows
+    )
+    return f"""
+    <div class="banner">Tier 1：只呈現衍生量；不含原始價格、營收金額、法人張數或 PER／PBR 原值。</div>
+    <h1>{html.escape(str(payload.get('stock_id', '—')))} {html.escape(str(payload.get('name') or ''))}</h1>
+    <p>{html.escape(str(payload.get('industry') or '—'))} · {html.escape(str(payload.get('market') or '—'))} ·
+       截止 {html.escape(str(payload.get('as_of') or '最新'))}</p>
+    <div class="cards">{cards}</div>
+    <h2>資料邊界</h2>
+    <ul>
+      <li>{html.escape(str(boundary.get('holdout') or '—'))}</li>
+      <li>{html.escape(str(boundary.get('research_window') or '—'))}</li>
+      <li>{html.escape(str(boundary.get('announcement_dates') or '—'))}</li>
+      <li>{html.escape(str(boundary.get('universe') or '—'))}</li>
+      <li>本頁不是評等、目標價、買賣建議或投資建議。</li>
+    </ul>
+    <p><a href="/stock_cards/{html.escape(str(payload.get('stock_id', '')))}/pdf">下載 PDF →</a></p>
+    """
+
+
+def _num(value: Any, digits: int = 2, signed: bool = False) -> str:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return "—"
+    return f"{number:+.{digits}f}" if signed else f"{number:.{digits}f}"
 
 
 def _pct(value: Any) -> str:

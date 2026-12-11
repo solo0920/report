@@ -119,6 +119,8 @@
     reportBusy: false,
     reportSearchTimer: null,
     reportTitle: "",
+    reportBundles: null,
+    reportDiff: null,
     stockCode: "2330",
     stockProfile: null,
     stockQuote: null,
@@ -723,6 +725,29 @@
         </div>
       </section>
 
+      <section class="panel report-builder" id="report-diff-panel" style="margin-top:14px">
+        <div class="panel-head">
+          <div><h3>報告版本比較</h3><p>選擇兩個已凍結的報告 bundle，比較方法、資料與指標變化；只比 JSON，不比 PDF 排版。</p></div>
+          <span class="mono">REPORT DIFF</span>
+        </div>
+        <div class="report-builder-grid">
+          <div class="report-builder-main">
+            <div class="report-diff-grid">
+              <div class="report-field">
+                <label class="report-label" for="report-diff-old">舊版本</label>
+                <select id="report-diff-old"><option value="">載入中…</option></select>
+              </div>
+              <div class="report-field">
+                <label class="report-label" for="report-diff-new">新版本</label>
+                <select id="report-diff-new"><option value="">載入中…</option></select>
+              </div>
+              <button class="btn primary" id="report-diff-run" type="button">比較</button>
+            </div>
+            <div id="report-diff-result" class="report-diff-result faint">選擇兩個版本後按比較。</div>
+          </div>
+        </div>
+      </section>
+
       <div class="metric-grid">
         ${metricCard("多空淨年化", pct(h.long_short_net_ann, 1, true), "50/50，扣成本", (h.long_short_net_ann || 0) >= 0 ? "pos" : "neg")}
         ${metricCard("多空 Sharpe", num(h.long_short_sharpe, 2, true), `${h.n_months || 0} 個月`, (h.long_short_sharpe || 0) >= 0 ? "pos" : "neg")}
@@ -748,6 +773,7 @@
       </details>
     `;
     loadReportBuilder();
+    loadReportDiff();
   }
 
   function figureGrid(figures, base) {
@@ -771,6 +797,79 @@
   const REPORT_MARKET_LABELS = { twse: "上市", tpex: "上櫃", rotc: "興櫃" };
   const REPORT_CATEGORY_ORDER = ["摘要與公司", "市場與量化", "財務與基本面", "籌碼", "事件與展望", "附錄"];
   let reportSearchSequence = 0;
+
+  async function loadReportDiff() {
+    const oldSelect = $("#report-diff-old");
+    const newSelect = $("#report-diff-new");
+    const result = $("#report-diff-result");
+    const button = $("#report-diff-run");
+    if (!oldSelect || !newSelect || !result) return;
+    try {
+      if (!state.reportBundles) {
+        state.reportBundles = await api("/api/stocks/reports/bundles");
+      }
+      const items = [...(state.reportBundles.items || [])].sort((a, b) =>
+        String(a.generated_at || "").localeCompare(String(b.generated_at || ""))
+      );
+      const options = items.map((item) =>
+        `<option value="${esc(item.id)}">${esc(item.stock_id)} ${esc(item.name || "")} · ${esc(item.generated_at || "")} · ${esc(item.version || "")}</option>`
+      ).join("");
+      oldSelect.innerHTML = options || '<option value="">尚無凍結報告</option>';
+      newSelect.innerHTML = options || '<option value="">尚無凍結報告</option>';
+      if (items.length) {
+        oldSelect.value = items[0].id;
+        newSelect.value = items[items.length - 1].id;
+      }
+      if (button && button.dataset.bound !== "1") {
+        button.dataset.bound = "1";
+        button.addEventListener("click", runReportDiff);
+      }
+    } catch (error) {
+      result.textContent = error.message;
+    }
+  }
+
+  async function runReportDiff() {
+    const oldId = $("#report-diff-old")?.value;
+    const newId = $("#report-diff-new")?.value;
+    const result = $("#report-diff-result");
+    if (!result || !oldId || !newId) return;
+    result.classList.remove("faint");
+    result.textContent = "比較中…";
+    try {
+      const payload = await api(
+        `/api/stocks/reports/diff?old=${encodeURIComponent(oldId)}&new=${encodeURIComponent(newId)}`
+      );
+      renderReportDiff(payload);
+    } catch (error) {
+      result.textContent = error.message;
+    }
+  }
+
+  function renderReportDiff(payload) {
+    const result = $("#report-diff-result");
+    if (!result) return;
+    const changes = (payload.diff || {}).changes || [];
+    if (!changes.length) {
+      result.innerHTML = "<p>沒有語意差異。</p>";
+      return;
+    }
+    const formatValue = (value) => {
+      const text = value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "—");
+      return text.length > 160 ? `${text.slice(0, 157)}…` : text;
+    };
+    const kinds = { method: "方法", data: "資料", metric: "指標" };
+    const rows = changes.map((item) => `
+      <tr>
+        <td><span class="report-diff-kind ${esc(item.kind)}">${esc(kinds[item.kind] || item.kind)}</span></td>
+        <td>${esc(item.label || "—")}</td>
+        <td>${esc(formatValue(item.old))}</td>
+        <td>${esc(formatValue(item.new))}</td>
+      </tr>`).join("");
+    result.innerHTML = `
+      <p>舊 <code>${esc(payload.old)}</code> → 新 <code>${esc(payload.new)}</code>；共 ${changes.length} 項。</p>
+      <table><thead><tr><th>類型</th><th>項目</th><th>舊</th><th>新</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
 
   async function loadReportBuilder() {
     const sectionRoot = $("#report-sections");
@@ -1233,7 +1332,7 @@
           <div>
             <h2>${esc(profile.name || profile.stock_id)}</h2>
             <p>${esc(profile.industry || "—")} · ${profile.group === "delisted" ? "下市" : "現行"} ·
-              上市 ${esc(profile.listing_date || "—")}
+              上市 ${esc(profile.official_listing_date || "未知（待官方來源）")}
               ${profile.delisting_date ? ` · 下市 ${esc(profile.delisting_date)}` : ""}</p>
           </div>
         </div>

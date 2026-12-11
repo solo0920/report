@@ -1,7 +1,7 @@
 {
   "version": "pilot_v1_method",
   "tier": "Tier 1",
-  "generated_at": "2026-12-08T14:21:12+08:00",
+  "generated_at": "2026-12-11T18:02:39+08:00",
   "data_as_of": "2024-12-31",
   "files": {
     "capacity.json": "9ec1bf787f8760fca1233f03f65c4c515ad07a7579951678be6829afdd0ffa2b",
@@ -13,14 +13,19 @@
     "environments.json": "d441cb5d1aa85406c07dc9572c5e26e39a37ed1b9003047892041b23a628b73b",
     "headline.json": "a96e3e4bbd94c9e4dff6c5f83df21e703a7189ee74ccc2cf7cffaef6c4e0b362",
     "ic.json": "020268a40e87e4f42cd124290b670352b25d12ba66a209bb0eb25ce123355400",
-    "meta.json": "912a433f7f613f3c413ef9ce408322f2303625deae993a17f7bf9025607c11a6",
+    "meta.json": "48432e9d091916e43c401ef9806f2f986929a50bdd83357221cb9124f80bba9f",
     "monthly_series.json": "10255c0d3dbd20b39e9d14c0f8a44a8bc0c6c2ec09c5e612a49ce66f9e2b07cd",
     "multiple_testing.json": "c484ee43a431fc0d49efee25e0dfc218d12a3b235d58bdb8217fc7cebc3be0f9",
     "performance.json": "ed9ca7274b5858eede0a1f70bf336ea86eacf5c5c462b992796fded1a7a4cc1b",
     "pilot.json": "f7d64b9e6ea5e0b8742e345d506d2cbe33ede198be6acac24782d3f774d90f3f",
     "quintiles.json": "f22647210c298629ccde9758649ab20c161c546febed4e9ddef3d161c536e2e6",
     "robustness.json": "7a010e670b64877e0b0f891b990cedb2adbda4e4148945ccc8d98a240375f380",
+    "stock_cards/2615/demo_card.json": "4f9d57f85f7f676d1a006433f934049ef2057d7da8c4dc4a9cf868a81f3bc11d",
+    "stock_cards/2615/demo_card.pdf": "c782213f950b8895cd1a96f852b49622525b1f87b41cfb739929543da4ebf8a9",
+    "stock_cards/3443/demo_card.json": "001ccb8fba94176f189440c75c3004104ddd79c84d613e53bc033464e8b69621",
+    "stock_cards/3443/demo_card.pdf": "0b45e47bea6cd92738597a2d0b659f7594484ccf52b72d3a1b54ed44ae22543d",
+    "stock_cards.json": "f5dd22b7aecfb8304f10435b16cf54a8987f03af98777ba3f2a18466f1ae2047",
     "universe.json": "9f9ee8ff3e551db323ad928eabc41f8e13eb5f83d5cd47581668d63b28155809"
   },
-  "n_files": 17
+  "n_files": 22
 }

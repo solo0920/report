@@ -85,9 +85,9 @@ class FetchProgress:
 class FinMindClient:
     """帶快取與退避重試的 FinMind 逐檔抓取器。"""
 
-    def __init__(self, cfg: Config) -> None:
-        self.start = str(cfg.require("data.start_date"))
-        self.end = str(cfg.require("data.end_date"))
+    def __init__(self, cfg: Config, *, start: str | None = None, end: str | None = None) -> None:
+        self.start = str(start or cfg.require("data.start_date"))
+        self.end = str(end or cfg.require("data.end_date"))
         self.interval = float(cfg.get("data.request_interval_seconds", 0.35))
         self.max_retries = int(cfg.get("data.max_retries", 4))
         self.raw_dir = cfg.resolve_path("data.raw_dir")
@@ -708,6 +708,7 @@ def write_clean_tables(
 ) -> dict[str, pd.DataFrame]:
     """寫出 clean tables；2025+ 的列分流到 holdout，回傳研究期間 tables。"""
     from src.data.holdout import holdout_dir, split_frame, write_holdout_tables
+    from src.data.io import atomic_to_parquet
 
     clean_dir = cfg.resolve_path("paths.clean_dir")
     clean_dir.mkdir(parents=True, exist_ok=True)
@@ -720,7 +721,7 @@ def write_clean_tables(
         if not holdout.empty:
             holdout_tables[name] = holdout
         path = clean_dir / f"{name}.parquet"
-        research.to_parquet(path, index=False)
+        atomic_to_parquet(research, path)
         suffix = f"；holdout +{len(holdout):,}" if not holdout.empty else ""
         print(f"  wrote {path} ({len(research):,} rows{suffix})", flush=True)
     if holdout_tables:

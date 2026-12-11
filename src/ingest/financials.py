@@ -34,14 +34,20 @@ def download_financials(
     *,
     limit: int | None = None,
     progress_path: Path | None = None,
+    start: str | None = None,
+    end: str | None = None,
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
-    """逐檔抓取三大報表；limit 限制本次新增股票數。"""
+    """逐檔抓取三大報表；limit 限制本次新增股票數。
+
+    start/end 可覆寫研究期間，供獨立的 holdout 財報 ingest 使用；預設仍讀
+    config 的 data.start_date／data.end_date，不改變研究資料路徑。
+    """
     ordered = universe.copy()
     ordered["_priority"] = (ordered["group"] == "delisted").astype(int)
     ordered = ordered.sort_values(["_priority", "stock_id"], ascending=[False, True]).drop(
         columns="_priority"
     )
-    client = FinMindClient(cfg)
+    client = FinMindClient(cfg, start=start, end=end)
     progress_file = progress_path or cfg.resolve_path("data.raw_dir") / "financial_progress.json"
     progress: dict[str, Any] = {
         "total": len(ordered),
@@ -124,7 +130,9 @@ def run_financial_ingest(cfg: Config, *, limit: int | None = None) -> pd.DataFra
     table = build_financial_table(collected)
     output = cfg.resolve_path("paths.clean_dir") / "financial_statements.parquet"
     output.parent.mkdir(parents=True, exist_ok=True)
-    table.to_parquet(output, index=False)
+    from src.data.io import atomic_to_parquet
+
+    atomic_to_parquet(table, output)
     print(f"寫出 {output}（{len(table):,} rows）", flush=True)
     return table
 

@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "demo_tier": 1,
+  "as_of": "2024-12-31",
+  "stock_id": "2615",
+  "version": "pilot_v1_method",
+  "generated_at": "2026-12-11T18:02:42+08:00",
+  "files": [
+    "demo_card.pdf",
+    "demo_card.json"
+  ],
+  "field_scan": "passed",
+  "forbidden_fields": [
+    "entry_price",
+    "exit_price",
+    "open_adj",
+    "high_adj",
+    "low_adj",
+    "close_adj",
+    "volume_shares",
+    "turnover_twd",
+    "adv60_twd",
+    "revenue",
+    "pbr",
+    "per",
+    "dividend_yield",
+    "foreign_net_shares",
+    "trust_net_shares",
+    "weight",
+    "gross_return",
+    "contribution",
+    "benchmark_entry_close",
+    "benchmark_exit_close"
+  ],
+  "note": "Tier 1 衍生量；不含原始價格、營收金額、法人張數或 PER／PBR 原值。"
+}

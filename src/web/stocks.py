@@ -26,6 +26,7 @@ from src.research.financials import financial_analysis
 from src.schemas import (
     DAILY_PRICES,
     DAILY_VALUATION,
+    FINANCIAL_STATEMENTS,
     INSTITUTIONAL_FLOWS,
     MONTHLY_REVENUE,
     validate_table,
@@ -109,7 +110,11 @@ def _data() -> dict[str, Any]:
             full / "benchmark_index.parquet",
             holdout / "benchmark_index.parquet",
         ),
-        "financials": (clean / "financial_statements.parquet", full / "financial_statements.parquet", None),
+        "financials": (
+            clean / "financial_statements.parquet",
+            full / "financial_statements.parquet",
+            holdout / "financial_statements.parquet",
+        ),
         "events": (features / "events.parquet", None),
         "config": (cfg.path or Path("config/main.yaml"), None),
     }
@@ -171,11 +176,18 @@ def _data() -> dict[str, Any]:
         ["date"],
         paths["benchmark"][2],
     )
-    financials = pd.read_parquet(paths["financials"][0]) if paths["financials"][0].is_file() else pd.DataFrame()
+    financials = _combined(
+        pd.read_parquet(paths["financials"][0]) if paths["financials"][0].is_file() else pd.DataFrame(),
+        paths["financials"][1],
+        ["stock_id", "date", "statement", "type"],
+        paths["financials"][2],
+    )
     validate_table(prices, DAILY_PRICES)
     validate_table(revenue, MONTHLY_REVENUE)
     validate_table(flows, INSTITUTIONAL_FLOWS)
     validate_table(valuation, DAILY_VALUATION)
+    if not financials.empty:
+        validate_table(financials, FINANCIAL_STATEMENTS)
     events = pd.read_parquet(paths["events"][0]) if paths["events"][0].is_file() else pd.DataFrame()
     data = {
         "cfg": cfg,
@@ -631,6 +643,22 @@ def context(code: str, version: str | None = None) -> dict[str, Any]:
     }
 
 
+@lru_cache(maxsize=1)
+def _official_profile_frame() -> pd.DataFrame:
+    """TWSE 官方公司基本資料（成立日／上市日）；缺失時回傳空表。"""
+    from src.ingest.official_profile import load_profile
+
+    return load_profile()
+
+
+def _official_profile_row(stock: str) -> dict[str, Any]:
+    frame = _official_profile_frame()
+    if frame.empty:
+        return {}
+    rows = frame.loc[frame["stock_id"].astype(str) == stock]
+    return {} if rows.empty else rows.iloc[0].to_dict()
+
+
 @router.get("/api/stocks/{code}/profile")
 def profile(code: str, version: str | None = None) -> dict[str, Any]:
     """個股基本資料與研究脈絡；不含單檔績效。"""
@@ -646,6 +674,7 @@ def profile(code: str, version: str | None = None) -> dict[str, Any]:
     prices = data["prices"].loc[data["prices"]["stock_id"].astype(str) == stock]
     revenue = data["revenue"].loc[data["revenue"]["stock_id"].astype(str) == stock]
     flows = data["flows"].loc[data["flows"]["stock_id"].astype(str) == stock]
+    official = _official_profile_row(stock)
     q5_months = sum(
         1 for stock_id, _ in _q5_months(resolved) if stock_id == stock
     )
@@ -657,7 +686,10 @@ def profile(code: str, version: str | None = None) -> dict[str, Any]:
         "group": row.get("group"),
         "selection_reason": row.get("selection_reason") if pd.notna(row.get("selection_reason")) else None,
         "selected_as_of": _iso(row.get("selected_as_of")) if pd.notna(row.get("selected_as_of")) else None,
+        "founded_date": official.get("founded_date") if pd.notna(official.get("founded_date")) else None,
+        "official_listing_date": official.get("listing_date") if pd.notna(official.get("listing_date")) else None,
         "listing_date": _iso(master["listing_date"].iloc[0]) if len(master) else None,
+        "listing_date_note": "行情資料起日（近似），非掛牌日",
         "delisting_date": _iso(master["delisting_date"].iloc[0])
         if len(master) and pd.notna(master["delisting_date"].iloc[0])
         else None,

@@ -365,9 +365,11 @@ def test_stock_report_options_catalog(client: TestClient) -> None:
     assert sections["disclaimer"]["required"] is True
     assert sections["disclaimer"]["id"] in payload["defaults"]
     assert sections["financials"]["title"] == "財務報告與會計報表分析"
-    assert sections["industry"]["title"] == "基本面與產業鏈上中下游股價表現"
+    assert sections["industry"]["title"] == "同業比較"
     assert sections["flows"]["title"] == "籌碼面與法人買賣超"
-    assert sections["swot"]["title"] == "長期展望與 SWOT"
+    assert sections["swot"]["title"] == "長期觀察與量化檢核（非 SWOT）"
+    assert sections["strategies"]["default"] is False
+    assert "strategies" not in payload["defaults"]
     assert {item["key"] for item in payload["formats"]} == {
         "pdf",
         "markdown",
@@ -413,6 +415,7 @@ def test_stock_report_exports_all_formats(client: TestClient, format_key: str, m
     assert f".{format_key.replace('markdown', 'md')}" in disposition
     assert "filename*=UTF-8''" in disposition
     assert "no-store" in response.headers["cache-control"]
+    assert len(response.headers["x-report-id"]) == 64
 
 
 def test_stock_report_html_preview(client: TestClient) -> None:
@@ -475,6 +478,12 @@ def test_stock_report_json_structure(client: TestClient) -> None:
     assert payload["stock"]["stock_id"] == "2330"
     assert payload["stock"]["name"]
     assert payload["data_as_of"] == "2026-12-09"
+    assert payload["report_id"]
+    assert isinstance(payload["git_dirty"], bool)
+    assert payload["dataset_as_of"]["price"] == "2026-12-09"
+    assert payload["dataset_as_of"]["financials"] == "2026-09-30"
+    assert "財報" not in payload["stale_datasets"]
+    assert len(payload["freshness"]) == 5
     assert [item["id"] for item in payload["sections"]] == [
         "summary",
         "financials",
@@ -512,7 +521,7 @@ def test_stock_report_selected_sections_and_content(client: TestClient) -> None:
     assert "免責聲明" in text
     assert "執行摘要" not in text
     assert "技術指標數據" not in text
-    assert "長期展望與 SWOT" not in text
+    assert "長期觀察與量化檢核" not in text
     terms = yaml.safe_load((PROJECT_ROOT / "config" / "forbidden_terms.yaml").read_text(encoding="utf-8"))["terms"]
     assert not [term for term in terms if term in text]
 
@@ -548,6 +557,37 @@ def test_stock_report_strategy_and_industry_guards(client: TestClient) -> None:
     assert "個股回測曲線" not in text
     if "同產業比較" in text:
         assert "沒有可驗證的上下游供應鏈對照表" in text
+
+
+def test_stock_report_risk_section_is_descriptive(client: TestClient) -> None:
+    response = client.post(
+        "/api/stocks/2330/report",
+        json={"sections": ["risk", "disclaimer"], "format": "json"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    section = next(item for item in payload["sections"] if item["id"] == "risk")
+    labels = {metric["label"] for metric in section["metrics"]}
+    assert {"年化波動度", "Beta vs TAIEX", "最大回撤（窗口）"}.issubset(labels)
+    assert not any("Sharpe" in label for label in labels)
+
+
+def test_stock_report_bundles_and_diff(client: TestClient) -> None:
+    bundles = client.get("/api/stocks/reports/bundles").json()["items"]
+    if not bundles:
+        pytest.skip("本機沒有 frozen stock report bundle")
+    old = bundles[0]["id"]
+    new = bundles[-1]["id"]
+    response = client.get(f"/api/stocks/reports/diff?old={old}&new={new}")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["old"] == old
+    assert payload["new"] == new
+    assert "changes" in payload["diff"]
+    assert "報告 Diff" in payload["markdown"]
+
+    invalid = client.get("/api/stocks/reports/diff?old=../etc&new=../etc")
+    assert invalid.status_code in {400, 404}
 
 
 def test_stock_report_validation_and_auth(client: TestClient) -> None:

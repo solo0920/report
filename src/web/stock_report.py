@@ -7,10 +7,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from functools import lru_cache
 from io import BytesIO
 from typing import Any, Literal
@@ -22,7 +23,11 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from src.config import PROJECT_ROOT
+from src.report import freshness, provenance
 from src.report import stock_report as report_model
+from src.report.diff import diff_reports
+from src.report.diff import render_markdown as render_diff_markdown
+from src.report.index_weight import stock_index_weight
 from src.report.stock_report import (
     Chart,
     Metric,
@@ -90,6 +95,65 @@ def report_options() -> dict[str, Any]:
     }
 
 
+@router.get("/api/stocks/reports/bundles")
+def report_bundles() -> dict[str, Any]:
+    """List frozen stock-report bundles under reports/stock/."""
+    items: list[dict[str, Any]] = []
+    root = PROJECT_ROOT / "reports" / "stock"
+    if root.is_dir():
+        for path in sorted(root.iterdir()):
+            run_path = path / "report_run.json"
+            report_path = path / "report.json"
+            if not path.is_dir() or not run_path.is_file() or not report_path.is_file():
+                continue
+            try:
+                run = json.loads(run_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            items.append(
+                {
+                    "id": path.name,
+                    "stock_id": run.get("stock_id"),
+                    "name": run.get("name"),
+                    "version": run.get("version"),
+                    "generated_at": run.get("generated_at"),
+                    "data_as_of": run.get("data_as_of"),
+                    "report_id": run.get("report_id"),
+                    "git_dirty": run.get("git_dirty"),
+                }
+            )
+    return {"items": items}
+
+
+def _bundle_report(bundle_id: str) -> dict[str, Any]:
+    """Load one frozen report.json; reject path traversal and unknown bundles."""
+    name = str(bundle_id or "").strip()
+    if not name or "/" in name or "\\" in name or name in {".", ".."}:
+        raise HTTPException(status_code=400, detail="bundle 名稱不合法")
+    root = (PROJECT_ROOT / "reports" / "stock").resolve()
+    path = (root / name / "report.json").resolve()
+    if root not in path.parents or not path.is_file():
+        raise HTTPException(status_code=404, detail="找不到報告 bundle")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise HTTPException(status_code=500, detail="報告 bundle JSON 無法解析") from exc
+
+
+@router.get("/api/stocks/reports/diff")
+def report_diff(old: str, new: str) -> dict[str, Any]:
+    """Semantic diff between two frozen report bundles."""
+    old_payload = _bundle_report(old)
+    new_payload = _bundle_report(new)
+    payload = diff_reports(old_payload, new_payload)
+    return {
+        "old": old,
+        "new": new,
+        "diff": payload,
+        "markdown": render_diff_markdown(payload),
+    }
+
+
 @router.post("/api/stocks/{code}/report")
 def generate_report(code: str, payload: ReportRequest) -> Response:
     """產生並回傳個股研究報告（PDF／Markdown／Excel／Word／HTML／PowerPoint）。"""
@@ -110,6 +174,7 @@ def generate_report(code: str, payload: ReportRequest) -> Response:
             "Content-Disposition": disposition,
             "Content-Length": str(len(content)),
             "Cache-Control": "no-store",
+            "X-Report-ID": document.report_id,
         },
     )
 
@@ -132,6 +197,7 @@ def preview_report(code: str, payload: ReportPreviewRequest) -> Response:
             "Content-Length": str(len(content)),
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
+            "X-Report-ID": document.report_id,
         },
     )
 
@@ -188,7 +254,7 @@ def build_stock_document(
     context = _safe_call(stocks.context, code, version) if selected & {"summary", "price", "swot"} else None
     financial = (
         _safe_call(stocks.financials, code, version)
-        if selected & {"summary", "overview", "financials", "swot", "data_quality"}
+        if selected & {"summary", "overview", "financials", "risk", "swot", "data_quality"}
         else None
     )
     fundamentals = (
@@ -221,6 +287,7 @@ def build_stock_document(
         "revenue": _section_revenue,
         "financials": _section_financials,
         "valuation": _section_valuation,
+        "risk": _section_risk,
         "industry": _section_industry,
         "flows": _section_flows,
         "strategies": _section_strategies,
@@ -231,6 +298,46 @@ def build_stock_document(
     }
     sections = [builders[section_id](bundle) for section_id in section_ids]
     generated_at = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    dataset_as_of = _dataset_as_of(bundle)
+    data_as_of = _data_as_of(bundle)
+    expected_as_of = _expected_as_of(bundle, today=datetime.now().date())
+    hashes = provenance.input_hashes(
+        prices=bundle.prices,
+        revenue=bundle.revenue,
+        flows=bundle.flows,
+        valuation=bundle.valuation,
+        financial=bundle.financial,
+    )
+    config_hash = provenance.config_hash()
+    git_commit = provenance.git_commit()
+    git_dirty = provenance.git_dirty()
+    git_diff = provenance.git_diff_sha256() if git_dirty else None
+    holdout_policy = provenance.holdout_policy_sha256()
+    report_id = provenance.make_report_id(
+        {
+            "schema_version": provenance.SCHEMA_VERSION,
+            "stock_id": code,
+            "sections": section_ids,
+            "version": version,
+            "data_as_of": data_as_of,
+            "dataset_as_of": dataset_as_of,
+            "input_hashes": hashes,
+            "config_hash": config_hash,
+            "git_commit": git_commit,
+            "git_dirty": git_dirty,
+            "git_diff_sha256": git_diff,
+            "holdout_policy_sha256": holdout_policy,
+        }
+    )
+    stale_datasets = [
+        item.label
+        for item in freshness.evaluate(
+            dataset_as_of,
+            as_of=datetime.now().date(),
+            expected_as_of=expected_as_of,
+        )
+        if item.stale
+    ]
     return StockReport(
         stock_id=code,
         name=str(profile.get("name") or code),
@@ -239,7 +346,7 @@ def build_stock_document(
         group="下市" if profile.get("group") == "delisted" else "現行",
         title=resolved_title,
         generated_at=generated_at,
-        data_as_of=_data_as_of(bundle),
+        data_as_of=data_as_of,
         version=version,
         sections=sections,
         source_note=(
@@ -247,6 +354,19 @@ def build_stock_document(
             "OpenAPI 最新快照混合合併；衍生指標由本機研究管線計算。"
         ),
         disclaimer=_disclaimer_text(),
+        schema_version=provenance.SCHEMA_VERSION,
+        report_id=report_id,
+        snapshot_id=None,
+        config_hash=config_hash,
+        git_commit=git_commit,
+        git_dirty=git_dirty,
+        git_diff_sha256=git_diff,
+        input_hashes=hashes,
+        holdout_policy_sha256=holdout_policy,
+        dataset_as_of=dataset_as_of,
+        expected_as_of=expected_as_of,
+        stale_datasets=stale_datasets,
+        freshness_as_of=generated_at[:10],
     )
 
 
@@ -340,19 +460,85 @@ def _period_return(series: pd.Series, days: int) -> float | None:
     return end / start - 1.0
 
 
-def _data_as_of(bundle: _Bundle) -> str:
+def _market_check_dates() -> dict[str, str]:
+    """Latest official snapshot dates from .run/history_check.json."""
+    path = PROJECT_ROOT / ".run" / "history_check.json"
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+    values = {
+        "twse": str(payload.get("twse_price_date") or ""),
+        "tpex": str(payload.get("tpex_price_date") or ""),
+        "revenue": str(payload.get("twse_revenue_month") or ""),
+    }
+    return {key: value for key, value in values.items() if value}
+
+
+def _expected_revenue_month(today: date) -> str:
+    """Latest revenue month whose conservative announcement date has passed."""
+    month_start = today.replace(day=1)
+    if today.day >= 11:
+        expected = month_start - pd.DateOffset(months=1)
+    else:
+        expected = month_start - pd.DateOffset(months=2)
+    return pd.Timestamp(expected).strftime("%Y-%m-%d")
+
+
+def _expected_financial_quarter(today: date) -> str:
+    """Latest quarter whose statutory reporting deadline has passed (45 days)."""
     candidates: list[pd.Timestamp] = []
-    for frame, column in (
-        (bundle.prices, "date"),
-        (bundle.valuation, "date"),
-        (bundle.flows, "date"),
-        (bundle.revenue, "revenue_month"),
+    for year in (today.year - 1, today.year):
+        for month, day in ((3, 31), (6, 30), (9, 30), (12, 31)):
+            quarter_end = pd.Timestamp(year=year, month=month, day=day)
+            if (quarter_end + pd.Timedelta(days=45)).date() <= today:
+                candidates.append(quarter_end)
+    return max(candidates).strftime("%Y-%m-%d") if candidates else "—"
+
+
+def _expected_as_of(
+    bundle: _Bundle,
+    *,
+    today: date,
+) -> dict[str, str]:
+    """Expected availability dates used by the freshness table."""
+    checked = _market_check_dates()
+    market = str(bundle.profile.get("market") or "").lower()
+    price_expected = checked.get(market) or checked.get("twse") or checked.get("tpex")
+    expected: dict[str, str] = {}
+    if price_expected:
+        expected.update({"price": price_expected, "flows": price_expected, "valuation": price_expected})
+    expected["revenue"] = _expected_revenue_month(today)
+    expected["financials"] = _expected_financial_quarter(today)
+    return expected
+
+
+def _dataset_as_of(bundle: _Bundle) -> dict[str, str]:
+    """每個資料集各自的截止日；缺資料則不列入。"""
+    values: dict[str, str] = {}
+    for key, frame, column in (
+        ("price", bundle.prices, "date"),
+        ("revenue", bundle.revenue, "revenue_month"),
+        ("flows", bundle.flows, "date"),
+        ("valuation", bundle.valuation, "date"),
     ):
         if not frame.empty and column in frame.columns:
             value = pd.to_datetime(frame[column]).max()
             if pd.notna(value):
-                candidates.append(pd.Timestamp(value))
-    return max(candidates).strftime("%Y-%m-%d") if candidates else "—"
+                values[key] = pd.Timestamp(value).strftime("%Y-%m-%d")
+    periods = (bundle.financial or {}).get("periods") or []
+    if periods:
+        latest = periods[0].get("date")
+        if latest:
+            values["financials"] = str(latest)[:10]
+    return values
+
+
+def _data_as_of(bundle: _Bundle) -> str:
+    values = [value for value in _dataset_as_of(bundle).values() if value]
+    return max(values) if values else "—"
 
 
 @lru_cache(maxsize=1)
@@ -379,6 +565,44 @@ def _pilot_meta() -> dict[str, dict[str, str]]:
     }
 
 
+@lru_cache(maxsize=1)
+def _official_profiles() -> pd.DataFrame:
+    """TWSE 官方公司基本資料（成立日／上市日）；缺失時回傳空表。"""
+    from src.ingest.official_profile import load_profile
+
+    return load_profile()
+
+
+def _official_date(code: str, column: str) -> str:
+    """官方成立日／上市日；找不到就明確顯示未知，不用行情起日代替。"""
+    frame = _official_profiles()
+    if frame.empty or column not in frame.columns:
+        return "未知（待官方來源）"
+    rows = frame.loc[frame["stock_id"].astype(str) == str(code)]
+    if rows.empty:
+        return "未知（待官方來源）"
+    value = rows.iloc[0].get(column)
+    if value is None or (isinstance(value, float) and math.isnan(value)) or not str(value):
+        return "未知（待官方來源）"
+    return str(value)[:10]
+
+
+@lru_cache(maxsize=1)
+def _peer_groups() -> dict[str, str]:
+    """Curated comparable-company groups; not an official industry taxonomy."""
+    path = PROJECT_ROOT / "config" / "peer_groups.csv"
+    if not path.is_file():
+        return {}
+    frame = pd.read_csv(path, dtype={"stock_id": "string"})
+    if "stock_id" not in frame.columns or "peer_group" not in frame.columns:
+        return {}
+    return {
+        str(row.stock_id): str(row.peer_group)
+        for row in frame.itertuples(index=False)
+        if str(getattr(row, "peer_group", "") or "").strip()
+    }
+
+
 def _universe_label(code: str) -> str:
     if code in _pilot_ids():
         return "pilot 97 檔研究樣本"
@@ -389,33 +613,21 @@ def _universe_label(code: str) -> str:
 # 圖表
 
 
-_CHART_FONT_READY = False
-
-
 def _chart_font() -> str:
-    global _CHART_FONT_READY
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib import font_manager
 
-    if _CHART_FONT_READY:
-        return str(plt.rcParams["font.sans-serif"][0])
-    for candidate in ("Heiti TC", "PingFang TC", "Arial Unicode MS", "Songti TC"):
-        try:
-            path = font_manager.findfont(candidate, fallback_to_default=False)
-        except Exception:
-            continue
-        name = font_manager.FontProperties(fname=path).get_name()
-        plt.rcParams["font.sans-serif"] = [name, "DejaVu Sans"]
-        plt.rcParams["axes.unicode_minus"] = False
-        _CHART_FONT_READY = True
-        return name
-    plt.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+    from src.report import fonts
+
+    try:
+        name = fonts.register_matplotlib_font()
+    except FileNotFoundError:
+        name = "DejaVu Sans"
+    plt.rcParams["font.sans-serif"] = [name, "DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
-    _CHART_FONT_READY = True
-    return "DejaVu Sans"
+    return name
 
 
 def _save_chart(fig: Any, aspect: float) -> bytes:
@@ -547,10 +759,9 @@ def _valuation_chart(valuation: pd.DataFrame) -> Chart | None:
         ax.set_title(label, loc="left", fontsize=9)
         ax.grid(alpha=0.18)
         ax.tick_params(labelsize=7)
-    fig.suptitle("近三年估值區間", x=0.01, ha="left", fontsize=11, color="#0F172A")
     fig.tight_layout()
     return Chart(
-        title="估值趨勢",
+        title="估值趨勢（近三年）",
         png=_save_chart(fig, 0.32),
         caption="只顯示正值的 PER／PBR；估值為每日快照。",
         aspect=0.32,
@@ -603,6 +814,24 @@ def _section_summary(bundle: _Bundle) -> ReportSection:
     flow = _flow_summary(_flows_frame(bundle), 20)
     financial = bundle.financial or {}
     latest_fin = financial.get("latest") or {}
+    ttm = financial.get("ttm") or {}
+    fresh = {
+        item.key: item
+        for item in freshness.evaluate(
+            _dataset_as_of(bundle),
+            expected_as_of=_expected_as_of(bundle, today=datetime.now().date()),
+        )
+    }
+    financial_item = fresh.get("financials")
+    financial_note = f"TTM 至 {ttm.get('date') or latest_fin.get('date') or '—'}"
+    if financial_item and financial_item.stale:
+        financial_note += f"；落後 {financial_item.lag_days} 天"
+    net_margin_ttm = ttm.get("net_margin_ttm")
+    if _finite(net_margin_ttm) is None:
+        net_margin_ttm = latest_fin.get("net_margin")
+    roe_ttm = ttm.get("roe_ttm")
+    if _finite(roe_ttm) is None:
+        roe_ttm = latest_fin.get("roe")
     metrics = [
         Metric(
             "最新收盤（還原）",
@@ -614,20 +843,22 @@ def _section_summary(bundle: _Bundle) -> ReportSection:
             _pct(yearly.get("stock_return"), 1, True),
             f"TAIEX {_pct(yearly.get('benchmark_return'), 1, True)}",
         ),
-        Metric("近 1 年超額", _pct(yearly.get("excess"), 1, True), "相對 TAIEX"),
+        Metric("近 1 年超額", _pct(yearly.get("excess"), 1, True), "相對 TAIEX（含本檔）"),
         Metric(
-            "最新月營收 YoY", _pct(latest_revenue.get("yoy"), 1, True), _month_text(latest_revenue.get("revenue_month"))
+            "最新可得月營收 YoY",
+            _pct(latest_revenue.get("yoy"), 1, True),
+            _month_text(latest_revenue.get("revenue_month")),
         ),
         Metric("最新 PER", _num(valuation.get("pe"), 2), _date_text(valuation.get("date"))),
         Metric("最新 PBR", _num(valuation.get("pbr"), 2), _date_text(valuation.get("date"))),
         Metric("20 日外資", _lots(flow.get("foreign")), "買賣超；正數為淨買超"),
         Metric("20 日投信", _lots(flow.get("trust")), "買賣超；正數為淨買超"),
-        Metric("最新淨利率", _pct(latest_fin.get("net_margin"), 1), f"季度 {latest_fin.get('date') or '—'}"),
+        Metric("最新可得淨利率（TTM）", _pct(net_margin_ttm, 1), financial_note),
     ]
     paragraphs = [
         f"{profile.get('name') or bundle.code}（{bundle.code}）為{profile.get('industry') or '未分類'}類股，"
-        f"於{_market_label(profile.get('market'))}掛牌。本報告由控制台依所選章節自動彙編，"
-        f"資料截至 {_data_as_of(bundle)}，結果版本為 {bundle.version}。",
+        f"市場別為{_market_label(profile.get('market'))}。本報告由控制台依所選章節自動彙編，"
+        f"結果版本為 {bundle.version}；各資料集截止日不同，請先閱讀資料新鮮度。",
         "摘要只彙整可得數據，缺值以「—」表示；各章節的資料限制與來源請見附錄。",
     ]
     bullets: list[str] = []
@@ -638,16 +869,24 @@ def _section_summary(bundle: _Bundle) -> ReportSection:
             f"{direction} TAIEX {abs((yearly.get('excess') or 0) * 100):.1f} 個百分點。"
         )
     if latest_revenue:
+        surp_text = _num(latest_revenue.get("surp"), 2, True)
+        if surp_text == "—":
+            surp_text = "—（2025–2026 不計算）"
         bullets.append(
-            f"最新月營收 {_money(latest_revenue.get('revenue'))}，"
+            f"最新可得月營收 {_money(latest_revenue.get('revenue'))}，"
             f"年增率 {_pct(latest_revenue.get('yoy'), 1, True)}，"
-            f"SURP {_num(latest_revenue.get('surp'), 2, True)}。"
+            f"SURP {surp_text}。"
         )
     if latest_fin:
+        stale_suffix = (
+            f"（財報落後 {financial_item.lag_days} 天，不代表目前季度）"
+            if financial_item and financial_item.stale
+            else ""
+        )
         bullets.append(
-            f"最新季度淨利率 {_pct(latest_fin.get('net_margin'), 1)}、"
-            f"ROE {_pct(latest_fin.get('roe'), 1)}、"
-            f"負債比 {_pct(latest_fin.get('debt_ratio'), 1)}。"
+            f"財報 {latest_fin.get('date')}：淨利率 TTM {_pct(net_margin_ttm, 1)}、"
+            f"ROE TTM {_pct(roe_ttm, 1)}、"
+            f"負債比 {_pct(latest_fin.get('debt_ratio'), 1)}{stale_suffix}。"
         )
     if flow:
         bullets.append(
@@ -686,12 +925,12 @@ def _section_overview(bundle: _Bundle) -> ReportSection:
         ["名稱", str(profile.get("name") or "—")],
         ["產業", str(profile.get("industry") or "—")],
         ["市場", _market_label(profile.get("market"))],
-        ["掛牌日", listing],
+        ["成立日", _official_date(bundle.code, "founded_date")],
+        ["掛牌日", _official_date(bundle.code, "listing_date")],
+        ["行情資料起日（近似）", listing],
         ["下市日（近似）", delisting],
         ["群組", "下市" if profile.get("group") == "delisted" else "現行"],
         ["研究宇宙", _universe_label(bundle.code)],
-        ["入選原因", reason],
-        ["入選基準日", _date_text(selected_as_of)],
     ]
     coverage_rows = [
         [
@@ -739,20 +978,28 @@ def _section_overview(bundle: _Bundle) -> ReportSection:
             "本報告只整理本機可得資料，不宣稱其具有 pilot 樣本的代表性。"
         )
     notes = [
+        "成立日與掛牌日以 TWSE OpenAPI 上市公司基本資料為準；TPEx 或未收錄標的顯示「未知（待官方來源）」。",
+        "行情資料起日是行情資料的第一筆日期，不是掛牌日，兩者不可混用。",
         "下市日以最後行情日近似，僅供描述。",
         "資料覆蓋筆數會隨每日更新與 holdout 合併而變動。",
+        f"研究樣本入選原因：{reason}（基準日 {_date_text(selected_as_of)}）；屬內部樣本資訊，不是公司基本面評價。",
+        "市值＝發行股數 × 最新收盤；TWSE 權重為總市值估算，非自由流通調整，僅供描述。",
+    ]
+    weight = stock_index_weight(bundle.code)
+    metrics = [
+        Metric("行情起日", _date_text(coverage.get("price_start")), "日行情"),
+        Metric("行情迄日", _date_text(coverage.get("price_end")), "日行情"),
+        Metric("行情筆數", f"{int(coverage.get('price_days') or 0):,}", "日頻"),
+        Metric("營收筆數", f"{len(bundle.revenue):,}", "月頻"),
+        Metric("市值（自算）", _money((weight or {}).get("market_cap_twd")), _date_text((weight or {}).get("as_of"))),
+        Metric("TWSE 權重（估）", _pct((weight or {}).get("index_weight"), 1), "總市值，非自由流通"),
     ]
     return ReportSection(
         id="overview",
         title="公司基本資料與資料範圍",
         subtitle="先確認標的身份、市場與資料涵蓋，再閱讀後續章節。",
         paragraphs=paragraphs,
-        metrics=[
-            Metric("資料起日", _date_text(coverage.get("price_start")), "日行情"),
-            Metric("資料迄日", _date_text(coverage.get("price_end")), "日行情"),
-            Metric("行情筆數", f"{int(coverage.get('price_days') or 0):,}", "日頻"),
-            Metric("營收筆數", f"{len(bundle.revenue):,}", "月頻"),
-        ],
+        metrics=metrics,
         tables=[
             ReportTable("基本資料", ["項目", "內容"], fundamentals),
             ReportTable("資料覆蓋", ["資料集", "起日", "迄日", "筆數"], coverage_rows),
@@ -852,9 +1099,20 @@ def _section_price(bundle: _Bundle) -> ReportSection:
         ],
         charts=charts,
         notes=[
-            "價格為還原價，非即時行情；長短期報酬以各自最新交易日回推。",
+            "價格為還原價，非即時行情；與券商／看盤軟體的原始成交價可能不同。",
+            "TAIEX 含本檔；超額報酬為描述性，不是 alpha。",
+            "長短期報酬以各自最新交易日回推；不同市場的最新日可能不同。",
             "2025–2026 為最終 holdout，此處只作描述性顯示，不用於研究特徵或模型驗證。",
-        ],
+        ]
+        + (
+            [
+                "官方快照：TWSE "
+                f"{_market_check_dates().get('twse', '—')}、TPEx {_market_check_dates().get('tpex', '—')}；"
+                "跨市場日期不一致時，同業比較需對齊日期。"
+            ]
+            if _market_check_dates()
+            else []
+        ),
     )
 
 
@@ -1033,6 +1291,7 @@ def _section_financials(bundle: _Bundle) -> ReportSection:
     periods = financial["periods"]
     latest = financial.get("latest") or {}
     dupont = financial.get("dupont") or {}
+    ttm = financial.get("ttm") or {}
     rows = []
     for item in periods[:8]:
         rows.append(
@@ -1046,7 +1305,21 @@ def _section_financials(bundle: _Bundle) -> ReportSection:
                 _pct(item.get("roe"), 1),
                 _pct(item.get("debt_ratio"), 1),
                 _num(item.get("current_ratio"), 2),
-                _money(item.get("operating_cash_flow_twd")),
+                _money(item.get("operating_cash_flow_quarterly_twd")),
+            ]
+        )
+    ttm_rows = []
+    for item in periods[:4]:
+        ttm_rows.append(
+            [
+                _date_text(item.get("date")),
+                _money(item.get("revenue_ttm_twd")),
+                _pct(item.get("gross_margin_ttm"), 1),
+                _pct(item.get("operating_margin_ttm"), 1),
+                _pct(item.get("net_margin_ttm"), 1),
+                _num(item.get("eps_ttm"), 2),
+                _pct(item.get("roe_ttm"), 1),
+                _money(item.get("operating_cash_flow_ttm_twd")),
             ]
         )
     dupont_rows = [
@@ -1064,35 +1337,72 @@ def _section_financials(bundle: _Bundle) -> ReportSection:
             charts.append(chart)
     metrics = [
         Metric("最新季度", _date_text(latest.get("date")), "期別資料"),
-        Metric("營收", _money(latest.get("revenue_twd")), "單季"),
-        Metric("毛利率", _pct(latest.get("gross_margin"), 1), "單季"),
-        Metric("營業利益率", _pct(latest.get("operating_margin"), 1), "單季"),
-        Metric("淨利率", _pct(latest.get("net_margin"), 1), "單季"),
-        Metric("ROE", _pct(latest.get("roe"), 1), "單季年化"),
+        Metric("營收（單季）", _money(latest.get("revenue_twd")), "單季"),
+        Metric("毛利率（單季）", _pct(latest.get("gross_margin"), 1), "單季"),
+        Metric("淨利率（單季）", _pct(latest.get("net_margin"), 1), "單季"),
+        Metric("ROE（單季年化）", _pct(latest.get("roe"), 1), "單季 × 4"),
+        Metric("ROE（TTM）", _pct(ttm.get("roe_ttm"), 1), "近四季合計 ÷ 平均權益"),
+        Metric("EPS（TTM）", _num(ttm.get("eps_ttm"), 2), "近四季合計"),
+        Metric("營業現金流（TTM）", _money(ttm.get("operating_cash_flow_ttm_twd")), "近四季合計"),
+        Metric("資本支出（TTM）", _money(ttm.get("capex_ttm_twd")), "取得不動產、廠房及設備"),
+        Metric("自由現金流（TTM）", _money(ttm.get("fcf_ttm_twd")), "營業現金流 − 資本支出"),
+        Metric("FCF／淨利（TTM）", _pct(ttm.get("fcf_conversion_ttm"), 1), "現金創造力"),
         Metric("負債比", _pct(latest.get("debt_ratio"), 1), "總負債 ÷ 總資產"),
-        Metric("流動比", _num(latest.get("current_ratio"), 2), "流動資產 ÷ 流動負債"),
     ]
+    notes = [note for note in (financial.get("notes") or []) if "Sharpe" not in note and "Treynor" not in note]
+    fin_fresh = next(
+        (
+            item
+            for item in freshness.evaluate(
+                _dataset_as_of(bundle),
+                expected_as_of=_expected_as_of(bundle, today=datetime.now().date()),
+            )
+            if item.key == "financials"
+        ),
+        None,
+    )
+    if fin_fresh:
+        notes.append(
+            f"財報期別截至 {fin_fresh.as_of or '—'}；"
+            + (f"落後 {fin_fresh.lag_label}。 " if fin_fresh.stale else "")
+            + "公告日未逐檔驗證，僅供描述，不用於回測（Q29）。"
+        )
+    notes.append("資本支出取「取得不動產、廠房及設備」；FCF＝營業現金流 − 資本支出，未再扣股利。")
+    tables = [
+        ReportTable(
+            "近 8 季財務摘要（單季）",
+            ["季度", "營收", "毛利率", "營益率", "淨利率", "EPS", "ROE", "負債比", "流動比", "營業現金流"],
+            rows,
+            align=["left", "right", "right", "right", "right", "right", "right", "right", "right", "right"],
+            note="營業現金流已由年初至今累計差分為單季；ROE 為單季年化。",
+        )
+    ]
+    if ttm_rows:
+        tables.append(
+            ReportTable(
+                "TTM 摘要（近四季）",
+                ["截至", "營收 TTM", "毛利率 TTM", "營益率 TTM", "淨利率 TTM", "EPS TTM", "ROE TTM", "營業現金流 TTM"],
+                ttm_rows,
+                align=["left", "right", "right", "right", "right", "right", "right", "right"],
+                note="TTM 需至少 4 季；ROE TTM 分母為期初與期末平均權益。",
+            )
+        )
+    tables.append(
+        ReportTable("DuPont 分解（單季）", ["項目", "數值", "定義"], dupont_rows, align=["left", "right", "left"])
+    )
     return ReportSection(
         id="financials",
         title="財務報告與會計報表分析",
-        subtitle="損益、利潤率、DuPont、負債與現金流；期別資料，未經公告日驗證。",
+        subtitle=f"損益、利潤率、DuPont、負債與現金流；期別資料截至 {latest.get('date') or '—'}，未經公告日驗證。",
         paragraphs=[
-            "財務數字由 FinMind 三大報表清洗後計算；ROE／ROA／資產週轉以單季值年化，"
-            "平均值使用期初與期末。DuPont 的 EBIT 以營業利益近似。",
+            "財務數字由 FinMind 三大報表清洗後計算；單季 ROE／ROA／資產週轉以單季值年化，"
+            "TTM 為最近四季合計。DuPont 的 EBIT 以營業利益近似。",
+            "FinMind 現金流量表為年初至今累計；本報告先差分為單季，再計算 TTM。",
         ],
         metrics=metrics,
-        tables=[
-            ReportTable(
-                "近 8 季財務摘要",
-                ["季度", "營收", "毛利率", "營益率", "淨利率", "EPS", "ROE", "負債比", "流動比", "營業現金流"],
-                rows,
-                align=["left", "right", "right", "right", "right", "right", "right", "right", "right", "right"],
-            ),
-            ReportTable("DuPont 分解", ["項目", "數值", "定義"], dupont_rows, align=["left", "right", "left"]),
-        ],
+        tables=tables,
         charts=charts,
-        notes=[note for note in (financial.get("notes") or []) if "Sharpe" not in note and "Treynor" not in note]
-        + ["本節只列波動、beta 與相關性等描述性風險特徵。"],
+        notes=notes,
     )
 
 
@@ -1120,7 +1430,6 @@ def _section_valuation(bundle: _Bundle) -> ReportSection:
         Metric("PBR", _num(latest.get("pbr"), 2), _date_text(latest.get("date"))),
         Metric("殖利率", _pct(latest.get("dividend_yield"), 2), "現金股利／股價"),
         Metric("盈餘殖利率", _pct(1 / latest["pe"] if _finite(latest.get("pe")) else None, 2), "1 ÷ PER"),
-        Metric("股價淨值比倒數", _pct(1 / latest["pbr"] if _finite(latest.get("pbr")) else None, 2), "1 ÷ PBR"),
         Metric("估值資料筆數", f"{len(valuation):,}", "日頻"),
     ]
     return ReportSection(
@@ -1145,19 +1454,93 @@ def _section_valuation(bundle: _Bundle) -> ReportSection:
     )
 
 
+def _section_risk(bundle: _Bundle) -> ReportSection:
+    financial = bundle.financial or {}
+    risk = financial.get("risk") or {}
+    if not risk:
+        return _empty_section(
+            "risk",
+            "風險特徵（描述性）",
+            "此標的目前沒有足夠的價格與基準資料可計算風險特徵。",
+        )
+    adv = _finite(risk.get("adv20_twd"))
+    position_pct = (1e8 / adv) if adv and adv > 0 else None
+    metrics = [
+        Metric("年化波動度", _pct(risk.get("annualized_volatility"), 1), "近 252 交易日"),
+        Metric("Beta vs TAIEX", _num(risk.get("beta_vs_taiex"), 2), "近 252 交易日"),
+        Metric("最大回撤（窗口）", _pct(risk.get("max_drawdown_window"), 1), "高點到低點"),
+        Metric("20 日均額", _money(risk.get("adv20_twd")), "成交金額"),
+        Metric("1 億元占 ADV", _pct(position_pct, 2), "1 億元 ÷ 20 日均額"),
+        Metric("與 TAIEX 相關性", _num(risk.get("correlation_vs_taiex"), 2), "近 252 交易日"),
+    ]
+    rows = [
+        ["年化波動度", _pct(risk.get("annualized_volatility"), 1), "日報酬標準差 × √252"],
+        ["Beta vs TAIEX", _num(risk.get("beta_vs_taiex"), 2), "對 TAIEX 的系統性敏感度"],
+        ["與 TAIEX 相關性", _num(risk.get("correlation_vs_taiex"), 2), "近 252 交易日"],
+        ["最大回撤（窗口）", _pct(risk.get("max_drawdown_window"), 1), "窗口內高點到低點"],
+        ["20 日均額", _money(risk.get("adv20_twd")), "流動性代理"],
+        ["1 億元占 ADV", _pct(position_pct, 2), "1 億元 ÷ 20 日均額"],
+        ["窗口", f"{int(risk.get('window_days') or 0):,} 交易日", "最近 252 個交易日"],
+    ]
+    return ReportSection(
+        id="risk",
+        title="風險特徵（描述性）",
+        subtitle="近 252 交易日；營運監控用途，不用於研究驗證、模型選擇或投資建議。",
+        paragraphs=[
+            "本節只描述近期市場風險與流動性，不預測未來報酬，也不提供單檔 Sharpe、策略年化或回測曲線。",
+        ],
+        metrics=metrics,
+        tables=[ReportTable("風險特徵", ["項目", "數值", "說明"], rows, align=["left", "right", "left"])],
+        notes=[
+            "窗口為最近 252 個交易日，可能包含 2025–2026 描述性資料；不用於研究驗證或 model_ready 判定。",
+            "Beta、波動與相關性以 TAIEX 為基準；TAIEX 含本檔，超額報酬不是 alpha。",
+            "最大回撤是窗口內高點到低點，不是未來最大損失預測。",
+            "1 億元占 ADV 以 20 日均額估算，不是交易建議或容量結論。",
+        ],
+    )
+
+
 def _section_industry(bundle: _Bundle) -> ReportSection:
     stats = bundle.peer_stats
     if not stats or not stats.get("rows"):
-        return _empty_section("industry", "基本面與產業鏈上中下游股價表現", "同產業目前沒有足夠的行情資料可比較。")
+        return _empty_section("industry", "同業比較", "同產業目前沒有足夠的行情資料可比較。")
+    groups = _peer_groups()
+    self_group = groups.get(bundle.code)
+    all_rows = list(stats["rows"])
+    if self_group:
+        selected = [row for row in all_rows if groups.get(str(row["stock_id"])) == self_group]
+        if len([row for row in selected if row["stock_id"] != bundle.code]) >= 1:
+            rows_source = selected
+            group_label = self_group
+            group_note = "專案維護的可比公司群組"
+        else:
+            rows_source = all_rows[:13]
+            group_label = profile_industry(bundle)
+            group_note = "子產業樣本不足，改用產業大分類"
+    else:
+        rows_source = all_rows[:13]
+        group_label = profile_industry(bundle)
+        group_note = "未收錄子產業，使用產業大分類"
+
+    rows_source.sort(key=lambda item: (item["stock_id"] != bundle.code, -(item.get("avg_turnover") or 0)))
+    peers = [row for row in rows_source if row["stock_id"] != bundle.code]
+    median = {
+        key: _median([row.get(key) for row in peers])
+        for key in ("return_1y", "revenue_yoy", "pe", "pbr")
+    }
+    self_row = next((row for row in rows_source if row["stock_id"] == bundle.code), {})
+    self_return = _finite(self_row.get("return_1y"))
+    median_return = _finite(median.get("return_1y"))
+    self_vs_median = self_return - median_return if self_return is not None and median_return is not None else None
+
     rows = []
-    for item in stats["rows"][:13]:
+    for item in rows_source:
         marker = "（本檔）" if item["stock_id"] == bundle.code else ""
         rows.append(
             [
+                groups.get(str(item["stock_id"])) or group_label,
                 f"{item['stock_id']} {item.get('name') or ''}{marker}",
                 _date_text(item.get("last_date")),
-                _pct(item.get("return_1m"), 1, True),
-                _pct(item.get("return_3m"), 1, True),
                 _pct(item.get("return_1y"), 1, True),
                 _money(item.get("avg_turnover")),
                 _pct(item.get("revenue_yoy"), 1, True),
@@ -1165,37 +1548,38 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
                 _num(item.get("pbr"), 2),
             ]
         )
-    median = stats.get("median") or {}
     metrics = [
-        Metric("產業", str(profile_industry(bundle)), "全市場候選分類"),
-        Metric("同業有行情檔數", f"{stats.get('count', 0):,}", "含本檔"),
-        Metric("本檔近 1 年", _pct(stats.get("self_return_1y"), 1, True), "還原價"),
-        Metric("同業中位近 1 年", _pct(median.get("return_1y"), 1, True), "不含本檔"),
-        Metric("本檔相對同業", _pct(stats.get("self_vs_median"), 1, True), "1 年報酬差"),
-        Metric("本檔 20 日均額", _money(stats.get("self_turnover")), "成交金額"),
+        Metric("子產業群組", group_label, group_note),
+        Metric("同群組檔數", f"{len(rows_source):,}", "含本檔"),
+        Metric("本檔近 1 年", _pct(self_return, 1, True), "還原價"),
+        Metric("同群組中位 1 年", _pct(median_return, 1, True), "不含本檔"),
+        Metric("本檔相對同群組", _pct(self_vs_median, 1, True), "1 年報酬差"),
+        Metric("本檔 20 日均額", _money(self_row.get("avg_turnover")), "成交金額"),
     ]
     paragraphs = [
-        f"本節以同一產業分類的候選股作為對照，總共 {stats.get('count', 0):,} 檔有可用行情。"
-        "表格依 20 日平均成交金額排序，最多列出 12 檔同業與本檔。",
+        f"本節以「{group_label}」群組比較，共 {len(rows_source):,} 檔有可用行情；"
+        "表格先列本檔，其餘依 20 日平均成交金額排序。"
     ]
     return ReportSection(
         id="industry",
-        title="基本面與產業鏈上中下游股價表現",
-        subtitle="同產業報酬、營收與估值對照；產業鏈位置需另備可驗證對照表。",
+        title="同業比較",
+        subtitle="同子產業報酬、營收與估值對照；群組為專案維護的可比清單，不是官方產業分類。",
         paragraphs=paragraphs,
         metrics=metrics,
         tables=[
             ReportTable(
-                "同產業比較",
-                ["標的", "最新日", "1M", "3M", "1Y", "20 日均額", "營收 YoY", "PER", "PBR"],
+                "同業比較",
+                ["群組", "標的", "資料日", "1Y", "20 日均額", "營收 YoY", "PER", "PBR"],
                 rows,
-                align=["left", "left", "right", "right", "right", "right", "right", "right", "right"],
-                note="各標的使用各自最新可得日期；營收 YoY 為最新月營收相對去年同月。",
+                align=["left", "left", "left", "right", "right", "right", "right", "right"],
+                note="各標的使用各自最新可得日期；比較前先確認資料日欄。營收 YoY 為最新月營收相對去年同月。",
             )
         ],
         notes=[
-            "目前授權資料只有產業分類，沒有可驗證的上下游供應鏈對照表；本節不推論上中下游位置，也不把同產業直接視為供應鏈關係。",
-            "若後續接入可驗證的產業鏈資料，需在 docs/DATA_SOURCES.md 記錄來源、授權與更新頻率，才會增列上下游分析。",
+            "群組來源：config/peer_groups.csv，依主要業務人工維護；不是官方產業分類，也不是供應鏈關係。",
+            "各標的資料日可能不同；本表保留資料日欄，不強制對齊。",
+            "未收錄子產業的標的以產業大分類比較，並在群組欄標示。",
+            "本節不推論上中下游位置，也不把同產業直接視為供應鏈關係。",
         ],
     )
 
@@ -1288,10 +1672,10 @@ def _section_strategies(bundle: _Bundle) -> ReportSection:
             signal_rows.append([item["label"], "—", "—", "—", "—", "—"])
             continue
         events: list[tuple[str, str]] = []
-        for date in payload.get("entries", []):
-            events.append((str(date), "進場"))
-        for date in payload.get("exits", []):
-            events.append((str(date), "出場"))
+        for event_date in payload.get("entries", []):
+            events.append((str(event_date), "進場"))
+        for event_date in payload.get("exits", []):
+            events.append((str(event_date), "出場"))
         events.sort(key=lambda value: value[0])
         latest = events[-1] if events else ("—", "—")
         stats = payload.get("stats") or {}
@@ -1385,23 +1769,40 @@ def _section_events(bundle: _Bundle) -> ReportSection:
 def _section_swot(bundle: _Bundle) -> ReportSection:
     observations = _swot_observations(bundle)
     rows = [
-        [quadrant, "；".join(values) if values else "目前可驗證資料未顯示明顯項目；不代表不存在。"]
+        [
+            quadrant,
+            "；".join(values)
+            if values
+            else (
+                "目前可驗證資料未顯示明顯負向項目；不代表不存在。"
+                if "負向" in quadrant
+                else "目前可驗證資料未顯示明顯風險項目；不代表不存在。"
+                if "風險" in quadrant
+                else "目前可驗證資料未顯示明顯項目；不代表不存在。"
+            ),
+        ]
         for quadrant, values in observations.items()
     ]
     return ReportSection(
         id="swot",
-        title="長期展望與 SWOT",
-        subtitle="由可驗證的描述統計整理；不是預測、評等或投資建議。",
+        title="長期觀察與量化檢核（非 SWOT）",
+        subtitle="由可驗證的描述統計整理；不是質化 SWOT、預測、評等或投資建議。",
         paragraphs=[
             _long_term_paragraph(bundle),
-            "以下 SWOT 由規則化條件產生：營收成長、利潤率、ROE、負債、現金流、估值百分位、"
-            "波動度與同業表現。它不含管理層訪談、訂單能見度、競爭格局或法規變化等質化研究。",
+            "以下觀察由規則化條件產生：營收成長、利潤率、ROE、負債、現金流、估值百分位、"
+            "波動度與市場位置。它不含管理層訪談、訂單能見度、競爭格局或法規變化等質化研究。",
         ],
         tables=[
-            ReportTable("SWOT 觀察清單", ["面向", "觀察"], rows, note="每個面向最多列 5 項；未列項目不代表不存在。")
+            ReportTable(
+                "量化觀察清單",
+                ["面向", "觀察"],
+                rows,
+                note="每個面向最多列 5 項；未列項目不代表不存在。估值百分位只是位置描述，不是便宜或貴的結論。",
+            )
         ],
         notes=[
-            "機會與威脅只描述目前可驗證的歷史條件，不預測未來報酬。",
+            "低 PER／PBR 百分位可能反映成長放緩、景氣循環或會計因素，不能直接解讀為機會。",
+            "法人賣超只列一次，放在風險觀察；不再重複列為弱勢與威脅。",
             "若需要完整產業鏈與質化研究，應另建可驗證資料源與研究流程。",
         ],
     )
@@ -1409,12 +1810,28 @@ def _section_swot(bundle: _Bundle) -> ReportSection:
 
 def _section_data_quality(bundle: _Bundle) -> ReportSection:
     coverage = bundle.profile.get("coverage") or {}
+    dataset_as_of = _dataset_as_of(bundle)
+    fresh = {
+        item.key: item
+        for item in freshness.evaluate(
+            dataset_as_of,
+            expected_as_of=_expected_as_of(bundle, today=datetime.now().date()),
+        )
+    }
+
+    def freshness_cells(key: str) -> list[str]:
+        item = fresh.get(key)
+        if item is None:
+            return ["—", "—", "—"]
+        return [item.expected_as_of or "—", item.lag_label, "落後" if item.stale else "正常"]
+
     rows = [
         [
             "日行情",
             _date_text(coverage.get("price_start")),
             _date_text(coverage.get("price_end")),
             f"{int(coverage.get('price_days') or 0):,}",
+            *freshness_cells("price"),
             "還原價；含 2025–2026 描述性資料",
         ],
         [
@@ -1422,6 +1839,7 @@ def _section_data_quality(bundle: _Bundle) -> ReportSection:
             _date_text(bundle.revenue["revenue_month"].min()) if not bundle.revenue.empty else "—",
             _date_text(bundle.revenue["revenue_month"].max()) if not bundle.revenue.empty else "—",
             f"{len(bundle.revenue):,}",
+            *freshness_cells("revenue"),
             "月頻；公告日未逐檔驗證",
         ],
         [
@@ -1429,6 +1847,7 @@ def _section_data_quality(bundle: _Bundle) -> ReportSection:
             _date_text(bundle.flows["date"].min()) if not bundle.flows.empty else "—",
             _date_text(bundle.flows["date"].max()) if not bundle.flows.empty else "—",
             f"{len(bundle.flows):,}",
+            *freshness_cells("flows"),
             "外資與投信",
         ],
         [
@@ -1436,6 +1855,7 @@ def _section_data_quality(bundle: _Bundle) -> ReportSection:
             _date_text(bundle.valuation["date"].min()) if not bundle.valuation.empty else "—",
             _date_text(bundle.valuation["date"].max()) if not bundle.valuation.empty else "—",
             f"{len(bundle.valuation):,}",
+            *freshness_cells("valuation"),
             "PER／PBR／殖利率",
         ],
         [
@@ -1447,6 +1867,7 @@ def _section_data_quality(bundle: _Bundle) -> ReportSection:
             if bundle.financial and bundle.financial.get("periods")
             else "—",
             f"{len(bundle.financial.get('periods') or []) if bundle.financial else 0:,}",
+            *freshness_cells("financials"),
             "季度；公告日未驗證（Q29）",
         ],
     ]
@@ -1477,14 +1898,36 @@ def _section_data_quality(bundle: _Bundle) -> ReportSection:
             Metric(
                 "財報季數", f"{len(bundle.financial.get('periods') or []) if bundle.financial else 0:,}", "最近 12 季"
             ),
-            Metric("缺資料項目", str(len(missing)), "／5 類"),
+            Metric(
+                "落後資料集",
+                f"{sum(1 for item in fresh.values() if item.stale)} / {len(fresh)}",
+                "未達預期日期",
+            ),
         ],
-        tables=[ReportTable("資料涵蓋", ["資料集", "起日", "迄日", "筆數", "備註"], rows)],
-        bullets=missing or ["主要資料集皆有資料；仍可能有個別缺日或缺月。"],
+        tables=[
+            ReportTable(
+                "資料涵蓋",
+                ["資料集", "起日", "迄日", "筆數", "預期", "落後", "狀態", "備註"],
+                rows,
+                align=["left", "left", "left", "right", "left", "right", "left", "left"],
+            )
+        ],
+        bullets=(
+            [f"資料落後：{label}" for label in (item.label for item in fresh.values() if item.stale)]
+            + missing
+        )
+        or ["主要資料集皆有資料；仍可能有個別缺日或缺月。"],
         notes=[
             "原始資料、授權與已知限制見 docs/DATA_SOURCES.md、docs/DATA_TERMS.md、docs/HYBRID_DATA_SOURCES.md。",
             "本報告不補值、不插補、不把缺值視為 0。",
-        ],
+            "新鮮度門檻為顯示層設定（config/report.yaml），不是研究參數；月營收落後以次月 10 日保守可用日計算。",
+            "市值＝發行股數 × 最新收盤；TWSE 權重為總市值估算，非自由流通調整。",
+        ]
+        + (
+            ["此標的已下市；價格與財報可能止於下市前，新鮮度落後不代表資料缺漏。"]
+            if bundle.profile.get("group") == "delisted"
+            else []
+        ),
     )
 
 
@@ -1689,9 +2132,14 @@ def _flow_summary(flows: pd.DataFrame, window: int) -> dict[str, float | None]:
 def _peer_stats(bundle: _Bundle) -> dict[str, Any]:
     universe = bundle.data["universe"]
     industry = str(bundle.profile.get("industry") or "")
-    candidates = universe.loc[
-        (universe["industry"].fillna("").astype(str) == industry) & (universe["stock_id"].astype(str) != bundle.code)
-    ]
+    groups = _peer_groups()
+    self_group = groups.get(bundle.code)
+    group_ids = {
+        stock_id for stock_id, group in groups.items() if self_group and group == self_group
+    }
+    same_industry = universe["industry"].fillna("").astype(str) == industry
+    in_group = universe["stock_id"].astype(str).isin(group_ids)
+    candidates = universe.loc[(same_industry | in_group) & (universe["stock_id"].astype(str) != bundle.code)]
     peer_ids = [str(value) for value in candidates["stock_id"].astype(str).unique()]
     stock_ids = [bundle.code, *peer_ids]
     wanted = set(stock_ids)
@@ -1792,86 +2240,88 @@ def _median(values: list[Any]) -> float | None:
 
 
 def _swot_observations(bundle: _Bundle) -> dict[str, list[str]]:
+    """規則化觀察；刻意不使用「優勢／弱勢／機會／威脅」的投資結論語言。"""
     financial = bundle.financial or {}
     latest = financial.get("latest") or {}
+    ttm = financial.get("ttm") or {}
+    latest_label = _date_text(latest.get("date"))
+    roe_value = ttm.get("roe_ttm")
+    if _finite(roe_value) is None:
+        roe_value = latest.get("roe")
+    net_margin_value = ttm.get("net_margin_ttm")
+    if _finite(net_margin_value) is None:
+        net_margin_value = latest.get("net_margin")
     valuation = _valuation_stats(_valuation_records(bundle))
     context = bundle.context or {}
     yearly = {item["period"]: item for item in context.get("relative_to_taiex", [])}.get("1Y", {})
     revenue = _revenue_records(bundle)
     latest_revenue = revenue[-1] if revenue else {}
     flow = _flow_summary(_flows_frame(bundle), 20)
-    peer_median = (bundle.peer_stats or {}).get("median") or {}
-    strengths: list[str] = []
-    weaknesses: list[str] = []
-    opportunities: list[str] = []
-    threats: list[str] = []
+    positive: list[str] = []
+    negative: list[str] = []
+    position: list[str] = []
+    risk: list[str] = []
     if (_finite(latest_revenue.get("yoy")) or 0) > 0:
-        strengths.append(f"最新月營收年增 {_pct(latest_revenue.get('yoy'), 1, True)}")
-    else:
-        weaknesses.append(f"最新月營收年增 {_pct(latest_revenue.get('yoy'), 1, True)}")
-    if (_finite(latest.get("roe")) or 0) > 0.1:
-        strengths.append(f"最新季度 ROE {_pct(latest.get('roe'), 1)}")
-    elif _finite(latest.get("roe")) is not None:
-        weaknesses.append(f"最新季度 ROE {_pct(latest.get('roe'), 1)}")
-    if (_finite(latest.get("net_margin")) or 0) > 0.1:
-        strengths.append(f"淨利率 {_pct(latest.get('net_margin'), 1)}")
-    elif _finite(latest.get("net_margin")) is not None:
-        weaknesses.append(f"淨利率 {_pct(latest.get('net_margin'), 1)}")
+        positive.append(f"最新可得月營收年增 {_pct(latest_revenue.get('yoy'), 1, True)}")
+    elif _finite(latest_revenue.get("yoy")) is not None:
+        negative.append(f"最新可得月營收年增 {_pct(latest_revenue.get('yoy'), 1, True)}")
+    if (_finite(roe_value) or 0) > 0.1:
+        positive.append(f"{latest_label} ROE TTM {_pct(roe_value, 1)}")
+    elif _finite(roe_value) is not None:
+        negative.append(f"{latest_label} ROE TTM {_pct(roe_value, 1)}")
+    if (_finite(net_margin_value) or 0) > 0.1:
+        positive.append(f"{latest_label} 淨利率 TTM {_pct(net_margin_value, 1)}")
+    elif _finite(net_margin_value) is not None:
+        negative.append(f"{latest_label} 淨利率 TTM {_pct(net_margin_value, 1)}")
     if (_finite(latest.get("debt_ratio")) or 1) < 0.5:
-        strengths.append(f"負債比 {_pct(latest.get('debt_ratio'), 1)}")
+        positive.append(f"{latest_label} 負債比 {_pct(latest.get('debt_ratio'), 1)}")
     elif _finite(latest.get("debt_ratio")) is not None:
-        weaknesses.append(f"負債比 {_pct(latest.get('debt_ratio'), 1)}")
+        negative.append(f"{latest_label} 負債比 {_pct(latest.get('debt_ratio'), 1)}")
     if (_finite(latest.get("operating_cash_flow_twd")) or 0) > 0:
-        strengths.append("營業現金流為正")
+        positive.append(f"{latest_label} 營業現金流為正")
     elif _finite(latest.get("operating_cash_flow_twd")) is not None:
-        weaknesses.append("營業現金流為負")
+        negative.append(f"{latest_label} 營業現金流為負")
     if (_finite(yearly.get("excess")) or 0) > 0:
-        strengths.append(f"近 1 年相對 TAIEX 超額 {_pct(yearly.get('excess'), 1, True)}")
+        positive.append(f"近 1 年相對 TAIEX 超額 {_pct(yearly.get('excess'), 1, True)}")
     elif _finite(yearly.get("excess")) is not None:
-        weaknesses.append(f"近 1 年相對 TAIEX 超額 {_pct(yearly.get('excess'), 1, True)}")
+        negative.append(f"近 1 年相對 TAIEX 超額 {_pct(yearly.get('excess'), 1, True)}")
     if (_finite(latest.get("current_ratio")) or 99) < 1:
-        weaknesses.append(f"流動比 {_num(latest.get('current_ratio'), 2)}")
+        negative.append(f"{latest_label} 流動比 {_num(latest.get('current_ratio'), 2)}")
+    pe_percentile = _finite((valuation.get("pe") or {}).get("percentile"))
+    pbr_percentile = _finite((valuation.get("pbr") or {}).get("percentile"))
+    if pe_percentile is not None:
+        position.append(f"PER 位於近 3 年 {_pct(pe_percentile, 0)} 百分位（位置描述，不是便宜或貴的結論）")
+    if pbr_percentile is not None:
+        position.append(f"PBR 位於近 3 年 {_pct(pbr_percentile, 0)} 百分位（位置描述）")
+    range_position = _finite((context.get("range_52w") or {}).get("position"))
+    if range_position is not None and range_position < 0.3:
+        position.append(f"股價位於 52 週區間下緣（位置 {_pct(range_position, 0)}）")
     if (_finite(flow.get("ratio")) or 0) < 0:
-        weaknesses.append(f"近 20 日法人合計占成交量 {_pct(flow.get('ratio'), 1, True)}")
-    if (_finite((valuation.get("pe") or {}).get("percentile")) or 1) < 0.3:
-        opportunities.append(f"PER 位於近 3 年 {_pct((valuation.get('pe') or {}).get('percentile'), 0)} 百分位")
-    if (_finite((valuation.get("pbr") or {}).get("percentile")) or 1) < 0.3:
-        opportunities.append(f"PBR 位於近 3 年 {_pct((valuation.get('pbr') or {}).get('percentile'), 0)} 百分位")
-    if (_finite(peer_median.get("return_1y")) or 0) > 0:
-        opportunities.append(f"同產業中位 1 年報酬 {_pct(peer_median.get('return_1y'), 1, True)}")
-    if (_finite((context.get("range_52w") or {}).get("position")) or 0.5) < 0.3:
-        opportunities.append("股價位於 52 週區間下緣")
-    if (_finite((valuation.get("pe") or {}).get("percentile")) or 0) > 0.7:
-        threats.append(f"PER 位於近 3 年 {_pct((valuation.get('pe') or {}).get('percentile'), 0)} 百分位")
-    if (_finite((valuation.get("pbr") or {}).get("percentile")) or 0) > 0.7:
-        threats.append(f"PBR 位於近 3 年 {_pct((valuation.get('pbr') or {}).get('percentile'), 0)} 百分位")
-    risk = financial.get("risk") or {}
-    if (_finite(risk.get("beta_vs_taiex")) or 0) > 1.2:
-        threats.append(f"Beta {_num(risk.get('beta_vs_taiex'), 2)}")
-    if (_finite(risk.get("annualized_volatility")) or 0) > 0.4:
-        threats.append(f"年化波動度 {_pct(risk.get('annualized_volatility'), 1)}")
-    if (_finite(peer_median.get("return_1y")) or 0) < 0:
-        threats.append(f"同產業中位 1 年報酬 {_pct(peer_median.get('return_1y'), 1, True)}")
-    if (_finite((context.get("range_52w") or {}).get("position")) or 0.5) > 0.9:
-        threats.append("股價位於 52 週區間上緣")
-    if (_finite(flow.get("ratio")) or 0) < 0:
-        threats.append("近 20 日法人合計為淨賣超")
+        risk.append(f"近 20 日法人合計占成交量 {_pct(flow.get('ratio'), 1, True)}（淨賣超）")
+    risk_profile = financial.get("risk") or {}
+    if (_finite(risk_profile.get("beta_vs_taiex")) or 0) > 1.2:
+        risk.append(f"Beta（近 252 交易日）{_num(risk_profile.get('beta_vs_taiex'), 2)}")
+    if (_finite(risk_profile.get("annualized_volatility")) or 0) > 0.4:
+        risk.append(f"年化波動度（近 252 交易日）{_pct(risk_profile.get('annualized_volatility'), 1)}")
+    if range_position is not None and range_position > 0.9:
+        risk.append(f"股價位於 52 週區間上緣（位置 {_pct(range_position, 0)}）")
     if len(revenue) >= 24:
         yoy_values = [_finite(row.get("yoy")) for row in revenue[-12:]]
         clean = [value for value in yoy_values if value is not None]
         if len(clean) >= 6 and float(np.std(clean)) > 0.3:
-            threats.append("近 12 月營收年增率波動較大")
+            risk.append("近 12 月營收年增率波動較大")
     return {
-        "優勢（S）": strengths[:5],
-        "弱勢（W）": weaknesses[:5],
-        "機會（O）": opportunities[:5],
-        "威脅（T）": threats[:5],
+        "正向觀察（非優勢）": positive[:5],
+        "負向觀察（非弱勢）": negative[:5],
+        "估值與價格位置（非機會）": position[:5],
+        "風險觀察（非威脅）": risk[:5],
     }
 
 
 def _long_term_paragraph(bundle: _Bundle) -> str:
     financial = bundle.financial or {}
     latest = financial.get("latest") or {}
+    ttm = financial.get("ttm") or {}
     revenue = _revenue_records(bundle)
     parts: list[str] = []
     if len(revenue) >= 24:
@@ -1884,10 +2334,13 @@ def _long_term_paragraph(bundle: _Bundle) -> str:
         base = sum(_finite(row.get("revenue")) or 0 for row in revenue[-48:-36])
         if base > 0 and current > 0:
             parts.append(f"近 3 年營收年複合成長率 {_pct((current / base) ** (1 / 3) - 1, 1, True)}")
-    if _finite(latest.get("roe")) is not None:
-        parts.append(f"最新季度 ROE {_pct(latest.get('roe'), 1)}")
+    roe_ttm = ttm.get("roe_ttm")
+    if _finite(roe_ttm) is None:
+        roe_ttm = latest.get("roe")
+    if _finite(roe_ttm) is not None:
+        parts.append(f"{_date_text(latest.get('date'))} ROE TTM {_pct(roe_ttm, 1)}")
     if _finite(latest.get("debt_ratio")) is not None:
-        parts.append(f"負債比 {_pct(latest.get('debt_ratio'), 1)}")
+        parts.append(f"{_date_text(latest.get('date'))} 負債比 {_pct(latest.get('debt_ratio'), 1)}")
     if not parts:
         return "目前可得的歷史資料不足以形成長期趨勢描述；請補齊營收與財報後再閱讀此節。"
     return "以可得歷史資料觀察：" + "；".join(parts) + "。上述僅為歷史描述，不是未來預測。"

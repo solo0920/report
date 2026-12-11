@@ -98,6 +98,27 @@ def test_demo_app_is_read_only_and_tier1(demo_client: TestClient) -> None:
     assert "非投資建議" in report.text or "不構成投資建議" in report.text
 
 
+def test_demo_app_serves_stock_cards(demo_client: TestClient, bundle_dir: Path) -> None:
+    cards = demo_client.get("/api/stock_cards").json()["items"]
+    assert cards
+    code = str(cards[0]["stock_id"])
+    page = demo_client.get(f"/stock_cards/{code}")
+    assert page.status_code == 200
+    assert "Tier 1" in page.text
+    assert "原始價格" in page.text
+    pdf = demo_client.get(f"/stock_cards/{code}/pdf")
+    assert pdf.status_code == 200
+    assert pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF")
+    assert demo_client.get("/stock_cards/9999").status_code == 404
+    assert demo_client.get("/stock_cards/9999/pdf").status_code == 404
+
+    forbidden = set(_policy("demo_forbidden_fields.yaml", "fields"))
+    for card in cards:
+        payload = json.loads((bundle_dir / str(card["json"])).read_text(encoding="utf-8"))
+        assert not [key for _, key in _walk(payload) if key in forbidden]
+
+
 def test_demo_app_rejects_missing_bundle(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="MANIFEST"):
         create_demo_app(tmp_path)
