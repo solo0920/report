@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "report_id": "2d3525e5c0d105137a5b3b5c31b05e72a9848c52ceaf6c862be4c9ff27033bcd",
+  "frozen_at": "2026-12-11T18:42:40+08:00",
+  "files": {
+    "report.pdf": "69d1d2693cd2e0e45b8a6f7545321997eaa6cad4a7f05869ea65ac2a8997515e",
+    "report.json": "f3f6f25ba747ba51429c24daa0d853397b57075c54553192abdf88e4d3f70e3f",
+    "report.md": "352e9f7dff646de05e1d6105b584273beb3cbdc9b825513e7fc663abdf50ce25",
+    "one_pager.pdf": "d6ec096136845fa5aff152693aaa9c0a589ffa77713db8c282e96c48ba096782",
+    "one_pager.md": "edf180aae2b6c508073e9f3ff78ffc4dbec79385e639c7f8db8ff6927b36c574",
+    "report_run.json": "2e4eab65b2ddc5073cf58e3fa27ce6ce3601551ee6b919d4a054b360e0460196"
+  },
+  "n_files": 6,
+  "git_dirty": false,
+  "dirty_override": false,
+  "note": "Stock report bundle；資料為 live，非研究 snapshot。對外展示前先確認授權。"
+}
