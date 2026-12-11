@@ -8,3 +8,6 @@ report:
       flows: 2
       valuation: 2
       financials: 150
+  peer_flags:
+    # 同業表 1Y 絕對報酬超過此比例時標 *，提醒回原始資料核對。
+    extreme_return_1y: 1.5

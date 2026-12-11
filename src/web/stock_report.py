@@ -1500,6 +1500,12 @@ def _section_risk(bundle: _Bundle) -> ReportSection:
     )
 
 
+def _extreme_return(value: Any, threshold: float = 1.5) -> bool:
+    """True when the 1Y return is extreme enough to warrant a manual check."""
+    number = _finite(value)
+    return number is not None and abs(number) >= float(threshold)
+
+
 def _section_industry(bundle: _Bundle) -> ReportSection:
     stats = bundle.peer_stats
     if not stats or not stats.get("rows"):
@@ -1534,14 +1540,21 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
     self_vs_median = self_return - median_return if self_return is not None and median_return is not None else None
 
     rows = []
+    threshold = float(bundle.cfg.get("report.peer_flags.extreme_return_1y", 1.5))
+    flagged: list[str] = []
     for item in rows_source:
         marker = "（本檔）" if item["stock_id"] == bundle.code else ""
+        return_1y = _finite(item.get("return_1y"))
+        return_text = _pct(return_1y, 1, True)
+        if _extreme_return(return_1y, threshold):
+            return_text = f"{return_text} *"
+            flagged.append(str(item["stock_id"]))
         rows.append(
             [
                 groups.get(str(item["stock_id"])) or group_label,
                 f"{item['stock_id']} {item.get('name') or ''}{marker}",
                 _date_text(item.get("last_date")),
-                _pct(item.get("return_1y"), 1, True),
+                return_text,
                 _money(item.get("avg_turnover")),
                 _pct(item.get("revenue_yoy"), 1, True),
                 _num(item.get("pe"), 2),
@@ -1580,7 +1593,16 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
             "各標的資料日可能不同；本表保留資料日欄，不強制對齊。",
             "未收錄子產業的標的以產業大分類比較，並在群組欄標示。",
             "本節不推論上中下游位置，也不把同產業直接視為供應鏈關係。",
-        ],
+        ]
+        + (
+            [
+                f"1Y 絕對報酬 ≥ {threshold:.0%} 以 * 標記："
+                + "、".join(flagged)
+                + "；請回原始價格與公司行動核對極端值。"
+            ]
+            if flagged
+            else []
+        ),
     )
 
 
