@@ -11,3 +11,5 @@ report:
   peer_flags:
     # 同業表 1Y 絕對報酬超過此比例時標 *，提醒回原始資料核對。
     extreme_return_1y: 1.5
+    # 20 日均額低於此金額時標 †，且不納入中位數。
+    low_liquidity_adv_twd: 100000000

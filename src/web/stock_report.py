@@ -1506,6 +1506,12 @@ def _extreme_return(value: Any, threshold: float = 1.5) -> bool:
     return number is not None and abs(number) >= float(threshold)
 
 
+def _low_liquidity(value: Any, threshold: float = 1e8) -> bool:
+    """True when 20-day average turnover is below the display threshold."""
+    number = _finite(value)
+    return number is not None and number < float(threshold)
+
+
 def _section_industry(bundle: _Bundle) -> ReportSection:
     stats = bundle.peer_stats
     if not stats or not stats.get("rows"):
@@ -1529,9 +1535,26 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
         group_note = "未收錄子產業，使用產業大分類"
 
     rows_source.sort(key=lambda item: (item["stock_id"] != bundle.code, -(item.get("avg_turnover") or 0)))
+    threshold = float(bundle.cfg.get("report.peer_flags.extreme_return_1y", 1.5))
+    low_liquidity = float(bundle.cfg.get("report.peer_flags.low_liquidity_adv_twd", 1e8))
     peers = [row for row in rows_source if row["stock_id"] != bundle.code]
+    extreme_codes = [
+        str(row["stock_id"]) for row in peers if _extreme_return(row.get("return_1y"), threshold)
+    ]
+    low_codes = [
+        str(row["stock_id"]) for row in peers if _low_liquidity(row.get("avg_turnover"), low_liquidity)
+    ]
+    median_peers = [
+        row
+        for row in peers
+        if str(row["stock_id"]) not in set(extreme_codes) | set(low_codes)
+    ]
+    median_note = "不含本檔；排除 */†"
+    if not median_peers:
+        median_peers = peers
+        median_note = "不含本檔；樣本不足，未排除極端值"
     median = {
-        key: _median([row.get(key) for row in peers])
+        key: _median([row.get(key) for row in median_peers])
         for key in ("return_1y", "revenue_yoy", "pe", "pbr")
     }
     self_row = next((row for row in rows_source if row["stock_id"] == bundle.code), {})
@@ -1540,15 +1563,14 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
     self_vs_median = self_return - median_return if self_return is not None and median_return is not None else None
 
     rows = []
-    threshold = float(bundle.cfg.get("report.peer_flags.extreme_return_1y", 1.5))
-    flagged: list[str] = []
     for item in rows_source:
         marker = "（本檔）" if item["stock_id"] == bundle.code else ""
         return_1y = _finite(item.get("return_1y"))
         return_text = _pct(return_1y, 1, True)
         if _extreme_return(return_1y, threshold):
             return_text = f"{return_text} *"
-            flagged.append(str(item["stock_id"]))
+        if _low_liquidity(item.get("avg_turnover"), low_liquidity):
+            return_text = f"{return_text} †"
         rows.append(
             [
                 groups.get(str(item["stock_id"])) or group_label,
@@ -1565,7 +1587,7 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
         Metric("子產業群組", group_label, group_note),
         Metric("同群組檔數", f"{len(rows_source):,}", "含本檔"),
         Metric("本檔近 1 年", _pct(self_return, 1, True), "還原價"),
-        Metric("同群組中位 1 年", _pct(median_return, 1, True), "不含本檔"),
+        Metric("同群組中位 1 年", _pct(median_return, 1, True), median_note),
         Metric("本檔相對同群組", _pct(self_vs_median, 1, True), "1 年報酬差"),
         Metric("本檔 20 日均額", _money(self_row.get("avg_turnover")), "成交金額"),
     ]
@@ -1593,14 +1615,24 @@ def _section_industry(bundle: _Bundle) -> ReportSection:
             "各標的資料日可能不同；本表保留資料日欄，不強制對齊。",
             "未收錄子產業的標的以產業大分類比較，並在群組欄標示。",
             "本節不推論上中下游位置，也不把同產業直接視為供應鏈關係。",
+            "同群組中位數排除 1Y 極端值（*）與低流動性（†）標的，避免中位數被單一極端值扭曲。",
         ]
         + (
             [
                 f"1Y 絕對報酬 ≥ {threshold:.0%} 以 * 標記："
-                + "、".join(flagged)
+                + "、".join(extreme_codes)
                 + "；請回原始價格與公司行動核對極端值。"
             ]
-            if flagged
+            if extreme_codes
+            else []
+        )
+        + (
+            [
+                f"20 日均額 < {low_liquidity / 1e8:.1f} 億元以 † 標記："
+                + "、".join(low_codes)
+                + "；不納入中位數。"
+            ]
+            if low_codes
             else []
         ),
     )
