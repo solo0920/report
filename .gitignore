@@ -53,3 +53,9 @@ reports/risk_ablation/risk/
 
 # 生成物：每小時 fetch_full 會重寫，不追蹤
 reports/full_v1_dev/data_quality.md
+
+# Power BI 匯出：由本機資料重建，含研究資料明細，不進版控
+reports/bi_export/
+
+# Neo4j Cypher 匯出：由示範語料重建，不進版控
+reports/neo4j_export/

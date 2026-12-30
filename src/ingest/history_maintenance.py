@@ -20,6 +20,7 @@ from typing import Any, TextIO
 import pandas as pd
 
 from src.config import PROJECT_ROOT, Config, load_config
+from src.data.priority_groups import priority_stock_rank
 from src.ingest.finmind import (
     build_benchmark_table,
     build_clean_tables,
@@ -222,15 +223,34 @@ def select_batch(
     frame = candidates.loc[candidates["stock_id"].astype(str).isin(selected)].copy()
     if frame.empty:
         return frame
-    frame = stratified_order(
-        frame,
+    priority = priority_stock_rank()
+    frame["stock_id"] = frame["stock_id"].astype(str)
+    frame["_priority_rank"] = frame["stock_id"].map(priority).fillna(len(priority) + 1)
+    frame["_status_rank"] = frame["stock_id"].map(
+        {stock_id: 0 for stock_id in stale} | {stock_id: 1 for stock_id in missing}
+    ).fillna(2)
+    priority_frame = frame.loc[frame["_priority_rank"] <= len(priority)].sort_values(
+        ["_priority_rank", "_status_rank", "stock_id"]
+    )
+    rest = frame.loc[frame["_priority_rank"] > len(priority)].drop(
+        columns=["_priority_rank", "_status_rank"]
+    )
+    rest = stratified_order(
+        rest,
         candidates,
         set(last_price),
         seed=int(cfg.get("data.fetch_seed", 20261209)),
     )
+    ordered = pd.concat(
+        [
+            priority_frame.drop(columns=["_priority_rank", "_status_rank"]),
+            rest,
+        ],
+        ignore_index=True,
+    )
     if limit > 0:
-        frame = frame.head(limit)
-    return frame
+        ordered = ordered.head(limit)
+    return ordered
 
 
 def _merge_table(
@@ -266,13 +286,17 @@ def run_incremental(
         return 0
     full_cfg = full_config(cfg)
     progress_path = full_cfg.resolve_path("data.raw_dir") / "full_progress.json"
-    print(f"批次：{len(batch)} 檔（優先 stale，其次 missing）", flush=True)
+    print(
+        f"批次：{len(batch)} 檔（台灣50群組 → Barra-style 投組 → 其他；優先 stale，其次 missing）",
+        flush=True,
+    )
     with _step(logger, "download_universe", "fetch"):
         collected = download_universe(
             full_cfg,
             batch,
             progress_path=progress_path,
             limit=len(batch),
+            preserve_order=True,
         )
     with _step(logger, "build_clean_tables", "clean"):
         fresh = build_clean_tables(full_cfg, batch, collected)
@@ -379,6 +403,7 @@ def main() -> None:
                         batch,
                         progress_path=progress_path,
                         limit=len(batch),
+                        preserve_order=True,
                     )
                 logger.finish(counts={"stocks_processed": len(batch)})
                 return

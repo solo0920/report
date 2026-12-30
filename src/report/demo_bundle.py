@@ -309,7 +309,7 @@ def _render_report(payloads: dict[str, Any]) -> str:
     concentration = payloads.get("concentration") or {}
     cases = payloads.get("cases", [])
     lines = [
-        f"# SURP × Flow — Demo（{meta['version']}）",
+        f"# 量化智研 Quant Intelligence — Demo（{meta['version']}）",
         "",
         "> Tier 1：只呈現研究衍生結果，不含原始價格、成交量、營收金額、法人張數或個股×月份面板。",
         "",

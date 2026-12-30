@@ -86,7 +86,7 @@ def create_demo_app(bundle_dir: Path | None = None) -> FastAPI:
     report_md = (path / "demo_report.md").read_text(encoding="utf-8")
 
     app = FastAPI(
-        title="SURP × Flow Demo",
+        title="量化智研 Quant Intelligence Demo",
         version="0.1.0",
         docs_url=None,
         redoc_url=None,
@@ -197,7 +197,7 @@ def _page(title: str, body: str) -> str:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>{html.escape(title)} · SURP × Flow</title>
+  <title>{html.escape(title)} · 量化智研 Quant Intelligence</title>
   <style>
     :root {{ color-scheme: dark; }}
     * {{ box-sizing: border-box; }}
@@ -227,7 +227,7 @@ def _page(title: str, body: str) -> str:
 </head>
 <body>
   <main>
-    <div class="brand">SURP × FLOW · TIER 1 DEMO</div>
+    <div class="brand">QUANT INTELLIGENCE · 量化智研 · TIER 1 DEMO</div>
     {body}
     <footer>
       資料來源：FinMind（原始來源含臺灣證券交易所等）；僅呈現研究衍生結果。<br>
@@ -366,7 +366,7 @@ def run() -> None:
         raise SystemExit("Demo 只允許綁定 loopback")
     path = bundle_path()
     verify_manifest(path)
-    print(f"SURP × Flow Demo → http://{host}:{port}（{path.name}）", flush=True)
+    print(f"量化智研 Quant Intelligence Demo → http://{host}:{port}（{path.name}）", flush=True)
     uvicorn.run(create_demo_app(path), host=host, port=port, log_level="info")
 
 

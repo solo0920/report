@@ -240,7 +240,7 @@ def one_pager_pdf(report: StockReport, previous: dict[str, Any] | None = None) -
 
     story: list[Any] = [
         Spacer(1, 6 * mm),
-        Paragraph("SURP × FLOW · ONE-PAGE MEMO", styles["kicker"]),
+        Paragraph("QUANT INTELLIGENCE · ONE-PAGE MEMO", styles["kicker"]),
         Paragraph(f"{report.stock_id} {report.name}", styles["title"]),
         Paragraph(f"{report.industry} · {report.market} · 最新資料 {report.data_as_of}", styles["subtitle"]),
         Paragraph(
@@ -277,7 +277,7 @@ def one_pager_pdf(report: StockReport, previous: dict[str, Any] | None = None) -
         topMargin=10 * mm,
         bottomMargin=10 * mm,
         title=f"{report.stock_id} {report.name} 一頁式研究摘要",
-        author="SURP × Flow",
+        author="量化智研 Quant Intelligence",
     )
 
     def decorate(canvas: Any, document: Any) -> None:

@@ -5,30 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#070b10" />
-  <meta name="description" content="台股月營收驚喜（SURP）× 法人籌碼研究控制台：資料、參數、決策、分析與圖表。" />
-  <title>SURP × Flow · Research Console</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1119'/%3E%3Crect x='1' y='1' width='62' height='62' rx='15' fill='none' stroke='%235eead4' stroke-opacity='.45'/%3E%3Ctext x='32' y='40' font-family='Arial,sans-serif' font-size='19' font-weight='700' text-anchor='middle' fill='%235eead4'%3ES%C3%97F%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <meta name="description" content="量化智研 Quant Intelligence：結合資料架構、知識圖譜、Graph RAG／Agent 與 Power BI 的量化研究平台。" />
+  <title>量化智研 · Quant Intelligence</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1119'/%3E%3Crect x='1' y='1' width='62' height='62' rx='15' fill='none' stroke='%235eead4' stroke-opacity='.45'/%3E%3Ctext x='32' y='40' font-family='Arial,sans-serif' font-size='20' font-weight='700' text-anchor='middle' fill='%235eead4'%3EQI%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261227b" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />
 </head>
 <body>
   <div class="ambient" aria-hidden="true"></div>
   <div class="shell">
     <aside class="sidebar">
-      <a class="brand" href="#/overview" aria-label="SURP × Flow 首頁">
-        <span class="brand-mark">S<span>×</span>F</span>
+      <a class="brand" href="#/overview" aria-label="量化智研首頁">
+        <span class="brand-mark">Q<span>I</span></span>
         <span class="brand-copy">
-          <strong>SURP × Flow</strong>
-          <small>Research Console</small>
+          <strong>量化智研</strong>
+          <small>Quant Intelligence</small>
         </span>
       </a>
 
-      <div class="side-label">工作區</div>
-      <nav class="nav" aria-label="主要導覽">
+      <div class="side-label">品牌與能力</div>
+      <nav class="nav" aria-label="品牌與能力導覽">
         <a href="#/overview" data-nav="overview">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span>總覽</span><span class="nav-badge" id="nav-open-count">0</span>
         </a>
+        <a href="#/portfolio" data-nav="portfolio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h4l1.7 2H17.5A2.5 2.5 0 0 1 20 10.5v6A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="M4 11h16"/></svg>
+          <span>作品集</span>
+        </a>
+        <a href="#/platform" data-nav="platform">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5-8 4.5-8-4.5L12 3z"/><path d="M4 12l8 4.5 8-4.5"/><path d="M4 16.5L12 21l8-4.5"/></svg>
+          <span>平台架構</span>
+        </a>
+        <a href="#/ai-lab" data-nav="ai-lab">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="17.5" r="2.4"/><path d="M8 8.3l3 7M16 8.3l-3 7M8.2 7h7.6"/></svg>
+          <span>AI 實驗室</span>
+        </a>
+        <a href="#/bi" data-nav="bi">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9"/><path d="M10 19V5"/><path d="M16 19v-7"/><path d="M22 19H2"/><path d="M4 9l6-4 6 7 4-3"/></svg>
+          <span>資料與 BI</span>
+        </a>
+      </nav>
+
+      <div class="side-label">研究工作台</div>
+      <nav class="nav" aria-label="研究工作台導覽">
         <a href="#/research" data-nav="research">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-7"/></svg>
           <span>研究報告</span><span class="nav-dot" id="nav-report-dot"></span>
@@ -65,6 +85,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/></svg>
           <span>宇宙</span>
         </a>
+      </nav>
+
+      <div class="side-label">治理與操作</div>
+      <nav class="nav" aria-label="治理與操作導覽">
         <a href="#/actions" data-nav="actions">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.7l5.2 3.3-5.2 3.3z"/></svg>
           <span>操作台</span>
@@ -112,7 +136,7 @@
     <main class="main">
       <header class="topbar">
         <div class="title-stack">
-          <p class="eyebrow" id="page-eyebrow">RESEARCH CONTROL ROOM</p>
+          <p class="eyebrow" id="page-eyebrow">QUANT INTELLIGENCE · OVERVIEW</p>
           <h1 id="page-title">總覽</h1>
         </div>
         <div class="top-actions">
@@ -129,6 +153,10 @@
       </div>
 
       <section class="page" id="page-overview" data-page="overview"></section>
+      <section class="page" id="page-portfolio" data-page="portfolio"></section>
+      <section class="page" id="page-platform" data-page="platform"></section>
+      <section class="page" id="page-ai-lab" data-page="ai-lab"></section>
+      <section class="page" id="page-bi" data-page="bi"></section>
       <section class="page" id="page-research" data-page="research"></section>
       <section class="page" id="page-stock" data-page="stock"></section>
       <section class="page" id="page-history" data-page="history"></section>
@@ -146,7 +174,7 @@
       <section class="page" id="page-docs" data-page="docs"></section>
 
       <footer class="footer">
-        <span>SURP × Flow · 台股月營收驚喜 × 法人籌碼</span>
+        <span>量化智研 Quant Intelligence · 資料工程 × 知識圖譜 × 生成式 AI</span>
         <span id="footer-status">研究控制台</span>
       </footer>
     </main>
@@ -178,6 +206,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <noscript>這個控制台需要 JavaScript。</noscript>
   <script src="/static/vendor/katex/katex.min.js" defer></script>
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=20261227b" defer></script>
 </body>
 </html>

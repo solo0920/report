@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 from src.config import PROJECT_ROOT, load_config
 from src.web import history as history_api
+from src.web import stocks as stocks_api
 from src.web.app import ActionSpec, JobManager, app, pending_config_paths
 from src.web.auth import AdminAuth
 from src.web.pipeline import _eta
@@ -178,7 +179,18 @@ def test_cross_origin_post_is_rejected(admin_auth: AdminAuth) -> None:
 def test_index_serves_shell(client: TestClient) -> None:
     response = client.get("/")
     assert response.status_code == 200
-    assert "SURP × Flow" in response.text
+    assert "量化智研" in response.text
+    assert "Quant Intelligence" in response.text
+    assert "作品集" in response.text
+    assert "#/portfolio" in response.text
+    assert "AI 實驗室" in response.text
+    assert "#/ai-lab" in response.text
+    assert "資料與 BI" in response.text
+    assert "#/bi" in response.text
+    assert 'id="page-portfolio"' in response.text
+    assert 'id="page-platform"' in response.text
+    assert 'id="page-ai-lab"' in response.text
+    assert 'id="page-bi"' in response.text
     assert "/static/app.js" in response.text
     assert "個股分析" in response.text
     assert "#/stock" in response.text
@@ -477,11 +489,19 @@ def test_stock_report_json_structure(client: TestClient) -> None:
     assert payload["title"] == "2330 JSON 測試"
     assert payload["stock"]["stock_id"] == "2330"
     assert payload["stock"]["name"]
-    assert payload["data_as_of"] == "2026-12-09"
+    # 資料會隨每日維護與 holdout 合併更新；預期日期由目前本機資料推導，避免硬編碼快照日。
+    data = stocks_api._data()
+    prices = data["prices"]
+    prices = prices.loc[prices["stock_id"].astype(str) == "2330"]
+    financials = data["financials"]
+    financials = financials.loc[financials["stock_id"].astype(str) == "2330"]
+    expected_price = pd.to_datetime(prices["date"]).max().strftime("%Y-%m-%d")
+    expected_financials = pd.to_datetime(financials["date"]).max().strftime("%Y-%m-%d")
+    assert payload["dataset_as_of"]["price"] == expected_price
+    assert payload["dataset_as_of"]["financials"] == expected_financials
+    assert payload["data_as_of"] == max(value for value in payload["dataset_as_of"].values() if value)
     assert payload["report_id"]
     assert isinstance(payload["git_dirty"], bool)
-    assert payload["dataset_as_of"]["price"] == "2026-12-09"
-    assert payload["dataset_as_of"]["financials"] == "2026-09-30"
     assert "財報" not in payload["stale_datasets"]
     assert len(payload["freshness"]) == 5
     assert [item["id"] for item in payload["sections"]] == [
@@ -535,8 +555,12 @@ def test_stock_report_non_pilot_valuation_fallback(client: TestClient) -> None:
     text = response.text
     assert "# 2354 鴻準 個股研究報告" in text
     assert "全市場候選清單" in text
-    assert "22.80" in text
-    assert "3.26%" in text
+    # 非 pilot 標的的估值取本機合併資料最新一列；數值隨每日更新，不硬編碼歷史快照。
+    valuation = stocks_api._data()["valuation"]
+    valuation = valuation.loc[valuation["stock_id"].astype(str) == "2354"].sort_values("date")
+    latest = valuation.iloc[-1]
+    assert f"{float(latest['per']):.2f}" in text
+    assert f"{float(latest['dividend_yield']):.2f}%" in text
     assert "全報告" not in text
 
 
@@ -954,6 +978,149 @@ def test_overview_payload(client: TestClient) -> None:
     assert actions["tests"]["available"] is True
     assert "ingest" in actions
     assert "main" in actions
+    features = payload["features"]
+    for key in (
+        "stock",
+        "history",
+        "indicators",
+        "strategies",
+        "pipeline",
+        "models",
+        "risk",
+        "universe",
+        "actions",
+        "config",
+        "docs",
+    ):
+        assert key in features
+    assert features["history"]["candidates"] > 0
+    assert features["indicators"]["count"] > 0
+    assert features["strategies"]["total"] > 0
+    assert features["pipeline"]["nodes_total"] > 0
+    assert features["models"]["count"] > 0
+    assert features["risk"]["factors"] > 0
+    assert features["universe"]["universe"] > 0
+    assert features["actions"]["total"] == len(payload["actions"])
+    assert features["config"]["pending"] == len(payload["pending_config"])
+    assert features["docs"]["count"] > 0
+
+
+def test_overview_feature_dashboard(client: TestClient) -> None:
+    script = client.get("/static/app.js").text
+    for label in (
+        "overview-pulse",
+        "feature-section",
+        "feature-card",
+        "feature-grid",
+        "data-feature",
+        "開啟研究報告",
+        "開啟歷史資料",
+        "開啟風險模型",
+        "前往操作台",
+    ):
+        assert label in script
+    styles = client.get("/static/styles.css").text
+    for label in (
+        ".overview-hero",
+        ".overview-pulse",
+        ".feature-section",
+        ".feature-grid",
+        ".feature-card",
+        ".feature-progress",
+    ):
+        assert label in styles
+
+
+def test_portfolio_and_platform_payloads(client: TestClient) -> None:
+    portfolio = client.get("/api/portfolio")
+    assert portfolio.status_code == 200
+    payload = portfolio.json()
+    assert payload["brand"]["name"] == "量化智研"
+    assert payload["brand"]["english"] == "Quant Intelligence"
+    assert len(payload["tracks"]) == 4
+    assert {item["title"] for item in payload["tracks"]} >= {
+        "AI Engineer",
+        "Full Stack Developer",
+        "Frontend / UX",
+    }
+    projects = {item["id"]: item for item in payload["projects"]}
+    assert set(projects) == {"judgment", "mia", "quant"}
+    assert all(item["approach"] and item["highlights"] for item in projects.values())
+    assert len(payload["work_style"]) == 4
+
+    platform = client.get("/api/platform")
+    assert platform.status_code == 200
+    platform_payload = platform.json()
+    assert len(platform_payload["layers"]) == 6
+    assert [node["label"] for node in platform_payload["flow"]][0] == "Sources"
+    assert platform_payload["bi"]["tables"] == 8
+    assert platform_payload["ai"]["queries"] > 0
+    assert platform_payload["ai"]["metrics"]["graph"]["recall_at_3"] > 0
+
+
+def test_ai_lab_payload_search_and_cypher(client: TestClient) -> None:
+    response = client.get("/api/ai-lab")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["corpus"]["chunks"] > 0
+    assert payload["corpus"]["nodes"] > 0
+    assert payload["corpus"]["mentions"] > 0
+    assert payload["corpus"]["queries"] > 0
+    assert payload["cypher_stats"]["chunks"] == payload["corpus"]["chunks"]
+    assert set(payload["metrics"]) == {"baseline", "graph"}
+    for mode in ("baseline", "graph"):
+        for metric in ("recall_at_3", "mrr", "ndcg_at_3"):
+            assert 0.0 <= payload["metrics"][mode][metric] <= 1.0
+    assert payload["cypher_preview"].startswith("//")
+    assert "graph.cypher" in payload["cypher_download_url"]
+
+    search = client.get(
+        "/api/ai-lab/search",
+        params={"q": "Power BI 星型模型包含哪些維度表與事實表？", "mode": "graph", "k": 3},
+    )
+    assert search.status_code == 200
+    result = search.json()
+    assert result["mode"] == "graph"
+    assert result["results"][0]["id"] == "quant_bi"
+    assert result["matched_entities"]
+
+    baseline = client.get("/api/ai-lab/search", params={"q": "MIA EEG", "mode": "baseline"})
+    assert baseline.status_code == 200
+    assert baseline.json()["mode"] == "baseline"
+
+    assert client.get("/api/ai-lab/search", params={"q": "  "}).status_code == 400
+    assert client.get("/api/ai-lab/search", params={"q": "x", "mode": "other"}).status_code == 400
+
+    cypher = client.get("/api/ai-lab/graph.cypher")
+    assert cypher.status_code == 200
+    assert "MERGE (n:Project" in cypher.text
+    assert "MERGE (c:Chunk" in cypher.text
+    assert "-[:MENTIONS]->" in cypher.text
+    assert "CREATE CONSTRAINT" in cypher.text
+    assert "attachment" in cypher.headers["content-disposition"]
+
+
+def test_bi_payload_and_whitelisted_download(client: TestClient) -> None:
+    response = client.get("/api/bi")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["all_checks_passed"] is True
+    assert payload["totals"]["tables"] == 8
+    assert payload["totals"]["dimensions"] == 3
+    assert payload["totals"]["facts"] == 5
+    assert payload["totals"]["rows"] > 0
+    assert payload["totals"]["checks_passed"] == payload["totals"]["checks"]
+    table_names = {table["name"] for table in payload["tables"]}
+    assert {"dim_security", "dim_date", "dim_factor", "fact_surp_events"} <= table_names
+    assert all(table["download_url"].startswith("/api/bi/download/") for table in payload["tables"])
+    assert any(measure["expression"].startswith("SUM(") for measure in payload["dax_measures"])
+
+    download = client.get("/api/bi/download/dim_security")
+    assert download.status_code == 200
+    assert "text/csv" in download.headers["content-type"]
+    assert "stock_id" in download.text.splitlines()[0]
+    assert client.get("/api/bi/download/unknown_table").status_code == 404
+    assert client.get("/api/bi/download/..%2F..%2Fmanifest").status_code == 404
 
 
 def test_config_payload(client: TestClient) -> None:
@@ -1085,6 +1252,21 @@ def test_history_status_and_date_coverage(client: TestClient) -> None:
     assert row["last_price_date"] is not None
     assert row["last_price_date"] >= "2024-12-31"
     assert "status_group" in row
+    assert "missing_start" in row and "missing_end" in row
+    if row["status"] == "stale":
+        assert row["missing_start"] is not None
+        assert row["missing_start"] < row["missing_end"]
+
+    missing = client.get("/api/history/status", params={"query": "1709"}).json()
+    missing_row = missing["rows"][0]
+    assert missing_row["status"] == "missing"
+    assert missing_row["missing_start"] == "2011-01-03"
+    assert missing_row["missing_end"] is not None
+    script = client.get("/static/app.js").text
+    assert "缺少範圍:" in script
+    assert "history-preset-tip" in script
+    assert "data-history-preset-tip" in script
+    assert "HOVER_DELAY_MS = 100" in script
 
     day = client.get(
         "/api/history/status",
@@ -1124,9 +1306,85 @@ def test_history_check_marks_stale_and_validates_update_limit(
     assert row["status"] in {"stale", "latest"}
     assert row["expected_price_date"] == "2026-12-07"
     assert row["expected_revenue_month"] == "2026-10"
+    if row["status"] == "stale":
+        assert row["missing_end"] == "2026-12-07"
 
     invalid = client.post("/api/history/update", params={"limit": 0})
     assert invalid.status_code == 400
+
+
+def test_history_priority_groups_and_preset_filter(client: TestClient) -> None:
+    payload = client.get("/api/history/status", params={"limit": 1}).json()
+    groups = payload["priority_groups"]
+    assert groups["tw50"]["label"] == "台灣50群組"
+    assert groups["tw50"]["count"] == 50
+    assert groups["barra"]["label"] == "Barra-style 投組"
+    assert groups["barra"]["count"] == 173
+    assert groups["tw50"]["members"]
+
+    tw50 = client.get(
+        "/api/history/status", params={"preset": "tw50", "limit": 100}
+    ).json()
+    assert tw50["preset"] == "tw50"
+    assert tw50["filtered_total"] == 50
+    assert all("tw50" in row["priority_groups"] for row in tw50["rows"])
+
+    barra = client.get(
+        "/api/history/status", params={"preset": "barra", "limit": 200}
+    ).json()
+    assert barra["filtered_total"] == 173
+    assert all("barra" in row["priority_groups"] for row in barra["rows"])
+
+    invalid = client.get("/api/history/status", params={"preset": "nope"})
+    assert invalid.status_code == 400
+
+
+def test_history_missing_range_semantics() -> None:
+    base = {
+        "last_price": "2024-12-31",
+        "last_institutional": "2024-12-31",
+        "last_valuation": "2024-12-31",
+        "last_revenue": "2024-12",
+        "expected_price": "2026-12-24",
+        "expected_revenue": "2026-11",
+        "fallback_price_date": "2024-12-31",
+        "fallback_revenue_month": "2024-12",
+        "history_start": "2011-01-03",
+        "listing_date": "1994-09-05",
+    }
+    assert history_api._missing_range(**base) == ("2025-01-01", "2026-12-24")
+
+    no_data = {
+        **base,
+        "last_price": None,
+        "last_institutional": None,
+        "last_valuation": None,
+        "last_revenue": None,
+        "listing_date": "2021-04-12",
+    }
+    assert history_api._missing_range(**no_data) == ("2021-04-12", "2026-12-24")
+
+    revenue_lag = {
+        **base,
+        "last_price": "2026-11-30",
+        "last_institutional": "2026-11-30",
+        "last_valuation": "2026-11-30",
+        "last_revenue": "2026-09",
+        "expected_price": "2026-11-30",
+        "expected_revenue": "2026-11",
+    }
+    assert history_api._missing_range(**revenue_lag) == ("2026-10-01", "2026-11-30")
+
+    complete = {
+        **base,
+        "last_price": "2024-12-31",
+        "last_institutional": "2024-12-31",
+        "last_valuation": "2024-12-31",
+        "last_revenue": "2024-12",
+        "expected_price": "2024-12-31",
+        "expected_revenue": "2024-12",
+    }
+    assert history_api._missing_range(**complete) == (None, None)
 
 
 def test_pipeline_eta_requires_measured_rate() -> None:

@@ -83,7 +83,7 @@ if [ -z "${GOOGLE_OAUTH_CLIENT_ID:-}" ] || [ -z "${GOOGLE_OAUTH_CLIENT_SECRET:-}
   exit 1
 fi
 
-echo "啟動 SURP × Flow Console..."
+echo "啟動 量化智研 Quant Intelligence Console..."
 : > "$LOG_FILE"
 nohup "$PYTHON" -m src.web.app >>"$LOG_FILE" 2>&1 &
 pid=$!

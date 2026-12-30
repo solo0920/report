@@ -24,14 +24,17 @@ from typing import Any
 import markdown
 import pandas as pd
 import uvicorn
+import yaml
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from src.ai import graph_rag_demo
 from src.config import PROJECT_ROOT, Config, load_config
+from src.export import bi_export
 from src.report import versions
-from src.web import code_editor, history, models, pipeline, risk, stock_report, stocks
+from src.web import bi, code_editor, history, models, pipeline, platform, portfolio, risk, stock_report, stocks
 from src.web.auth import (
     AdminAuth,
     OAuthError,
@@ -622,7 +625,7 @@ def _load_config_or_500() -> Config:
         raise HTTPException(status_code=500, detail=f"設定檔載入失敗：{exc}") from exc
 
 
-app = FastAPI(title="SURP × Flow Research Console", version="0.1.0")
+app = FastAPI(title="量化智研 Quant Intelligence", version="0.1.0")
 app.state.auth = AdminAuth(load_config())
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 _reports_dir = PROJECT_ROOT / "reports"
@@ -842,6 +845,278 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html")
 
 
+_INDICATOR_LABELS: dict[str, str] = {
+    "sma_windows": "SMA",
+    "bollinger": "布林通道",
+    "ema_clouds": "EMA 雲帶",
+    "kd": "KD",
+    "rsi_window": "RSI",
+    "macd": "MACD",
+    "volume_ma_window": "成交量均線",
+    "pivots": "波段高低",
+}
+
+
+def _candidate_count() -> int:
+    path = PROJECT_ROOT / "config" / "full_universe_candidates.csv"
+    if not path.is_file():
+        return 0
+    try:
+        frame = pd.read_csv(path, usecols=["stock_id"])
+    except (OSError, ValueError, pd.errors.ParserError):
+        return 0
+    return int(len(frame))
+
+
+def _history_feature(candidates: int) -> dict[str, Any]:
+    check: dict[str, Any] = {}
+    path = PROJECT_ROOT / ".run" / "history_check.json"
+    if path.is_file():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                check = payload
+        except (OSError, json.JSONDecodeError):
+            check = {}
+    return {
+        "checked_at": check.get("checked_at"),
+        "local_latest": check.get("finmind_local_latest"),
+        "twse_price_date": check.get("twse_price_date"),
+        "tpex_price_date": check.get("tpex_price_date"),
+        "twse_revenue_month": check.get("twse_revenue_month"),
+        "errors": len(check.get("errors") or []),
+        "candidates": candidates,
+    }
+
+
+def _latest_data_version() -> dict[str, Any]:
+    directory = PROJECT_ROOT / "reports" / "data_versions"
+    if not directory.is_dir():
+        return {}
+    for path in sorted(directory.glob("*.json"), reverse=True):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(payload, dict):
+            return payload
+    return {}
+
+
+def _risk_feature() -> dict[str, Any]:
+    path = PROJECT_ROOT / "reports" / "risk_v1" / "summary.json"
+    summary: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(payload, dict):
+                summary = payload
+        except (OSError, json.JSONDecodeError):
+            summary = {}
+    factor = (summary.get("validation") or {}).get("factor") or {}
+    values: dict[str, float | None] = {}
+    for key in ("bias", "lower", "upper"):
+        raw = factor.get(key)
+        values[key] = float(raw) if isinstance(raw, (int, float)) else None
+    bias, lower, upper = values["bias"], values["lower"], values["upper"]
+    passed = (
+        bias is not None
+        and lower is not None
+        and upper is not None
+        and lower <= bias <= upper
+    )
+    return {
+        "factors": len(summary.get("factor_names") or []),
+        "months": summary.get("months"),
+        "mean_obs": summary.get("mean_obs"),
+        "mean_r2": summary.get("mean_r2"),
+        "bias": bias,
+        "lower": lower,
+        "upper": upper,
+        "passed": passed,
+        "shares_available": bool(summary.get("shares_available")),
+        "corporate_actions_available": bool(summary.get("corporate_actions_available")),
+        "start": summary.get("start"),
+        "end": summary.get("end"),
+    }
+
+
+def _feature_summaries(
+    cfg: Config,
+    data: list[dict[str, Any]],
+    pending: list[str],
+    actions: list[dict[str, Any]],
+    research: dict[str, Any],
+) -> dict[str, Any]:
+    """組裝總覽功能卡所需的輕量摘要，不重跑研究或模型。"""
+    candidates = _candidate_count()
+    features: dict[str, Any] = {}
+
+    bundles: list[dict[str, Any]] = []
+    stock_root = PROJECT_ROOT / "reports" / "stock"
+    if stock_root.is_dir():
+        for path in sorted(stock_root.iterdir()):
+            run_path = path / "report_run.json"
+            if not (path.is_dir() and run_path.is_file()):
+                continue
+            try:
+                run = json.loads(run_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(run, dict):
+                bundles.append(
+                    {
+                        "id": path.name,
+                        "stock_id": run.get("stock_id"),
+                        "name": run.get("name"),
+                        "version": run.get("version"),
+                        "generated_at": run.get("generated_at"),
+                        "data_as_of": run.get("data_as_of"),
+                    }
+                )
+    latest_bundle = (
+        max(bundles, key=lambda item: str(item.get("generated_at") or ""))
+        if bundles
+        else None
+    )
+    features["stock"] = {"bundles": len(bundles), "latest": latest_bundle}
+    features["history"] = _history_feature(candidates)
+
+    indicator_cfg = (cfg.raw.get("indicators") or {}) if isinstance(cfg.raw, dict) else {}
+    features["indicators"] = {
+        "count": len(indicator_cfg),
+        "keys": list(indicator_cfg),
+        "labels": [_INDICATOR_LABELS.get(key, key) for key in indicator_cfg],
+    }
+
+    try:
+        specs = stocks.strategy_specs()
+        features["strategies"] = {
+            "total": len(specs),
+            "enabled": sum(1 for spec in specs if spec.enabled),
+            "active": sum(1 for spec in specs if spec.status == "active"),
+            "categories": sorted({spec.category for spec in specs if spec.category}),
+        }
+    except Exception:  # noqa: BLE001 - 單一功能摘要失敗不影響總覽
+        features["strategies"] = {"total": 0, "enabled": 0, "active": 0, "categories": []}
+
+    try:
+        pipeline_view = pipeline.payload()
+        snapshot = pipeline_view.get("snapshot") or {}
+        coverage = pipeline_view.get("coverage") or {}
+        nodes = pipeline_view.get("nodes") or []
+        current = pipeline_view.get("current_run")
+        recent = pipeline_view.get("recent_runs") or []
+        features["pipeline"] = {
+            "generated_at": pipeline_view.get("generated_at"),
+            "snapshot_id": snapshot.get("snapshot_id"),
+            "snapshot_status": snapshot.get("status"),
+            "clean_stocks": coverage.get("clean_full_stocks"),
+            "universe_total": coverage.get("universe_total"),
+            "current_run": (
+                {
+                    "pipeline": current.get("pipeline"),
+                    "step": current.get("current_step"),
+                }
+                if isinstance(current, dict)
+                else None
+            ),
+            "nodes_ok": sum(1 for node in nodes if node.get("status") == "ok"),
+            "nodes_total": len(nodes),
+            "latest_run_at": recent[0].get("started_at") if recent else None,
+        }
+    except Exception:  # noqa: BLE001
+        features["pipeline"] = {
+            "generated_at": None,
+            "snapshot_id": None,
+            "snapshot_status": None,
+            "clean_stocks": None,
+            "universe_total": None,
+            "current_run": None,
+            "nodes_ok": 0,
+            "nodes_total": 0,
+            "latest_run_at": None,
+        }
+
+    model_count = 0
+    models_path = PROJECT_ROOT / "config" / "models.yaml"
+    if models_path.is_file():
+        try:
+            models_raw = yaml.safe_load(models_path.read_text(encoding="utf-8"))
+            if isinstance(models_raw, dict):
+                model_count = len(models_raw.get("models") or [])
+        except (OSError, yaml.YAMLError):
+            model_count = 0
+    version_info = _latest_data_version()
+    gap_review: dict[str, Any] = {}
+    gap_path = PROJECT_ROOT / "reports" / "data_quality" / "gap_review_summary.json"
+    if gap_path.is_file():
+        try:
+            gap_payload = json.loads(gap_path.read_text(encoding="utf-8"))
+            if isinstance(gap_payload, dict):
+                gap_review = gap_payload
+        except (OSError, json.JSONDecodeError):
+            gap_review = {}
+    model_coverage = version_info.get("coverage") or {}
+    features["models"] = {
+        "count": model_count,
+        "snapshot_id": version_info.get("snapshot_id"),
+        "snapshot_status": version_info.get("status"),
+        "model_ready": bool(version_info.get("model_ready")),
+        "open_flags": int((gap_review.get("by_decision") or {}).get("open", 0)),
+        "clean_stocks": model_coverage.get("clean_full_stocks"),
+        "universe_total": model_coverage.get("universe_total"),
+    }
+    features["risk"] = _risk_feature()
+
+    pilot = research.get("pilot") or {}
+    industries = None
+    selected_as_of = None
+    version = research.get("version")
+    if version:
+        stats_path = PROJECT_ROOT / "reports" / str(version) / "tables" / "universe_stats.csv"
+        if stats_path.is_file():
+            try:
+                stats = pd.read_csv(
+                    stats_path,
+                    usecols=lambda name: name in {"industry", "selected_as_of"},
+                )
+                if "industry" in stats.columns:
+                    industries = int(stats["industry"].dropna().nunique())
+                if "selected_as_of" in stats.columns:
+                    values = stats["selected_as_of"].dropna().astype(str)
+                    selected_as_of = max(values) if len(values) else None
+            except (OSError, ValueError, pd.errors.ParserError):
+                pass
+    features["universe"] = {
+        "version": version,
+        "universe": pilot.get("universe"),
+        "current": pilot.get("current"),
+        "delisted": pilot.get("delisted"),
+        "industries": industries,
+        "selected_as_of": selected_as_of,
+        "candidates": candidates,
+    }
+    features["actions"] = {
+        "total": len(actions),
+        "available": sum(1 for item in actions if item.get("available")),
+        "data_files": sum(1 for item in data if item.get("exists")),
+        "data_total": len(data),
+    }
+    features["config"] = {
+        "path": "config/main.yaml",
+        "pending": len(pending),
+        "pending_paths": pending[:5],
+    }
+    features["docs"] = {
+        "count": sum(
+            1 for item in DOCS.values() if (PROJECT_ROOT / item["path"]).is_file()
+        ),
+        "total": len(DOCS),
+    }
+    return features
+
+
 @app.get("/api/overview")
 def overview() -> dict[str, Any]:
     cfg = _load_config_or_500()
@@ -860,6 +1135,7 @@ def overview() -> dict[str, Any]:
     clean_rows = [row for row in data if row["stage"] == "clean"]
     features_ready = any(row["key"] == "events" and row["exists"] for row in data)
     research = _research_block(cfg)
+    features = _feature_summaries(cfg, data, pending, actions, research)
     if research["available"]:
         stage = {"code": "REPORT", "label": "研究報告已產生"}
     elif features_ready:
@@ -875,7 +1151,32 @@ def overview() -> dict[str, Any]:
             "name": cfg.get("project.name"),
             "seed": cfg.get("project.seed"),
             "title": "台股月營收驚喜 × 法人籌碼",
+            "brand": portfolio.BRAND["name"],
             "root": str(PROJECT_ROOT),
+        },
+        "brand": portfolio.BRAND,
+        "portfolio_summary": {
+            "tracks": [
+                {
+                    "id": item["id"],
+                    "title": item["title"],
+                    "subtitle": item["subtitle"],
+                    "tone": item["tone"],
+                    "href": item["href"],
+                }
+                for item in portfolio.TRACKS
+            ],
+            "projects": [
+                {
+                    "id": item["id"],
+                    "name": item["name"],
+                    "kicker": item["kicker"],
+                    "role": item["role"],
+                    "summary": item["summary"],
+                    "tone": item["tone"],
+                }
+                for item in portfolio.PROJECTS
+            ],
         },
         "git": _git_info(),
         "stage": stage,
@@ -892,11 +1193,73 @@ def overview() -> dict[str, Any]:
         "open_questions": open_questions[:6],
         "last_runs": latest,
         "research": research,
+        "features": features,
         "ingest_progress": _ingest_progress(cfg),
         "web": {
             "refresh_seconds": cfg.get("web.refresh_seconds", 2),
         },
     }
+
+
+@app.get("/api/portfolio")
+def portfolio_view() -> dict[str, Any]:
+    """作品集、職能對照與工作方式。"""
+    return portfolio.portfolio_payload()
+
+
+@app.get("/api/platform")
+def platform_view() -> dict[str, Any]:
+    """端到端平台架構、分層與目前證據摘要。"""
+    return platform.platform_payload()
+
+
+@app.get("/api/ai-lab")
+def ai_lab_view() -> dict[str, Any]:
+    """離線 Graph RAG 示範、圖結構與可重算評測。"""
+    return graph_rag_demo.demo_payload()
+
+
+@app.get("/api/ai-lab/search")
+def ai_lab_search(q: str = "", mode: str = "graph", k: int = 3) -> dict[str, Any]:
+    """在離線示範語料上執行 baseline 或 graph 檢索。"""
+    if mode not in {"baseline", "graph"}:
+        raise HTTPException(status_code=400, detail="mode 必須是 baseline 或 graph")
+    if not q.strip():
+        raise HTTPException(status_code=400, detail="請輸入查詢字串")
+    return graph_rag_demo.rank_documents(q.strip(), mode=mode, k=max(1, min(k, 10)))
+
+
+@app.get("/api/ai-lab/graph.cypher")
+def ai_lab_cypher() -> Response:
+    """下載 Neo4j Cypher seed。"""
+    return Response(
+        graph_rag_demo.to_cypher(),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="quant_graph.cypher"'},
+    )
+
+
+@app.get("/api/bi")
+def bi_view() -> dict[str, Any]:
+    """Power BI-ready 星型模型 manifest、表格預覽與量值指南。"""
+    return bi.bi_payload()
+
+
+@app.get("/api/bi/download/{name}")
+def bi_download(name: str) -> FileResponse:
+    """下載單一 BI 匯出表（僅 manifest 白名單）。"""
+    try:
+        path = bi_export.table_path(name)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="找不到 BI 資料表") from exc
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="BI 資料表檔案不存在")
+    return FileResponse(
+        path,
+        media_type="text/csv; charset=utf-8",
+        filename=path.name,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/config")
@@ -1136,7 +1499,7 @@ def run() -> None:
             f"（目前為 {auth.redirect_uri}，預期 http://{host}:{port}/auth/callback）；"
             "否則 Google callback 與 session cookie 會失效。"
         )
-    print(f"SURP × Flow Research Console → http://{host}:{port}")
+    print(f"量化智研 Quant Intelligence → http://{host}:{port}")
     print(
         "Google OAuth："
         + ("已設定" if auth.configured else "未設定（只會顯示登入設定頁，不提供資料）")

@@ -1151,7 +1151,7 @@ def stock_page(code: str, version: str | None = None, embed: bool = False) -> HT
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>{_escape(title)} · SURP × Flow</title>
+  <title>{_escape(title)} · 量化智研 Quant Intelligence</title>
   <link rel="stylesheet" href="/static/styles.css" />
   <link rel="stylesheet" href="/static/stock.css?v=20261210d" />
   <link rel="stylesheet" href="/static/vendor/katex/katex.min.css" />

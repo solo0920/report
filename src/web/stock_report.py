@@ -2003,7 +2003,7 @@ def _section_disclaimer(bundle: _Bundle) -> ReportSection:
 
 def _disclaimer_text() -> str:
     return (
-        "本文件由 SURP × Flow 研究控制台自動產生，僅供研究、教學與資訊整理使用。"
+        "本文件由量化智研 Quant Intelligence 研究控制台自動產生，僅供研究、教學與資訊整理使用。"
         "本文件不構成任何證券之交易要約或投資建議，亦不提供價格預測。"
         "所有數字均可能含缺值、來源差異與還原價誤差；使用者應自行核對原始資料。"
     )

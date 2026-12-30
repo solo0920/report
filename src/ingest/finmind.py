@@ -278,12 +278,14 @@ def download_universe(
     progress_path: Path | None = None,
     limit: int | None = None,
     new_only: bool = False,
+    preserve_order: bool = False,
 ) -> dict[str, dict[str, list[dict[str, Any]]]]:
     """抓取宇宙內每檔股票的所有資料集，並記錄進度。
 
     依 group×industry 分層、優先補代表性不足的層；同層內用固定 seed 隨機。
     `limit` 限制本次新增抓取的股票數（已快取者不計）。`new_only=True` 時只處理
     尚未完整快取的股票，不載入既有快取，供分批抓取使用。
+    `preserve_order=True` 時維持呼叫端給定的順序（例如優先群組），不再重分層。
     """
     ordered = universe.copy()
     client = FinMindClient(cfg)
@@ -295,7 +297,14 @@ def download_universe(
     cached = ordered.loc[ordered["stock_id"].astype(str).isin(cached_ids)]
     seed = int(cfg.get("data.fetch_seed", 20261209))
     rest = _stratified_rest(universe, cached_ids, seed=seed)
-    if new_only:
+    if preserve_order:
+        ordered = universe.copy()
+        if new_only:
+            ordered = ordered.loc[~ordered["stock_id"].astype(str).isin(cached_ids)]
+        target_total = (
+            min(len(ordered), limit) if limit is not None and new_only else len(ordered)
+        )
+    elif new_only:
         ordered = rest
         target_total = min(len(rest), limit) if limit is not None else len(rest)
     else:

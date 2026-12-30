@@ -1,0 +1,16 @@
+# 歷史資料頁的優先更新群組與 tab tooltip 成員。
+# 這些是操作優先順序，不影響研究參數或回測結果。
+groups:
+  - key: tw50
+    label: 台灣50群組
+    kind: top_market_cap
+    market: twse
+    limit: 50
+    description: 依最新官方收盤價 × 已發行股數計算的 TWSE 市值前 50 大。
+    caveat: 非 0050 官方成分股；依本機官方快照動態計算。
+  - key: barra
+    label: Barra-style 投組
+    kind: barra_worked_example
+    path: reports/risk_v1_snapshot_306_complete_g12/worked_example.json
+    model_id: reduced_barra_g12
+    description: Reduced Barra-style 實際代入示例的等權投組成員。

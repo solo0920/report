@@ -130,6 +130,8 @@
 - [x] 歷史資料維護頁：全市場狀態、指定日期覆蓋、TWSE／TPEx OpenAPI 檢查、分批更新
 - [x] 檢查結果卡、缺資料原因 tooltip 與「回補缺資料」快速動作
 - [x] 歷史資料頁以狀態 tabs 整合，tab 顯示數量 badge
+- [x] 歷史資料列顯示缺少範圍（`missing_start`／`missing_end`，`缺少範圍:yyyy/mm/dd ~ yyyy/mm/dd`）
+- [x] 歷史頁優先更新群組：台灣50群組（官方快照市值前 50 代理）與 Barra-style 投組（worked example 173 檔）；tabs hover tooltip 顯示成份股；全站自訂 tooltip 延遲 100ms
 - [x] 更新進度 inline bar／錯誤訊息／續傳；批次可選全部待更新
 - [x] 官方 OpenAPI 快照 collector（TWSE／TPEx 價格、估值、月營收）
 - [x] 官方快照 anchored return 合併、parity 與 conflict 報告
@@ -252,6 +254,21 @@
 - [ ] 模擬面試：對照 SPEC 第 11 節自問自答
 - [ ] 網站截圖更新
 
+## 工具：macOS 選單列 App（2026-12-12）
+- [x] `scripts/reportctl.py` status／start／stop／restart／logs／login／diagnostics（schema 1.0）
+- [x] Web／Demo phase：`healthy`／`starting`／`unhealthy`／`stopped`；啟動窗口內不提前標 healthy
+- [x] Pipeline、資料新鮮度與 demo bundle 狀態列
+- [x] 原生 SwiftUI `MenuBarExtra`；選單列狀態點與 phase 燈號
+- [x] LaunchAgent：`com.report.menubar`（開機常駐）與 `com.report.web`（登入啟動 8787）
+- [x] 建置／安裝腳本，安裝至 `/Applications/ReportMenuBar.app`
+- [x] 文件：`docs/MENUBAR.md`、README 與測試（`tests/test_reportctl.py`）
+
+## 控制台總覽功能儀表板（2026-12-12）
+- [x] 總覽頁依側欄功能重整：研究與分析／資料與策略／治理與操作三組功能卡
+- [x] `/api/overview` 新增 `features` 輕量摘要（個股報告、歷史資料、指標、策略、Pipeline、模型、風險、宇宙、操作台、參數、文件）
+- [x] 功能卡顯示即時狀態、關鍵數字與直接跳轉；保留最新研究圖表、研究管線與待決焦點
+- [x] 測試覆蓋 features payload 與總覽前端結構
+
 ## 已知限制追蹤（對應 `docs/open_questions.md`）
 
 | 編號 | 內容 | 處理階段 |
@@ -264,3 +281,14 @@
 | — | R5／R7 與主版本相同 | R5 N/A；R7 已實作 |
 | — | 無逐檔實際公告日 | D3 |
 | — | 歷史總市值可自算；free float 仍缺 | 階段 3 評估 free float |
+
+## 量化智研品牌與作品集平台（2026-12-25）
+- [x] 網站更名為「量化智研 Quant Intelligence」，側欄改為品牌與能力／研究工作台／治理與操作分組，保留既有研究頁路由
+- [x] 總覽加入品牌 hero、四條職能主線與三個代表作品，保留功能卡、研究快照與待決焦點
+- [x] 作品集頁（`#/portfolio`）與 `/api/portfolio`：Judgment RAG、MIA Workstation、量化智研案例、職能對照、工作方式與產業跨越
+- [x] 平台架構頁（`#/platform`）與 `/api/platform`：六層架構、資料流、BI／AI 證據摘要
+- [x] AI 實驗室（`#/ai-lab`）與 `/api/ai-lab`：離線 Graph RAG（TF-IDF baseline + 1-hop 圖形擴展）、12 題固定題庫 Recall@3／MRR／nDCG@3、Cypher 匯出；不呼叫外部 LLM
+- [x] 資料與 BI 頁（`#/bi`）與 `/api/bi`：Power BI-ready 星型模型（8 表）、manifest、品質檢查、白名單 CSV 下載與 DAX 範例
+- [x] `src/export/bi_export.py` 與 `reports/bi_export/`（生成物，已加入 `.gitignore`）
+- [x] Neo4j Cypher 完整匯出：實體節點、`Chunk` 節點、實體關係、`MENTIONS`、唯一性約束與安全跳脫；`GET /api/ai-lab/graph.cypher`、`src.export.neo4j_export` CLI、`graph_rag_demo --export-cypher PATH`；`reports/neo4j_export/` 為生成物
+- [x] 測試：品牌 shell、portfolio／platform／AI Lab／BI API、Graph RAG 可重算評測與完整 Cypher 匯出；文件：`docs/WEB_SPEC.md` §8、README、AGENTS

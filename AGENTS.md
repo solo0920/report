@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## 專案目標
-台股「月營收意外驚喜（SURP）× 法人籌碼」因子研究，作為買方量化交易研究員求職作品。
+台股「月營收意外驚喜（SURP）× 法人籌碼」因子研究，並以 **量化智研 Quant Intelligence**（Data Architecture · Graph RAG · Decision Intelligence）作為 AI Engineer／Data Architect／BI／Full Stack 求職作品平台；研究硬性規則不因展示層調整。
 
 必讀文件（動工前）：
 - `AGENTS.md`（本文件）：協作與硬性規則
@@ -18,6 +18,7 @@
 - `docs/REPORT_BUNDLE.md`：個股報告凍結 bundle、report_run.json 與 diff
 - `docs/REPORT_RECONCILIATION.md`：報告關鍵數字對帳紀錄
 - `docs/DEMO_AUTHORIZATION_REVIEW.md`：Tier 1 demo 授權複核與殘餘風險
+- `docs/MENUBAR.md`：macOS 選單列 App、reportctl schema 與 phase 語意
 - `docs/RISK_DIAGNOSTICS.md`：資料 ablation、年度 bias、半衰期與樣本分布
 - `docs/MODEL_READINESS.md`：model_ready 量化條件與目前結果
 - `docs/STRUCTURAL_CANDIDATES.md`：預先登記的兩個結構性候選
@@ -66,6 +67,8 @@
 │   └── open_questions.md
 ├── src/
 │   ├── ingest/  clean/  signals/  backtest/  inference/  research/  report/
+│   ├── ai/                    # 離線 Graph RAG 示範與評測（不呼叫外部 LLM）
+│   ├── export/                # Power BI 星型模型與 Neo4j Cypher 匯出（reports/*_export 為生成物）
 │   └── web/                   # 控制台（僅 127.0.0.1）
 ├── tests/
 └── reports/
@@ -119,6 +122,9 @@ uv run ruff check .
 uv run python -m src.report.demo_bundle --version pilot_v1_method --force
 uv run python -m src.web.demo_app        # Tier 1 Demo 127.0.0.1:8788
 uv run python -m src.web.app             # 前景啟動控制台（除錯用）
+uv run python -m src.export.bi_export    # 重建 Power BI 星型模型匯出
+uv run python -m src.export.neo4j_export # 匯出完整 Neo4j Cypher（實體、chunks、MENTIONS）
+uv run python -m src.ai.graph_rag_demo   # 重算 Graph RAG 示範評測
 uv run python -m src.ingest.full_universe --limit 20
 uv run python -m src.research.full      # 一鍵重跑（快取優先）
 uv run python -m src.ingest.run

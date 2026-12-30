@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date as date_cls
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 from src.config import PROJECT_ROOT, Config, load_config
+from src.data.priority_groups import priority_groups as load_priority_groups
 
 router = APIRouter()
 
@@ -128,11 +129,42 @@ def _table(name: str) -> pd.DataFrame:
     return _read_parquet(str(path), path.stat().st_mtime_ns)
 
 
+def _holdout_table(name: str) -> pd.DataFrame:
+    """維護頁顯示 2025–2026 已同步資料；僅作 freshness 判斷，不進研究。"""
+    from src.data.holdout import holdout_dir
+
+    path = holdout_dir() / "clean_full" / f"{name}.parquet"
+    if not path.is_file():
+        return pd.DataFrame()
+    return _read_parquet(str(path), path.stat().st_mtime_ns)
+
+
 def _latest_by_stock(frame: pd.DataFrame, column: str) -> dict[str, Any]:
     if frame.empty or "stock_id" not in frame.columns or column not in frame.columns:
         return {}
     values = frame.groupby("stock_id")[column].max()
     return {str(key): value for key, value in values.items()}
+
+
+def _latest_with_holdout(name: str, column: str) -> dict[str, Any]:
+    values = _latest_by_stock(_table(name), column)
+    for key, value in _latest_by_stock(_holdout_table(name), column).items():
+        if key not in values or pd.isna(values[key]):
+            values[key] = value
+        elif not pd.isna(value) and pd.Timestamp(value) > pd.Timestamp(values[key]):
+            values[key] = value
+    return values
+
+
+def _row_bounds(name: str, column: str) -> tuple[Any, Any]:
+    bounds: list[Any] = []
+    for frame in (_table(name), _holdout_table(name)):
+        if frame.empty or column not in frame.columns:
+            continue
+        bounds.extend([frame[column].min(), frame[column].max()])
+    if not bounds:
+        return None, None
+    return min(bounds), max(bounds)
 
 
 def _iso_date(value: Any) -> str | None:
@@ -151,6 +183,125 @@ def _iso_month(value: Any) -> str | None:
         return pd.Timestamp(value).strftime("%Y-%m")
     except (TypeError, ValueError):
         return None
+
+
+def _next_day(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        return (date_cls.fromisoformat(value) + timedelta(days=1)).isoformat()
+    except ValueError:
+        return None
+
+
+def _month_end(month_text: str | None) -> str | None:
+    if not month_text:
+        return None
+    try:
+        return pd.Period(month_text, freq="M").end_time.date().isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _next_month_start(month_text: str | None) -> str | None:
+    if not month_text:
+        return None
+    try:
+        return (pd.Period(month_text, freq="M") + 1).start_time.date().isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _coverage_start(history_start: str | None, listing_date: str | None) -> str | None:
+    values = [value for value in (history_start, listing_date) if value]
+    return max(values) if values else None
+
+
+def _missing_range(
+    *,
+    last_price: str | None,
+    last_institutional: str | None,
+    last_valuation: str | None,
+    last_revenue: str | None,
+    expected_price: str | None,
+    expected_revenue: str | None,
+    fallback_price_date: str | None,
+    fallback_revenue_month: str | None,
+    history_start: str | None,
+    listing_date: str | None,
+    delisting_date: str | None = None,
+) -> tuple[str | None, str | None]:
+    """計算個股最早缺漏日與最晚應有資料日；區間以本地資料涵蓋期為上限。"""
+    start_floor = _coverage_start(history_start, listing_date)
+    if delisting_date:
+        price_end = delisting_date
+        revenue_month = delisting_date[:7]
+        revenue_end = min(_month_end(revenue_month) or delisting_date, delisting_date)
+    else:
+        price_end = expected_price or fallback_price_date
+        revenue_month = expected_revenue or fallback_revenue_month
+        revenue_end = _month_end(revenue_month) or fallback_price_date
+
+    starts: list[str] = []
+    ends: list[str] = []
+
+    def add_price_gap(last: str | None) -> None:
+        if not price_end:
+            return
+        if not last:
+            start = start_floor
+        elif last < price_end:
+            start = _next_day(last)
+        else:
+            return
+        if start and start <= price_end:
+            starts.append(start)
+            ends.append(price_end)
+
+    add_price_gap(last_price)
+    add_price_gap(last_institutional)
+    add_price_gap(last_valuation)
+
+    if revenue_month and revenue_end:
+        if not last_revenue:
+            rev_start = start_floor
+        elif last_revenue < revenue_month:
+            rev_start = _next_month_start(last_revenue)
+        else:
+            rev_start = None
+        if rev_start and rev_start <= revenue_end:
+            starts.append(rev_start)
+            ends.append(revenue_end)
+
+    if not starts or not ends:
+        return None, None
+    start = min(starts)
+    end = max(ends)
+    if start > end:
+        return None, None
+    return start, end
+
+
+def _listing_dates() -> dict[str, str]:
+    """個股上市日：優先官方 company_profile，其次 clean security_master。"""
+    result: dict[str, str] = {}
+    master = _table("security_master")
+    if not master.empty and {"stock_id", "listing_date"} <= set(master.columns):
+        for row in master[["stock_id", "listing_date"]].itertuples(index=False):
+            value = _iso_date(row.listing_date)
+            if value:
+                result[str(row.stock_id)] = value
+    profile_path = (
+        PROJECT_ROOT / "data" / "official" / "company_profile" / "twse_listed.parquet"
+    )
+    if profile_path.is_file():
+        profile = _read_parquet(str(profile_path), profile_path.stat().st_mtime_ns)
+        if {"stock_id", "listing_date"} <= set(profile.columns):
+            for row in profile[["stock_id", "listing_date"]].itertuples(index=False):
+                value = _iso_date(row.listing_date)
+                if value:
+                    result[str(row.stock_id)] = value
+    return result
 
 
 def _cached_ids(cfg: Config) -> dict[str, set[str]]:
@@ -208,9 +359,8 @@ def _source_check() -> dict[str, Any]:
             except Exception as exc:  # noqa: BLE001 - 單一來源失敗不中斷其他來源
                 result["errors"].append(f"{label}：{exc}")
 
-    prices = _table("daily_prices")
-    local_latest = _iso_date(prices["date"].max()) if not prices.empty else None
-    result["finmind_local_latest"] = local_latest
+    _, price_max = _row_bounds("daily_prices", "date")
+    result["finmind_local_latest"] = _iso_date(price_max)
     _save_check(result)
     return result
 
@@ -271,17 +421,20 @@ def _coverage_sets(day_text: str) -> dict[str, set[str]]:
     day = pd.Timestamp(day_text).normalize()
     month = pd.Timestamp(day_text).to_period("M").to_timestamp()
 
-    def ids(frame: pd.DataFrame, column: str, value: Any) -> set[str]:
-        if frame.empty or column not in frame or "stock_id" not in frame:
-            return set()
-        subset = frame.loc[frame[column] == value, "stock_id"]
-        return {str(item) for item in subset}
+    def ids(name: str, column: str, value: Any) -> set[str]:
+        result: set[str] = set()
+        for frame in (_table(name), _holdout_table(name)):
+            if frame.empty or column not in frame or "stock_id" not in frame:
+                continue
+            subset = frame.loc[frame[column] == value, "stock_id"]
+            result |= {str(item) for item in subset}
+        return result
 
     return {
-        "price": ids(_table("daily_prices"), "date", day),
-        "institutional": ids(_table("institutional_flows"), "date", day),
-        "valuation": ids(_table("daily_valuation"), "date", day),
-        "revenue": ids(_table("monthly_revenue"), "revenue_month", month),
+        "price": ids("daily_prices", "date", day),
+        "institutional": ids("institutional_flows", "date", day),
+        "valuation": ids("daily_valuation", "date", day),
+        "revenue": ids("monthly_revenue", "revenue_month", month),
     }
 
 
@@ -303,11 +456,21 @@ def _build_rows(check: dict[str, Any]) -> list[dict[str, Any]]:
     cached = _cached_ids(cfg)
     complete_cached = set.intersection(*(cached[key] for key in DATASETS)) if cached else set()
 
-    last_price = _latest_by_stock(_table("daily_prices"), "date")
-    last_inst = _latest_by_stock(_table("institutional_flows"), "date")
-    last_val = _latest_by_stock(_table("daily_valuation"), "date")
-    last_rev = _latest_by_stock(_table("monthly_revenue"), "revenue_month")
+    last_price = _latest_with_holdout("daily_prices", "date")
+    last_inst = _latest_with_holdout("institutional_flows", "date")
+    last_val = _latest_with_holdout("daily_valuation", "date")
+    last_rev = _latest_with_holdout("monthly_revenue", "revenue_month")
     expected_rev = check.get("twse_revenue_month")
+    price_min, price_max = _row_bounds("daily_prices", "date")
+    revenue_min, revenue_max = _row_bounds("monthly_revenue", "revenue_month")
+    history_start = _iso_date(price_min)
+    fallback_price_date = _iso_date(price_max)
+    fallback_revenue_month = _iso_month(revenue_max)
+    listing_dates = _listing_dates()
+    group_memberships = {
+        key: {str(member["stock_id"]) for member in group.get("members", [])}
+        for key, group in load_priority_groups().items()
+    }
 
     rows: list[dict[str, Any]] = []
     for item in roster.itertuples(index=False):
@@ -347,6 +510,24 @@ def _build_rows(check: dict[str, Any]) -> list[dict[str, Any]]:
         else:
             status = "latest"
 
+        listing = listing_dates.get(stock_id)
+        if status in {"latest", "delisted", "unknown"}:
+            missing_start = missing_end = None
+        else:
+            missing_start, missing_end = _missing_range(
+                last_price=price,
+                last_institutional=inst,
+                last_valuation=valuation,
+                last_revenue=revenue,
+                expected_price=expected,
+                expected_revenue=expected_rev,
+                fallback_price_date=fallback_price_date,
+                fallback_revenue_month=fallback_revenue_month,
+                history_start=history_start,
+                listing_date=listing,
+                delisting_date=delisting if group == "delisted" else None,
+            )
+
         rows.append(
             {
                 "stock_id": stock_id,
@@ -354,6 +535,7 @@ def _build_rows(check: dict[str, Any]) -> list[dict[str, Any]]:
                 "industry": str(item.industry or ""),
                 "market": market,
                 "group": group,
+                "listing_date": listing,
                 "delisting_date": delisting,
                 "status": status,
                 "status_group": _status_group(status),
@@ -367,6 +549,11 @@ def _build_rows(check: dict[str, Any]) -> list[dict[str, Any]]:
                 "financial_cache": financial,
                 "expected_price_date": expected,
                 "expected_revenue_month": expected_rev,
+                "missing_start": missing_start,
+                "missing_end": missing_end,
+                "priority_groups": [
+                    key for key, members in group_memberships.items() if stock_id in members
+                ],
             }
         )
     return rows
@@ -379,6 +566,7 @@ def _filter_rows(
     market: str,
     group: str,
     status: str,
+    preset: str = "all",
 ) -> list[dict[str, Any]]:
     text = query.strip().lower()
     filtered: list[dict[str, Any]] = []
@@ -391,8 +579,42 @@ def _filter_rows(
             continue
         if status != "all" and row["status_group"] != status:
             continue
+        if preset != "all" and preset not in row.get("priority_groups", []):
+            continue
         filtered.append(row)
     return filtered
+
+
+def _priority_group_payload(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """補上成份股名稱與狀態，供 history tabs 的 hover tooltip 使用。"""
+    by_id = {row["stock_id"]: row for row in rows}
+    result: dict[str, dict[str, Any]] = {}
+    for key, group in load_priority_groups().items():
+        members: list[dict[str, Any]] = []
+        for member in group.get("members", []):
+            stock_id = str(member.get("stock_id") or "")
+            if not stock_id:
+                continue
+            row = by_id.get(stock_id)
+            members.append(
+                {
+                    "stock_id": stock_id,
+                    "name": str((row or member).get("name") or ""),
+                    "status": (row or {}).get("status"),
+                    "status_label": (row or {}).get("status_label"),
+                }
+            )
+        result[key] = {
+            "key": key,
+            "label": group.get("label") or key,
+            "description": group.get("description") or "",
+            "caveat": group.get("caveat") or "",
+            "as_of": group.get("as_of"),
+            "source": group.get("source") or "",
+            "count": len(members),
+            "members": members,
+        }
+    return result
 
 
 def _summary(rows: list[dict[str, Any]]) -> dict[str, int]:
@@ -410,6 +632,7 @@ def history_status(
     market: str = "all",
     group: str = "all",
     status: str = "all",
+    preset: str = "all",
     day: str | None = None,
     coverage: str = "all",
     sort: str = "priority",
@@ -427,6 +650,9 @@ def history_status(
         raise HTTPException(status_code=400, detail="未知股票狀態")
     if status not in {"all", "latest", "stale", "missing", "unknown"}:
         raise HTTPException(status_code=400, detail="未知資料狀態")
+    group_payload = load_priority_groups()
+    if preset != "all" and preset not in group_payload:
+        raise HTTPException(status_code=400, detail="未知優先群組")
     if coverage not in {"all", "complete", "partial", "none"}:
         raise HTTPException(status_code=400, detail="未知覆蓋狀態")
     if day:
@@ -437,7 +663,14 @@ def history_status(
 
     check = _load_check()
     all_rows = _build_rows(check)
-    rows = _filter_rows(all_rows, query=query, market=market, group=group, status=status)
+    rows = _filter_rows(
+        all_rows,
+        query=query,
+        market=market,
+        group=group,
+        status=status,
+        preset=preset,
+    )
 
     coverage_sets: dict[str, set[str]] | None = None
     if day:
@@ -476,9 +709,9 @@ def history_status(
     else:
         message = None
     local_latest = check.get("finmind_local_latest")
-    prices = _table("daily_prices")
-    if not prices.empty:
-        local_latest = _iso_date(prices["date"].max())
+    _, price_max = _row_bounds("daily_prices", "date")
+    if price_max is not None:
+        local_latest = _iso_date(price_max)
     return {
         "checked_at": check.get("checked_at"),
         "sources": {
@@ -495,6 +728,8 @@ def history_status(
         "limit": limit,
         "day": day,
         "coverage": coverage if day else "all",
+        "preset": preset,
+        "priority_groups": _priority_group_payload(all_rows),
         "message": message,
         "rows": page,
     }

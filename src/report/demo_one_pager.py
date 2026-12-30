@@ -157,7 +157,7 @@ def build_payload(code: str, version: str, as_of: str | None = None) -> dict[str
             "not_investment_advice": True,
         },
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "source_note": "衍生量來自本機 SURP × Flow 研究管線；不含原始價格、營收金額或法人張數。",
+        "source_note": "衍生量來自本機量化智研 Quant Intelligence 研究管線；不含原始價格、營收金額或法人張數。",
     }
 
 
@@ -262,7 +262,7 @@ def render_pdf(payload: dict[str, Any]) -> bytes:
     boundary = payload.get("data_boundary") or {}
     story: list[Any] = [
         Spacer(1, 8 * mm),
-        Paragraph("SURP × FLOW · DEMO RESEARCH CARD", styles["kicker"]),
+        Paragraph("QUANT INTELLIGENCE · DEMO RESEARCH CARD", styles["kicker"]),
         Paragraph(f"{payload.get('stock_id')} {payload.get('name')}", styles["title"]),
         Paragraph(
             f"{payload.get('industry')} · {payload.get('market')} · Tier 1（衍生結果）",
@@ -297,7 +297,7 @@ def render_pdf(payload: dict[str, Any]) -> bytes:
         topMargin=10 * mm,
         bottomMargin=10 * mm,
         title=f"{payload.get('stock_id')} {payload.get('name')} demo research card",
-        author="SURP × Flow",
+        author="量化智研 Quant Intelligence",
     )
 
     def decorate(canvas: Any, document: Any) -> None:

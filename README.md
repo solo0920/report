@@ -1,8 +1,15 @@
-# 台股月營收意外驚喜（SURP）× 法人籌碼
+# 量化智研 Quant Intelligence
+
+**Data Architecture · Graph RAG · Decision Intelligence**
 
 以台股月營收公告為事件，研究標準化營收驚喜（SURP）在控制規模、價值、動能與短期反轉後，
 是否仍有獨立超額報酬；並檢驗外資、投信籌碼的增量資訊，以及扣除交易成本後的可交易性。
 負面結果同樣是有效結論。
+
+本專案同時作為 AI Engineer／Data Architect／BI／Full Stack 作品集平台：以三個真實專案
+（Judgment RAG、MIA Workstation、量化智研）對照職能，提供可重算的 Graph RAG 評測、
+Neo4j Cypher 匯出，以及 Power BI-ready 星型模型匯出。所有數字由程式計算，未通過驗收的
+模型與未完成項目均如實標示。
 
 - 完整規格：[docs/SPEC.md](docs/SPEC.md)
 - 資料來源與 pilot 宇宙：[docs/DATA_SOURCES.md](docs/DATA_SOURCES.md)
@@ -11,6 +18,7 @@
 - 資料條款與 demo 分級：[docs/DATA_TERMS.md](docs/DATA_TERMS.md)
 - Demo 模式：[docs/DEMO_MODE_SPEC.md](docs/DEMO_MODE_SPEC.md)
 - 個股檔案頁：[docs/STOCK_PROFILE_SPEC.md](docs/STOCK_PROFILE_SPEC.md)
+- macOS 選單列 App：[docs/MENUBAR.md](docs/MENUBAR.md)
 - 交易策略庫：[docs/STRATEGY_LIBRARY.md](docs/STRATEGY_LIBRARY.md)
 - 回測引擎架構評估：[docs/BACKTEST_ENGINE_EVALUATION.md](docs/BACKTEST_ENGINE_EVALUATION.md)
 - Barra-style 風險模型評估：[docs/BARRA_RISK_MODEL_EVALUATION.md](docs/BARRA_RISK_MODEL_EVALUATION.md)
@@ -40,8 +48,10 @@
 | 交易成本、ADV 部位上限、容量敏感度 | ✅ |
 | R1–R8 穩健性 | ✅ R1–R4、R6–R8 已實作；R5 無公告日標 N/A；R8 與主版本相同（無資訊量） |
 | 報告、圖表、summary JSON | ✅ |
-| 本機網站控制台（FastAPI + 無 build 前端） | ✅ |
+| 本機網站控制台（FastAPI + 無 build 前端） | ✅ 量化智研品牌、作品集／平台架構／AI 實驗室／資料與 BI 頁 |
 | 宇宙瀏覽頁（版本化、Q5 貢獻、CSV 匯出） | ✅ |
+| Graph RAG 離線示範與評測 | ✅ 固定題庫、baseline vs 1-hop graph、Recall@3／MRR／nDCG@3、完整 Cypher 匯出（chunks／MENTIONS／約束） |
+| Power BI 星型模型匯出 | ✅ `reports/bi_export/`：8 張表、manifest、checksum 與品質檢查 |
 | Pilot v0 凍結 | ✅ `reports/pilot_v0/` + `MANIFEST.md` + tag `pilot-v0` |
 | 方法修正版 pilot_v1_method | ✅ `reports/pilot_v1_method/` + `MANIFEST.md` + tag `pilot-v1-method` |
 | 本機個股頁（Tier 0） | ✅ 基本分析、技術分析（Lightweight Charts）、近期事件、研究脈絡；探索背景抓取待做 |
@@ -90,7 +100,11 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 
 控制台功能：
 
-- **總覽**：研究階段、待決問題、資料檔案、最近測試、研究快照。
+- **總覽**：量化智研品牌區、四條職能主線、代表作品，以及研究階段、待決問題、資料與功能狀態。
+- **作品集**：Judgment RAG／MIA Workstation／量化智研三個案例、職能對照、產業跨越與工作方式。
+- **平台架構**：從資料源、湖倉、資料契約、分析、AI 到交付的六層架構與資料流。
+- **AI 實驗室**：離線 Graph RAG 沙盒（baseline vs 1-hop graph）、固定題庫評測與完整 Neo4j Cypher 下載（實體、Chunk、MENTIONS、唯一性約束）；不呼叫外部 LLM。
+- **資料與 BI**：Power BI-ready 星型模型、manifest／品質檢查、表格預覽與 CSV 下載、DAX 範例量值。
 - **研究報告**：版本選擇、績效、五分組、IC、雙重排序、事件時間、分環境、穩健性、容量、個股覆盤。
 - **個股分析**：搜尋／快速選股、技術分析（預設）、基本資料、財務分析（估值／DuPont／會計比率）、近期事件、研究脈絡（需管理者登入）。
 - **歷史資料**：全市場 2,218 檔的日行情／法人／估值／月營收／財報狀態、指定日期覆蓋查詢、官方 OpenAPI 最新日期檢查與分批更新。
@@ -106,6 +120,31 @@ Client secret 只從 `.env` 或環境變數讀取，不寫入 git。
 - **任務與文件**：解析 TASKS.md、瀏覽 SPEC／AGENTS／開放問題。
 
 網站只綁定 `127.0.0.1`；所有可執行指令都在程式內以白名單定義，不接受任意 shell。
+
+### Power BI 匯出
+
+```bash
+uv run python -m src.export.bi_export
+# 重建 reports/bi_export/（CSV + manifest.json；預設研究期間 2013–2024，holdout 不匯出）
+```
+
+`manifest.json` 記錄每張表的 schema、主鍵、列數、checksum 與品質檢查；控制台「資料與 BI」頁
+提供同一份資料的預覽、白名單 CSV 下載與 Power BI 載入步驟、DAX 範例。`reports/bi_export/`
+屬於可由資料重建的本機生成物，不納入版控。
+
+### Neo4j Cypher 匯出
+
+```bash
+uv run python -m src.export.neo4j_export
+# 產生 reports/neo4j_export/quant_graph.cypher（可用 --output-dir／--filename 指定）
+uv run python -m src.ai.graph_rag_demo --export-cypher reports/neo4j_export/quant_graph.cypher
+```
+
+匯出內容包含 25 個實體節點（Project／Capability／DataAsset／Domain／Role／Stack）、14 個
+`Chunk` 節點、49 條實體關係、74 條 `Chunk-[:MENTIONS]->實體` 關係與唯一性約束，全部使用
+`MERGE` 可重跑。可在 Neo4j Browser 貼上執行，或 `cypher-shell -f quant_graph.cypher`。
+控制台 AI 實驗室也提供同內容的「下載 Neo4j Cypher」按鈕；`reports/neo4j_export/` 為生成物，
+不納入版控。
 
 個股頁（需管理者登入）：
 
@@ -127,6 +166,33 @@ http://127.0.0.1:8787/stocks/2330
 ![研究報告頁](docs/console_report.png)
 
 ![宇宙瀏覽頁](docs/console_universe.png)
+
+## macOS 選單列 App（Menu Bar）
+
+原生 SwiftUI `MenuBarExtra` 常駐選單列，顯示 Web（8787）、Demo（8788）、Pipeline、
+資料新鮮度與 demo bundle 狀態；服務啟動中會顯示 `starting`（橘燈），而不是提前
+標成 healthy。提供 Open Console、Restart Web、View Logs、Copy Diagnostics、
+Launch at login 與 Start Web at login。
+
+```bash
+bash scripts/deploy_report_menubar_macos.sh
+# 安裝到 /Applications/ReportMenuBar.app；不可寫時退回 ~/Applications
+
+bash scripts/deploy_report_menubar_macos.sh --status
+bash scripts/deploy_report_menubar_macos.sh --uninstall
+```
+
+底層狀態與生命週期由 `scripts/reportctl.py` 提供（JSON schema 1.0）：
+
+```bash
+./reportctl status --json
+./reportctl restart web --json --wait
+./reportctl logs --service web --tail 200
+./reportctl diagnostics --json
+./reportctl login web on       # 下次登入自動啟動 8787
+```
+
+詳細欄位、phase 語意與 LaunchAgent 分工見 [docs/MENUBAR.md](docs/MENUBAR.md)。
 
 ## Tier 1 Demo（8788）
 
@@ -296,6 +362,8 @@ reports/
 │   ├── research/             # 報酬、統計、圖表、報告 runner、宇宙統計
 │   ├── inference/            # CLI：run_main / run_robust
 │   ├── report/               # 結果版本管理
+│   ├── ai/                   # 離線 Graph RAG 示範與評測
+│   ├── export/               # Power BI 星型模型與 Neo4j Cypher 匯出
 │   ├── web/                  # FastAPI 控制台與前端
 │   ├── config.py             # 設定載入、未決參數檢查
 │   └── schemas.py            # 每張表的欄位／型別／主鍵檢查

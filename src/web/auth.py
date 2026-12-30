@@ -511,7 +511,7 @@ def render_login_page(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>管理者登入 · SURP × Flow</title>
+  <title>管理者登入 · 量化智研 Quant Intelligence</title>
   <style>
     :root {{ color-scheme: dark; }}
     * {{ box-sizing: border-box; }}
@@ -556,7 +556,7 @@ def render_login_page(
 </head>
 <body>
   <main class="card">
-    <div class="brand">SURP × FLOW · LOCAL CONSOLE</div>
+    <div class="brand">QUANT INTELLIGENCE · 量化智研 · LOCAL CONSOLE</div>
     <h1>管理者登入</h1>
     <p>完整資料、原始線圖與報告生成只允許授權管理者使用。Demo 訪客不會經過這個入口。</p>
     {body}

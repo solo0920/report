@@ -7,7 +7,23 @@
   const PAGES = {
     overview: {
       title: "總覽",
-      eyebrow: "RESEARCH CONTROL ROOM",
+      eyebrow: "QUANT INTELLIGENCE · OVERVIEW",
+    },
+    portfolio: {
+      title: "作品集",
+      eyebrow: "PORTFOLIO · AI ENGINEER / DATA ARCHITECT / FULL STACK",
+    },
+    platform: {
+      title: "平台架構",
+      eyebrow: "END-TO-END ARCHITECTURE · DATA → KNOWLEDGE → AI → BI",
+    },
+    "ai-lab": {
+      title: "AI 實驗室",
+      eyebrow: "GENAI · GRAPH RAG · AGENT · EVALUATION",
+    },
+    bi: {
+      title: "資料與 BI",
+      eyebrow: "DATA MART · POWER BI · METRIC LAYER",
     },
     research: {
       title: "研究報告",
@@ -106,10 +122,17 @@
     delisted_missing: "下市無資料",
   };
   const HISTORY_GROUP_LABELS = { latest: "最新", stale: "待更新", missing: "缺資料", unknown: "未檢查" };
+  const HOVER_DELAY_MS = 100;
 
   const state = {
     page: "overview",
     overview: null,
+    portfolio: null,
+    platform: null,
+    aiLab: null,
+    aiLabResult: null,
+    aiLabResultMode: null,
+    bi: null,
     research: null,
     researchVersion: null,
     reportOptions: null,
@@ -130,6 +153,7 @@
     historyMarket: "all",
     historyGroup: "all",
     historyStatus: "all",
+    historyPreset: "all",
     historyDay: "",
     historyCoverage: "all",
     historySort: "priority",
@@ -372,6 +396,18 @@
       }
       if (page === "overview") {
         renderOverview();
+      } else if (page === "portfolio") {
+        if (!state.portfolio || force) state.portfolio = await api("/api/portfolio");
+        renderPortfolio();
+      } else if (page === "platform") {
+        if (!state.platform || force) state.platform = await api("/api/platform");
+        renderPlatform();
+      } else if (page === "ai-lab") {
+        if (!state.aiLab || force) state.aiLab = await api("/api/ai-lab");
+        renderAiLab();
+      } else if (page === "bi") {
+        if (!state.bi || force) state.bi = await api("/api/bi");
+        renderBi();
       } else if (page === "research") {
         if (!state.research || force) {
           const query = state.researchVersion ? `?version=${encodeURIComponent(state.researchVersion)}` : "";
@@ -442,26 +478,364 @@
     $("#quick-test").disabled = Boolean(state.runs?.active);
   }
 
-  function renderOverview() {    const overview = state.overview;
+  const FEATURE_ICONS = {
+    research: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-7"/>',
+    stock: '<path d="M5 4v16"/><path d="M5 19h15"/><path d="M8 15l3-4 3 2 5-6"/><circle cx="8" cy="15" r="1"/><circle cx="11" cy="11" r="1"/><circle cx="14" cy="13" r="1"/><circle cx="19" cy="7" r="1"/>',
+    history: '<ellipse cx="12" cy="5.5" rx="7" ry="3"/><path d="M5 5.5v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/><path d="M5 11.5v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/><path d="M9 17.5h.01M12 18h.01"/>',
+    indicators: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 16l3-5 3 2 4-7"/><path d="M17 6h3v3"/>',
+    strategies: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/><circle cx="19" cy="18" r="2"/>',
+    pipeline: '<path d="M4 6h6v4H4z"/><path d="M14 6h6v4h-6z"/><path d="M4 16h6v4H4z"/><path d="M14 16h6v4h-6z"/><path d="M10 8h4"/><path d="M7 10v6"/><path d="M17 10v6"/>',
+    models: '<path d="M12 3l8 4-8 4-8-4 8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/>',
+    risk: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l3-3 3 2 4-6"/><path d="M17 8h3v3"/>',
+    universe: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+    actions: '<circle cx="12" cy="12" r="8.5"/><path d="M10 8.7l5.2 3.3-5.2 3.3z"/>',
+    config: '<path d="M4 7h9"/><path d="M17 7h3"/><circle cx="15" cy="7" r="2"/><path d="M4 17h3"/><path d="M11 17h9"/><circle cx="9" cy="17" r="2"/>',
+    decisions: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.3a2.3 2.3 0 1 1 3.5 2c-.8.5-1.3.9-1.3 1.9"/><circle cx="12" cy="16.8" r=".7" fill="currentColor" stroke="none"/>',
+    tasks: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12.5l2.5 2.5L16 9"/>',
+    docs: '<path d="M7 3.5h7l4 4V20a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><path d="M14 3.5V8h4"/><path d="M9 12h6"/><path d="M9 15.5h6"/><path d="M9 19h4"/>',
+  };
+
+  const runStatusLabel = (status) =>
+    ({ succeeded: "成功", failed: "失敗", running: "執行中", queued: "排隊中", cancelled: "已取消" }[status] || status || "未知");
+
+  function featureCard({
+    key,
+    title,
+    eyebrow,
+    status,
+    statusClass = "",
+    tone = "",
+    metric,
+    metricSub,
+    desc,
+    facts = [],
+    chips = [],
+    progress = null,
+    actions = "",
+  }) {
+    const pctValue = progress === null ? null : Math.max(0, Math.min(100, Number(progress) || 0));
+    return `
+      <article class="feature-card ${tone ? `tone-${tone}` : ""}" data-feature="${esc(key)}">
+        <div class="feature-card-head">
+          <span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true">${FEATURE_ICONS[key] || ""}</svg></span>
+          <div class="feature-title">
+            <strong>${esc(title)}</strong>
+            <span>${esc(eyebrow)}</span>
+          </div>
+          <span class="pill ${esc(statusClass)}">${esc(status)}</span>
+        </div>
+        ${metric !== undefined ? `<div class="feature-metric">${esc(metric)}${metricSub ? `<small>${esc(metricSub)}</small>` : ""}</div>` : ""}
+        ${desc ? `<p class="feature-desc">${esc(desc)}</p>` : ""}
+        ${facts.length ? `<dl class="feature-facts">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>` : ""}
+        ${chips.length ? `<div class="feature-chips">${chips.map((chip) => `<span>${esc(chip)}</span>`).join("")}</div>` : ""}
+        ${pctValue !== null ? `<div class="feature-progress" role="progressbar" aria-valuenow="${pctValue}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pctValue}%"></span></div>` : ""}
+        <div class="feature-foot">${actions}</div>
+      </article>`;
+  }
+
+  function renderOverview() {
+    const overview = state.overview;
     if (!overview) return;
     const root = pageRoot("overview");
+    const features = overview.features || {};
+    const research = overview.research || {};
+    const reportReady = Boolean(research.available);
+    const headline = research.headline || {};
+    const pilot = research.pilot || {};
     const decisions = overview.decisions || {};
     const tasks = overview.tasks || {};
     const data = overview.data || [];
     const clean = data.filter((item) => item.stage === "clean");
     const cleanReady = clean.filter((item) => item.exists).length;
     const testRun = overview.last_runs?.tests;
-    const research = overview.research;
-    const headline = research?.headline;
     const ingest = overview.ingest_progress;
-    const ingestLabel = ingest ? `${ingest.completed}/${ingest.total} 檔` : "—";
     const openBlocking = (overview.open_questions || []).filter((q) => ["OPEN", "DEFAULT"].includes(q.status));
-    const reportReady = Boolean(research?.available);
     const stageDone = ["REPORT", "FEATURES", "CLEAN"].includes(overview.stage?.code);
-    const researchBase = reportReady ? `/reports/${research.version}` : "";
+    const researchBase = reportReady ? `/reports/${encodeURIComponent(research.version)}` : "";
+
+    const researchCard = featureCard({
+      key: "research",
+      title: "研究報告",
+      eyebrow: "PILOT RESULTS · 2013–2024",
+      status: reportReady ? "已產生" : "待執行",
+      statusClass: reportReady ? "ok" : "open",
+      tone: reportReady ? ((headline.long_short_net_ann || 0) >= 0 ? "teal" : "red") : "amber",
+      metric: reportReady ? pct(headline.long_short_net_ann, 1, true) : "—",
+      metricSub: "多空淨年化 · 扣成本",
+      desc: reportReady
+        ? `${research.version} · ${headline.n_months ?? "—"} 個月 · ${pilot.universe ?? "—"} 檔 Pilot`
+        : "尚未產生研究報告與 summary",
+      facts: reportReady ? [
+        ["多空 Sharpe", num(headline.long_short_sharpe, 2, true)],
+        ["樣本外 Sharpe", num(headline.out_sample_sharpe, 2, true)],
+        ["IC 均值／ICIR", `${num(headline.ic_mean, 3, true)}／${num(headline.icir, 2, true)}`],
+      ] : [],
+      actions: `<span class="feature-links">${reportReady ? `<a class="link-btn" href="${esc(research.report_url || "#/research")}" target="_blank" rel="noreferrer">報告原文 ↗</a>` : ""}<button class="link-btn" data-goto="research">開啟研究報告 →</button></span>`,
+    });
+
+    const stock = features.stock || {};
+    const latestStock = stock.latest;
+    const stockCard = featureCard({
+      key: "stock",
+      title: "個股分析",
+      eyebrow: "STOCK ANALYSIS · TIER 0",
+      status: "可查詢",
+      statusClass: "ok",
+      tone: "teal",
+      metric: String(stock.bundles ?? 0),
+      metricSub: "份凍結個股報告",
+      desc: latestStock
+        ? `最新：${latestStock.stock_id} ${latestStock.name} · ${latestStock.version} · 資料日 ${latestStock.data_as_of || "—"}`
+        : "查詢個股技術分析、基本資料、財務與研究脈絡",
+      facts: [
+        ["分析模組", "技術分析・基本資料・財務"],
+        ["報告產生器", "7 種格式・預覽・diff"],
+      ],
+      actions: `<span class="feature-links">${latestStock?.stock_id ? `<a class="link-btn" href="/stocks/${encodeURIComponent(latestStock.stock_id)}" target="_blank" rel="noreferrer">最新個股頁 ↗</a>` : ""}<button class="link-btn" data-goto="stock">開啟個股分析 →</button></span>`,
+    });
+
+    const models = features.models || {};
+    const modelsReady = Boolean(models.model_ready);
+    const modelsCard = featureCard({
+      key: "models",
+      title: "模型",
+      eyebrow: "MODEL CATALOG · DESIGN & VALIDATION",
+      status: modelsReady ? "已驗收" : "未通過",
+      statusClass: modelsReady ? "ok" : "failed",
+      tone: modelsReady ? "teal" : "amber",
+      metric: String(models.count ?? 0),
+      metricSub: "個模型（風險模型＋基準）",
+      desc: `snapshot ${models.snapshot_status || "—"} · ${models.clean_stocks ?? "—"}／${models.universe_total ?? "—"} 檔`,
+      facts: [
+        ["model_ready", modelsReady ? "true" : "false"],
+        ["gap flags open", num(models.open_flags, 0)],
+      ],
+      actions: `<button class="link-btn" data-goto="models">開啟模型目錄 →</button>`,
+    });
+
+    const risk = features.risk || {};
+    const riskPassed = Boolean(risk.passed);
+    const riskCard = featureCard({
+      key: "risk",
+      title: "風險模型",
+      eyebrow: "BARRA-STYLE · FACTOR RISK",
+      status: riskPassed ? "已通過" : "未通過",
+      statusClass: riskPassed ? "ok" : "failed",
+      tone: riskPassed ? "teal" : "amber",
+      metric: String(risk.factors ?? 0),
+      metricSub: "個因子 · Barra-style",
+      desc: `${risk.start || "—"}–${risk.end || "—"} · ${risk.months ?? "—"} 月 · 平均 ${num(risk.mean_obs, 0)} 檔`,
+      facts: [
+        ["Barra bias", num(risk.bias, 3)],
+        ["驗收區間", `${num(risk.lower, 3)}–${num(risk.upper, 3)}`],
+        ["平均 R²", num(risk.mean_r2, 3)],
+      ],
+      actions: `<button class="link-btn" data-goto="risk">開啟風險模型 →</button>`,
+    });
+
+    const universe = features.universe || {};
+    const universeCard = featureCard({
+      key: "universe",
+      title: "宇宙",
+      eyebrow: "UNIVERSE / PILOT",
+      status: universe.universe ? `${universe.universe} 檔` : "待建立",
+      statusClass: universe.universe ? "ok" : "open",
+      tone: "teal",
+      metric: String(universe.universe ?? "—"),
+      metricSub: "檔 Pilot 宇宙",
+      desc: `${universe.current ?? "—"} 現行 · ${universe.delisted ?? "—"} 下市 · ${universe.industries ?? "—"} 產業`,
+      facts: [
+        ["版本", universe.version || "—"],
+        ["基準日", universe.selected_as_of || "—"],
+        ["全市場候選", num(universe.candidates, 0)],
+      ],
+      actions: `<button class="link-btn" data-goto="universe">開啟宇宙 →</button>`,
+    });
+
+    const history = features.history || {};
+    const historyStale = Boolean(history.local_latest && history.twse_price_date && history.local_latest < history.twse_price_date);
+    const historyCard = featureCard({
+      key: "history",
+      title: "歷史資料",
+      eyebrow: "DATA MAINTENANCE · FRESHNESS",
+      status: history.checked_at ? (historyStale ? "待更新" : "最新") : "未檢查",
+      statusClass: history.checked_at ? (historyStale ? "open" : "ok") : "",
+      tone: history.checked_at ? (historyStale ? "amber" : "teal") : "blue",
+      metric: history.local_latest || "—",
+      metricSub: "本地行情最新日",
+      desc: `${num(history.candidates, 0)} 檔候選 · 官方 TWSE ${history.twse_price_date || "—"}／TPEx ${history.tpex_price_date || "—"}`,
+      facts: [
+        ["官方月營收", history.twse_revenue_month || "—"],
+        ["上次檢查", history.checked_at ? fmtDate(history.checked_at, true) : "—"],
+        ["檢查錯誤", String(history.errors ?? 0)],
+      ],
+      actions: `<button class="link-btn" data-goto="history">開啟歷史資料 →</button>`,
+    });
+
+    const pipe = features.pipeline || {};
+    const pipeHealthy = pipe.snapshot_status === "complete" && !pipe.current_run;
+    const pipeShort = pipe.snapshot_id ? String(pipe.snapshot_id).split("-").pop() : "";
+    const pipelineCard = featureCard({
+      key: "pipeline",
+      title: "Pipeline",
+      eyebrow: "DATA & MODEL PIPELINE · RUN LOG",
+      status: pipe.current_run ? "執行中" : pipeHealthy ? "正常" : pipe.snapshot_id ? "需注意" : "未建立",
+      statusClass: pipe.current_run ? "running" : pipeHealthy ? "ok" : pipe.snapshot_id ? "open" : "",
+      tone: pipeHealthy ? "teal" : "amber",
+      metric: pipe.clean_stocks != null ? `${num(pipe.clean_stocks, 0)}／${num(pipe.universe_total, 0)}` : "—",
+      metricSub: "clean 檔數／候選宇宙",
+      desc: pipe.snapshot_id ? `snapshot ${pipeShort} · ${pipe.snapshot_status || "—"}` : "尚未建立 snapshot",
+      facts: [
+        ["節點", `${pipe.nodes_ok ?? 0}／${pipe.nodes_total ?? 0} 正常`],
+        ["目前執行", pipe.current_run ? `${pipe.current_run.pipeline || "—"} · ${pipe.current_run.step || "—"}` : "閒置"],
+        ["最近執行", pipe.latest_run_at ? timeAgo(pipe.latest_run_at) : "—"],
+      ],
+      actions: `<button class="link-btn" data-goto="pipeline">查看 Pipeline →</button>`,
+    });
+
+    const indicators = features.indicators || {};
+    const indicatorsCard = featureCard({
+      key: "indicators",
+      title: "技術指標",
+      eyebrow: "INDICATOR CATALOG",
+      status: "描述用",
+      statusClass: "",
+      tone: "teal",
+      metric: String(indicators.count ?? 0),
+      metricSub: "種技術指標",
+      desc: "僅作描述，不產生交易訊號。",
+      chips: indicators.labels || [],
+      actions: `<button class="link-btn" data-goto="indicators">查看指標目錄 →</button>`,
+    });
+
+    const strategies = features.strategies || {};
+    const strategiesCard = featureCard({
+      key: "strategies",
+      title: "交易策略",
+      eyebrow: "STRATEGY LIBRARY · REGIME GRADES",
+      status: strategies.enabled ? `${strategies.enabled} 已啟用` : "未啟用",
+      statusClass: strategies.enabled ? "ok" : "",
+      tone: "teal",
+      metric: String(strategies.total ?? 0),
+      metricSub: "個內建策略",
+      desc: `正式 ${strategies.active ?? 0} 個 · 分類：${(strategies.categories || []).join("、") || "—"}`,
+      actions: `<button class="link-btn" data-goto="strategies">管理策略 →</button>`,
+    });
+
+    const actionsFeature = features.actions || {};
+    const latestRun = Object.values(overview.last_runs || {})
+      .filter(Boolean)
+      .sort((a, b) => new Date(b.finished_at || b.started_at || 0) - new Date(a.finished_at || a.started_at || 0))[0];
+    const actionsCard = featureCard({
+      key: "actions",
+      title: "操作台",
+      eyebrow: "PIPELINE & EXECUTION",
+      status: testRun ? `測試${runStatusLabel(testRun.status)}` : "待執行",
+      statusClass: testRun ? (testRun.status === "succeeded" ? "ok" : testRun.status === "failed" ? "failed" : "running") : "",
+      tone: testRun?.status === "failed" ? "red" : "blue",
+      metric: `${actionsFeature.available ?? 0}／${actionsFeature.total ?? 0}`,
+      metricSub: "個可執行動作",
+      desc: "pytest、lint、資料抓取、特徵建表、主版本與穩健性檢定。",
+      facts: [
+        ["最近測試", testRun ? `${runStatusLabel(testRun.status)} · ${timeAgo(testRun.finished_at || testRun.started_at)}` : "尚未執行"],
+        ["最近動作", latestRun ? `${latestRun.label || latestRun.action || "—"} · ${timeAgo(latestRun.finished_at || latestRun.started_at)}` : "—"],
+        ["資料檔就位", `${actionsFeature.data_files ?? 0}／${actionsFeature.data_total ?? 0}`],
+      ],
+      actions: `<button class="link-btn" data-goto="actions">前往操作台 →</button>`,
+    });
+
+    const configFeature = features.config || {};
+    const pendingCount = Number(configFeature.pending ?? 0);
+    const configCard = featureCard({
+      key: "config",
+      title: "參數",
+      eyebrow: "CONFIG / MAIN.YAML",
+      status: pendingCount ? `${pendingCount} 待決` : "已定案",
+      statusClass: pendingCount ? "open" : "ok",
+      tone: pendingCount ? "amber" : "teal",
+      metric: String(pendingCount),
+      metricSub: "項待決參數",
+      desc: pendingCount ? `待決：${(configFeature.pending_paths || []).join("、")}` : "config/main.yaml 無 null 待決參數。",
+      facts: [
+        ["設定檔", configFeature.path || "config/main.yaml"],
+        ["主版本", "單一主版本＋R1–R8"],
+        ["種子", String(overview.project?.seed ?? "—")],
+      ],
+      actions: `<button class="link-btn" data-goto="config">檢視參數 →</button>`,
+    });
+
+    const decisionsCard = featureCard({
+      key: "decisions",
+      title: "決策",
+      eyebrow: "OPEN QUESTIONS & PREREGISTRATION",
+      status: decisions.open ? `${decisions.open} OPEN` : "無 OPEN",
+      statusClass: decisions.open ? "open" : "ok",
+      tone: decisions.open ? "amber" : "teal",
+      metric: String(decisions.total ?? 0),
+      metricSub: "項登錄決策",
+      desc: decisions.open ? `另有 ${decisions.default ?? 0} 項暫採預設，需在正式結果前確認。` : `全部結案或暫採預設（${decisions.default ?? 0} 項）。`,
+      facts: [
+        ["OPEN", String(decisions.open ?? 0)],
+        ["DEFAULT", String(decisions.default ?? 0)],
+        ["RESOLVED", String(decisions.resolved ?? 0)],
+      ],
+      actions: `<button class="link-btn" data-goto="decisions">檢視決策登錄 →</button>`,
+    });
+
+    const tasksCard = featureCard({
+      key: "tasks",
+      title: "任務",
+      eyebrow: "TASKS / PROGRESS",
+      status: `${num(tasks.percent, 1)}% 完成`,
+      statusClass: (tasks.percent ?? 0) >= 100 ? "ok" : "",
+      tone: "blue",
+      metric: `${tasks.done ?? 0}／${tasks.total ?? 0}`,
+      metricSub: "項任務完成",
+      progress: tasks.percent ?? 0,
+      facts: [["剩餘", String(Math.max(0, (tasks.total ?? 0) - (tasks.done ?? 0)))]],
+      actions: `<button class="link-btn" data-goto="tasks">查看任務清單 →</button>`,
+    });
+
+    const docs = features.docs || {};
+    const docsCard = featureCard({
+      key: "docs",
+      title: "文件",
+      eyebrow: "SPEC · TASKS · AGENTS",
+      status: `${docs.count ?? 0} 份`,
+      statusClass: "ok",
+      tone: "blue",
+      metric: String(docs.count ?? 0),
+      metricSub: "份規格與治理文件",
+      desc: "SPEC、TASKS、AGENTS、待決問題、資料條款、Holdout 協定與資料檢查點。",
+      actions: `<button class="link-btn" data-goto="docs">開啟文件 →</button>`,
+    });
+
+    const featureGroups = [
+      {
+        id: "research",
+        eyebrow: "RESEARCH & ANALYSIS",
+        title: "研究與分析",
+        description: "研究結論、個股工作台、模型與宇宙",
+        cards: [researchCard, stockCard, modelsCard, riskCard, universeCard],
+      },
+      {
+        id: "data",
+        eyebrow: "DATA & STRATEGY",
+        title: "資料與策略",
+        description: "資料維護、Pipeline、技術指標與交易策略",
+        cards: [historyCard, pipelineCard, indicatorsCard, strategiesCard],
+      },
+      {
+        id: "governance",
+        eyebrow: "GOVERNANCE & OPERATIONS",
+        title: "治理與操作",
+        description: "可執行指令、參數、決策、任務與文件",
+        cards: [actionsCard, configCard, decisionsCard, tasksCard, docsCard],
+      },
+    ];
 
     const quickFigures = reportReady ? `
-      <section class="panel" style="margin-top:14px">
+      <section class="panel overview-figures">
         <div class="panel-head">
           <div><h3>最新研究快照</h3><p>Pilot 結果，非最終完整宇宙結論</p></div>
           <button class="link-btn" data-goto="research">完整報告 →</button>
@@ -478,76 +852,91 @@
         </div>
       </section>` : "";
 
+    const brand = overview.brand || {};
+    const portfolioSummary = overview.portfolio_summary || {};
+    const tracks = portfolioSummary.tracks || [];
+    const featuredProjects = portfolioSummary.projects || [];
+
     root.innerHTML = `
-      <section class="hero">
-        <div>
-          <span class="stage-badge ${stageDone ? "done" : ""}">${esc(overview.stage?.label || "SCAFFOLD")}</span>
-          <h2>月營收驚喜，<br><em>能不能交易？</em></h2>
-          <p>從 SURP 訊號、法人籌碼到扣成本後績效。所有研究決策、資料狀態與可執行動作都集中在這個控制台。</p>
+      <section class="brand-hero">
+        <div class="brand-hero-copy">
+          <span class="eyebrow">${esc(brand.english || "Quant Intelligence")} · ${esc(brand.subtitle || "")}</span>
+          <h2>${esc(brand.name || "量化智研")} <span>${esc(brand.english || "Quant Intelligence")}</span></h2>
+          <p class="brand-headline">${esc(brand.headline || "")}</p>
+          <p class="brand-summary">${esc(brand.summary || "")}</p>
+          <div class="brand-tags">${(brand.tags || []).map((tag) => `<span>${esc(tag)}</span>`).join("")}</div>
           <div class="hero-actions">
-            <button class="btn primary" data-goto="research">${reportReady ? "查看研究報告" : "查看研究進度"}</button>
-            <button class="btn ghost" data-goto="universe">查看宇宙</button>
-            <button class="btn ghost" data-goto="actions">前往操作台</button>
-            <button class="btn ghost" data-goto="decisions">檢視決策</button>
+            <button class="btn primary" data-goto="portfolio">查看作品集</button>
+            <button class="btn ghost" data-goto="platform">平台架構</button>
+            <button class="btn ghost" data-goto="ai-lab">Graph RAG 實驗室</button>
+            <button class="btn ghost" data-goto="bi">Power BI 資料層</button>
           </div>
         </div>
-        <div class="hero-aside">
-          <div class="signal-map">
-            ${[
-              ["01", "決策與參數", overview.decisions?.open ? `${overview.decisions.open} OPEN` : "已定案", overview.decisions?.open ? "" : "hot"],
-              ["02", "公開資料", `${ingestLabel} · ${cleanReady}/${clean.length} clean`, cleanReady === clean.length ? "hot" : ""],
-              ["03", "SURP × 籌碼", overview.data?.find((d) => d.key === "events")?.exists ? "events.parquet" : "尚未建立", overview.data?.find((d) => d.key === "events")?.exists ? "hot" : ""],
-              ["04", "統計檢定", reportReady ? "summary.json" : "待執行", reportReady ? "hot" : ""],
-              ["05", "報告與圖表", reportReady ? "已產生" : "待產生", reportReady ? "hot" : ""],
-            ].map(([number, label, sub, cls], index) => `
-              ${index ? '<span class="signal-line"></span>' : ""}
-              <div class="signal-node ${cls}">
-                <span class="num">${number}</span>
-                <span class="label">${label}</span>
-                <span class="sub">${esc(sub)}</span>
-              </div>`).join("")}
-          </div>
+        <div class="brand-role-grid">
+          ${tracks.map((track) => `
+            <a class="role-tile tone-${esc(track.tone || "teal")}" href="${esc(track.href || "#/overview")}">
+              <span>${esc(track.subtitle || "")}</span>
+              <strong>${esc(track.title || "")}</strong>
+              <small>查看對照 →</small>
+            </a>`).join("")}
         </div>
       </section>
 
-      ${reportReady ? `
-      <div class="metric-grid">
-        ${metricCard("多空淨年化", pct(headline?.long_short_net_ann, 1, true), "50/50 · 扣成本", (headline?.long_short_net_ann || 0) >= 0 ? "pos" : "neg")}
-        ${metricCard("多空 Sharpe", num(headline?.long_short_sharpe, 2, true), "月頻，年化", (headline?.long_short_sharpe || 0) >= 0 ? "pos" : "neg")}
-        ${metricCard("最大回撤", pct(headline?.long_short_max_dd, 1), "多空 50/50", "neg")}
-        ${metricCard("IC 均值", num(headline?.ic_mean, 3, true), "Pearson", (headline?.ic_mean || 0) >= 0 ? "pos" : "neg")}
-        ${metricCard("ICIR", num(headline?.icir, 2, true), "IC 均值 / 標準差", (headline?.icir || 0) >= 0 ? "pos" : "neg")}
-        ${metricCard("樣本外 Sharpe", num(headline?.out_sample_sharpe, 2, true), "2020–2024", (headline?.out_sample_sharpe || 0) >= 0 ? "pos" : "neg")}
-      </div>` : ""}
+      <section class="overview-projects">
+        <div class="feature-section-head">
+          <div>
+            <span class="eyebrow">FEATURED WORK</span>
+            <h3>代表作品</h3>
+          </div>
+          <button class="link-btn" data-goto="portfolio">完整作品集與職能對照 →</button>
+        </div>
+        <div class="project-grid">
+          ${featuredProjects.map((project) => `
+            <a class="project-mini tone-${esc(project.tone || "teal")}" href="#/portfolio">
+              <span class="project-kicker">${esc(project.kicker || "")}</span>
+              <strong>${esc(project.name || "")}</strong>
+              <small>${esc(project.role || "")}</small>
+              <p>${esc(project.summary || "")}</p>
+              <span class="project-more">案例詳情 →</span>
+            </a>`).join("")}
+        </div>
+      </section>
 
-      <div class="stat-grid">
-        <div class="stat-card amber">
-          <div class="stat-label">待決問題</div>
-          <div class="stat-value">${decisions.open ?? 0}<small> OPEN</small></div>
-          <div class="stat-sub">${decisions.default ?? 0} 項暫採預設 · ${decisions.resolved ?? 0} 已結案</div>
+      <section class="overview-hero">
+        <div class="overview-pulse">
+          ${[
+            ["階段", overview.stage?.code || "—", overview.stage?.label || "", stageDone ? "teal" : "amber"],
+            ["待決問題", String(decisions.open ?? 0), `${decisions.default ?? 0} 預設 · ${decisions.resolved ?? 0} 已結案`, decisions.open ? "amber" : "teal"],
+            ["任務進度", `${num(tasks.percent, 1)}%`, `${tasks.done ?? 0}／${tasks.total ?? 0} 完成`, "blue"],
+            ["清洗資料", `${cleanReady}／${clean.length}`, `pilot 已抓取 ${ingest ? `${ingest.completed}／${ingest.total}` : "—"} 檔`, cleanReady === clean.length ? "teal" : "amber"],
+          ].map(([label, value, sub, tone]) => `
+            <div class="pulse-tile ${tone}">
+              <span>${esc(label)}</span>
+              <strong>${esc(value)}</strong>
+              <small>${esc(sub)}</small>
+            </div>`).join("")}
         </div>
-        <div class="stat-card teal">
-          <div class="stat-label">任務進度</div>
-          <div class="stat-value">${tasks.done ?? 0}<small> / ${tasks.total ?? 0}</small></div>
-          <div class="stat-sub">${num(tasks.percent, 1)}% 完成</div>
-        </div>
-        <div class="stat-card blue">
-          <div class="stat-label">清洗資料</div>
-          <div class="stat-value">${cleanReady}<small> / ${clean.length}</small></div>
-          <div class="stat-sub">${ingest ? `pilot 已抓取 ${ingest.completed}/${ingest.total} 檔` : "尚未開始抓取"}</div>
-        </div>
-        <div class="stat-card ${testRun?.status === "succeeded" ? "teal" : testRun?.status === "failed" ? "red" : ""}">
-          <div class="stat-label">最近測試</div>
-          <div class="stat-value" style="font-size:20px;padding-top:6px">${testRun ? badge(testRun.status) : '<span class="faint" style="font-size:13px">未執行</span>'}</div>
-          <div class="stat-sub">${testRun ? timeAgo(testRun.finished_at || testRun.started_at) : "可從操作台執行 pytest"}</div>
-        </div>
-      </div>
+      </section>
+
+      ${featureGroups.map((group) => `
+        <section class="feature-section" data-feature-group="${esc(group.id)}">
+          <div class="feature-section-head">
+            <div>
+              <span class="eyebrow">${esc(group.eyebrow)}</span>
+              <h3>${esc(group.title)}</h3>
+            </div>
+            <p>${esc(group.description)} · ${group.cards.length} 個功能</p>
+          </div>
+          <div class="feature-grid">${group.cards.join("")}</div>
+        </section>`).join("")}
+
+      ${quickFigures}
 
       <div class="grid sidebar-main">
         <section class="panel">
           <div class="panel-head"><div><h3>研究管線</h3><p>目前階段與阻塞點</p></div><span class="mono">${esc(overview.stage?.code || "")}</span></div>
           <div class="pipeline">
-            ${(overview.pipeline || []).map((step, index) => `
+            ${(overview.pipeline || []).map((step) => `
               <div class="pipeline-step ${esc(step.state)}">
                 <span class="step-dot"></span>
                 <div class="pipeline-body"><strong>${esc(step.label)}</strong><span>${esc(step.detail)}</span></div>
@@ -555,7 +944,7 @@
           </div>
         </section>
         <section class="panel">
-          <div class="panel-head"><div><h3>下一步</h3><p>未結案或暫採預設的問題</p></div><button class="link-btn" data-goto="decisions">全部 →</button></div>
+          <div class="panel-head"><div><h3>待決焦點</h3><p>未結案或暫採預設的問題</p></div><button class="link-btn" data-goto="decisions">全部 →</button></div>
           <div class="mini-list">
             ${openBlocking.length ? openBlocking.slice(0, 6).map((item) => `
               <div class="mini-item">
@@ -566,29 +955,473 @@
           </div>
         </section>
       </div>
+    `;
+  }
 
-      ${quickFigures}
+  function renderPortfolio() {
+    const payload = state.portfolio;
+    if (!payload) return;
+    const root = pageRoot("portfolio");
+    const brand = payload.brand || {};
+    const tracks = payload.tracks || [];
+    const projects = payload.projects || [];
+    const principles = payload.principles || [];
+    const industries = payload.industry_cases || [];
+    const workStyle = payload.work_style || [];
+    root.innerHTML = `
+      <section class="page-lead">
+        <div class="page-lead-copy">
+          <span class="eyebrow">${esc(brand.english || "Quant Intelligence")} · PORTFOLIO</span>
+          <h2>${esc(brand.name || "量化智研")}：${esc(brand.headline || "")}</h2>
+          <p>${esc(brand.summary || "")}</p>
+          <p class="lead-note">${esc(payload.job_alignment_note || "")}</p>
+        </div>
+        <div class="lead-aside">
+          <span class="pill ok">${esc(brand.focus || "")}</span>
+          <div class="brand-tags">${(brand.tags || []).map((tag) => `<span>${esc(tag)}</span>`).join("")}</div>
+          <button class="btn ghost small" data-goto="platform">查看平台架構 →</button>
+        </div>
+      </section>
 
-      <section class="panel" style="margin-top:14px">
-        <div class="panel-head"><div><h3>資料檔案</h3><p>data/clean 與 data/features</p></div><span class="mono">${ingest ? ingestLabel : `${data.filter((d) => d.exists).length}/${data.length}`}</span></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>資料</th><th>階段</th><th>狀態</th><th class="num">大小</th><th>最後修改</th><th>路徑</th></tr></thead>
+      <section class="feature-section">
+        <div class="feature-section-head">
+          <div><span class="eyebrow">ROLE TRACKS</span><h3>四條職能主線</h3></div>
+          <p>對照職缺能力，連到可操作的作品與證據</p>
+        </div>
+        <div class="track-grid">
+          ${tracks.map((track) => `
+            <article class="track-card tone-${esc(track.tone || "teal")}">
+              <div class="track-head">
+                <div><span class="eyebrow">${esc(track.subtitle || "")}</span><h4>${esc(track.title || "")}</h4></div>
+                <a class="link-btn" href="${esc(track.href || "#/overview")}">${esc(track.href_label || "查看")} →</a>
+              </div>
+              <p>${esc(track.summary || "")}</p>
+              <div class="feature-chips">${(track.skills || []).map((skill) => `<span>${esc(skill)}</span>`).join("")}</div>
+              <dl class="track-facts">
+                <div><dt>代表作品</dt><dd>${esc((track.projects || []).join("、"))}</dd></div>
+                <div><dt>證據</dt><dd>${esc(track.proof || "")}</dd></div>
+              </dl>
+            </article>`).join("")}
+        </div>
+      </section>
+
+      <section class="case-studies">
+        <div class="feature-section-head">
+          <div><span class="eyebrow">CASE STUDIES</span><h3>三個真實專案</h3></div>
+          <p>問題 → 做法 → 可驗證的工程亮點</p>
+        </div>
+        ${projects.map((project) => `
+          <article class="panel case-study tone-${esc(project.tone || "teal")}">
+            <div class="case-head">
+              <div>
+                <span class="eyebrow">${esc(project.kicker || "")}</span>
+                <h3>${esc(project.name || "")}</h3>
+                <p class="case-role">${esc(project.role || "")}</p>
+              </div>
+              <span class="pill ok">${esc(project.domain || "")}</span>
+            </div>
+            <p class="case-summary">${esc(project.summary || "")}</p>
+            <div class="case-body">
+              <div class="case-column">
+                <h4>問題與限制</h4>
+                <p>${esc(project.problem || "")}</p>
+                <h4>做法</h4>
+                <ul class="case-list">${(project.approach || []).map((item) => `<li>${esc(item)}</li>`).join("")}</ul>
+              </div>
+              <div class="case-column">
+                <h4>工程亮點</h4>
+                <dl class="case-highlights">
+                  ${(project.highlights || []).map((item) => `
+                    <div><dt>${esc(item.label || "")}</dt><dd><strong>${esc(item.value || "")}</strong><small>${esc(item.note || "")}</small></dd></div>`).join("")}
+                </dl>
+              </div>
+            </div>
+            <div class="case-foot">
+              <div class="feature-chips">${(project.stack || []).map((item) => `<span>${esc(item)}</span>`).join("")}</div>
+              <div class="case-links">${(project.links || []).map((link) => `<a class="link-btn" href="${esc(link.href || "#/overview")}">${esc(link.label || "查看")} →</a>`).join("")}</div>
+            </div>
+          </article>`).join("")}
+      </section>
+
+      <div class="grid sidebar-main">
+        <section class="panel">
+          <div class="panel-head"><div><h3>跨越不同產業</h3><p>快速理解陌生領域的方法</p></div><span class="pill">3 個領域</span></div>
+          <div class="mini-list">
+            ${industries.map((item) => `<div class="mini-item"><span class="qid">${esc(item.domain || "")}</span><span class="qtext"><strong>${esc(item.project || "")}</strong>${esc(item.takeaway || "")}</span></div>`).join("")}
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>工程原則</h3><p>可重現、可驗證、可觀測、可交付</p></div></div>
+          <div class="principle-grid">
+            ${principles.map((item) => `<div class="principle-item"><strong>${esc(item.title || "")}</strong><p>${esc(item.detail || "")}</p></div>`).join("")}
+          </div>
+        </section>
+      </div>
+
+      <section class="panel panel-spaced">
+        <div class="panel-head"><div><h3>工作方式</h3><p>責任、溝通、學習與獨立作業</p></div></div>
+        <div class="work-grid">
+          ${workStyle.map((item) => `<div class="work-item"><strong>${esc(item.title || "")}</strong><p>${esc(item.detail || "")}</p></div>`).join("")}
+        </div>
+      </section>`;
+  }
+
+  function renderPlatform() {
+    const payload = state.platform;
+    if (!payload) return;
+    const root = pageRoot("platform");
+    const brand = payload.brand || {};
+    const layers = payload.layers || [];
+    const flow = payload.flow || [];
+    const bi = payload.bi || {};
+    const ai = payload.ai || {};
+    const aiMetrics = ai.metrics || {};
+    const baseline = aiMetrics.baseline || {};
+    const graph = aiMetrics.graph || {};
+    const principles = payload.principles || [];
+    root.innerHTML = `
+      <section class="page-lead">
+        <div class="page-lead-copy">
+          <span class="eyebrow">${esc(brand.english || "Quant Intelligence")} · PLATFORM</span>
+          <h2>從資料源到 Power BI 的端到端平台</h2>
+          <p>${esc(brand.summary || "")}</p>
+          <p class="lead-note">${esc(payload.note || "")}</p>
+        </div>
+        <div class="lead-aside">
+          <span class="pill ok">6 層架構</span>
+          <div class="brand-tags">${(brand.tags || []).map((tag) => `<span>${esc(tag)}</span>`).join("")}</div>
+          <button class="btn ghost small" data-goto="portfolio">回到作品集 →</button>
+        </div>
+      </section>
+
+      <section class="flow-chain" aria-label="端到端資料流">
+        ${flow.map((node, index) => `
+          ${index ? '<span class="flow-arrow" aria-hidden="true">→</span>' : ""}
+          <div class="flow-node tone-${esc(node.tone || "teal")}">
+            <strong>${esc(node.label || "")}</strong>
+            <small>${esc(node.detail || "")}</small>
+          </div>`).join("")}
+      </section>
+
+      <div class="grid two platform-summary">
+        <a class="panel summary-link" href="${esc(bi.href || "#/bi")}">
+          <div class="panel-head"><div><h3>Power BI／BI 交付</h3><p>Star schema · manifest · DAX</p></div><span class="pill ${bi.all_checks_passed ? "ok" : "open"}">${bi.all_checks_passed ? "檢查通過" : "待檢查"}</span></div>
+          <div class="summary-metrics">
+            <div><span>資料表</span><strong>${esc(bi.tables ?? "—")}</strong><small>${esc(bi.dimensions ?? 0)} 維度＋${esc(bi.facts ?? 0)} 事實</small></div>
+            <div><span>總列數</span><strong>${esc(bi.rows != null ? Number(bi.rows).toLocaleString("en-US") : "—")}</strong><small>研究期間 ${esc((bi.period || {}).start || "—")}–${esc((bi.period || {}).end || "—")}</small></div>
+            <div><span>契約版本</span><strong>${esc(bi.contract_version || "—")}</strong><small>manifest 可追溯</small></div>
+          </div>
+          <span class="project-more">查看資料模型與下載 →</span>
+        </a>
+        <a class="panel summary-link" href="${esc(ai.href || "#/ai-lab")}">
+          <div class="panel-head"><div><h3>Graph RAG 評測</h3><p>可重算 baseline vs graph</p></div><span class="pill ok">${esc(ai.queries ?? 0)} 題題庫</span></div>
+          <div class="summary-metrics">
+            <div><span>Recall@3</span><strong>${num(graph.recall_at_3, 3)}</strong><small>baseline ${num(baseline.recall_at_3, 3)}</small></div>
+            <div><span>MRR</span><strong>${num(graph.mrr, 3)}</strong><small>baseline ${num(baseline.mrr, 3)}</small></div>
+            <div><span>nDCG@3</span><strong>${num(graph.ndcg_at_3, 3)}</strong><small>baseline ${num(baseline.ndcg_at_3, 3)}</small></div>
+          </div>
+          <span class="project-more">打開 AI 實驗室 →</span>
+        </a>
+      </div>
+
+      <section class="feature-section">
+        <div class="feature-section-head">
+          <div><span class="eyebrow">ARCHITECTURE LAYERS</span><h3>六層架構</h3></div>
+          <p>每個元件都連到程式、資料契約或可重算報表</p>
+        </div>
+        <div class="layer-grid">
+          ${layers.map((layer) => `
+            <article class="panel layer-card tone-${esc(layer.tone || "teal")}">
+              <div class="layer-head">
+                <span class="layer-index">${esc(layer.index || "")}</span>
+                <div>
+                  <span class="eyebrow">${esc(layer.eyebrow || "")}</span>
+                  <h3>${esc(layer.title || "")}</h3>
+                </div>
+              </div>
+              <p>${esc(layer.summary || "")}</p>
+              <ul class="layer-components">
+                ${(layer.components || []).map((component) => `
+                  <li>
+                    <div><strong>${esc(component.name || "")}</strong><span>${esc(component.detail || "")}</span></div>
+                    <span class="pill">${esc(component.tag || "")}</span>
+                  </li>`).join("")}
+              </ul>
+            </article>`).join("")}
+        </div>
+      </section>
+
+      <section class="panel panel-spaced">
+        <div class="panel-head"><div><h3>工程原則</h3><p>架構不是概念圖，而是每天維護的約束</p></div></div>
+        <div class="principle-grid">
+          ${principles.map((item) => `<div class="principle-item"><strong>${esc(item.title || "")}</strong><p>${esc(item.detail || "")}</p></div>`).join("")}
+        </div>
+      </section>`;
+  }
+
+  function aiSearchResultHtml(result) {
+    if (!result) {
+      return '<div class="empty"><strong>尚未查詢</strong>選一個範例或輸入問題，看 baseline 與 graph 模式如何排出文件。</div>';
+    }
+    const matched = (result.matched_entities || []).map((item) => item.name).join("、") || "—";
+    const expanded = (result.expanded_entities || []).map((item) => item.name).join("、") || "—";
+    return `
+      <div class="ai-result-head">
+        <span class="pill ${result.mode === "graph" ? "ok" : ""}">${esc(result.mode === "graph" ? "Graph RAG" : "Baseline")}</span>
+        <strong>${esc(result.query || "")}</strong>
+      </div>
+      <div class="ai-result-meta">
+        <span>命中實體：${esc(matched)}</span>
+        <span>圖形擴展：${esc(expanded)}</span>
+      </div>
+      <ol class="ai-result-list">
+        ${(result.results || []).map((item) => `
+          <li>
+            <div><strong>${esc(item.title || "")}</strong><span class="mono">${num(item.score, 4)}</span></div>
+            <p>${esc(item.excerpt || "")}</p>
+          </li>`).join("")}
+      </ol>`;
+  }
+
+  async function runAiSearch(query, mode) {
+    const trimmed = String(query || "").trim();
+    if (!trimmed) {
+      showToast("請輸入查詢字串", true);
+      return;
+    }
+    const container = $("#ai-search-results");
+    if (container) container.innerHTML = '<div class="empty">檢索中…</div>';
+    try {
+      const result = await api(
+        `/api/ai-lab/search?q=${encodeURIComponent(trimmed)}&mode=${encodeURIComponent(mode || "graph")}&k=3`,
+      );
+      state.aiLabResult = result;
+      state.aiLabResultMode = mode || "graph";
+      if (container) container.innerHTML = aiSearchResultHtml(result);
+    } catch (error) {
+      if (container) container.innerHTML = `<div class="empty">檢索失敗：${esc(error.message || error)}</div>`;
+      showToast(`檢索失敗：${error.message}`, true);
+    }
+  }
+
+  function renderAiLab() {
+    const payload = state.aiLab;
+    if (!payload) return;
+    const root = pageRoot("ai-lab");
+    const corpus = payload.corpus || {};
+    const metrics = payload.metrics || {};
+    const baseline = metrics.baseline || {};
+    const graph = metrics.graph || {};
+    const cases = payload.cases || [];
+    const schema = (payload.graph || {}).schema || {};
+    const edges = ((payload.graph || {}).edges || []).slice(0, 12);
+    const nodes = (payload.graph || {}).nodes || [];
+    const mode = state.aiLabResultMode || "graph";
+    root.innerHTML = `
+      <section class="page-lead">
+        <div class="page-lead-copy">
+          <span class="eyebrow">GENAI · GRAPH RAG · AGENT</span>
+          <h2>可重算的 Graph RAG 沙盒</h2>
+          <p>${esc(payload.mode_note || "")}</p>
+          <p class="lead-note">把檢索、圖形擴展、grounding 與評測拆開來看：同一份語料、同一組題目，baseline 與 graph 的差異直接由程式算出。</p>
+        </div>
+        <div class="lead-aside">
+          <a class="btn primary small" href="${esc(payload.cypher_download_url || "/api/ai-lab/graph.cypher")}" download>下載 Neo4j Cypher</a>
+          <span class="pill">${esc(corpus.nodes ?? 0)} 實體 · ${esc(corpus.chunks ?? 0)} chunks · ${esc(corpus.edges ?? 0)} 關係 · ${esc(corpus.mentions ?? 0)} MENTIONS</span>
+          <button class="btn ghost small" data-goto="platform">查看平台架構 →</button>
+        </div>
+      </section>
+
+      <div class="stat-grid ai-stat-grid">
+        <div class="stat-card teal"><div class="stat-label">Recall@3</div><div class="stat-value">${num(graph.recall_at_3, 3)}</div><div class="stat-sub">baseline ${num(baseline.recall_at_3, 3)}</div></div>
+        <div class="stat-card blue"><div class="stat-label">MRR</div><div class="stat-value">${num(graph.mrr, 3)}</div><div class="stat-sub">baseline ${num(baseline.mrr, 3)}</div></div>
+        <div class="stat-card amber"><div class="stat-label">nDCG@3</div><div class="stat-value">${num(graph.ndcg_at_3, 3)}</div><div class="stat-sub">baseline ${num(baseline.ndcg_at_3, 3)}</div></div>
+        <div class="stat-card"><div class="stat-label">示範規模</div><div class="stat-value">${esc(corpus.chunks ?? 0)}<small> chunks</small></div><div class="stat-sub">${esc(corpus.queries ?? 0)} 題 · ${esc((corpus.domains || []).join("／"))}</div></div>
+      </div>
+
+      <div class="grid sidebar-main">
+        <section class="panel">
+          <div class="panel-head"><div><h3>互動檢索</h3><p>輸入問題，比較 baseline 與 graph 模式</p></div><span class="pill">k = 3</span></div>
+          <form id="ai-search-form" class="ai-search-form">
+            <input id="ai-search-input" type="search" placeholder="例如：Power BI 星型模型有哪些表？" value="${esc(state.aiLabResult?.query || "")}" autocomplete="off" />
+            <select id="ai-search-mode" aria-label="檢索模式">
+              <option value="graph" ${mode !== "baseline" ? "selected" : ""}>Graph RAG（baseline + 1-hop 擴展）</option>
+              <option value="baseline" ${mode === "baseline" ? "selected" : ""}>Baseline（TF-IDF）</option>
+            </select>
+            <button class="btn primary small" type="submit">檢索</button>
+          </form>
+          <div class="sample-queries">
+            ${(payload.sample_queries || []).map((query) => `<button class="chip-btn" type="button" data-ai-sample="${esc(query)}">${esc(query)}</button>`).join("")}
+          </div>
+          <div id="ai-search-results" class="ai-search-results">${aiSearchResultHtml(state.aiLabResult)}</div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head"><div><h3>Agent 流程與治理</h3><p>工具白名單、人工確認、評測回歸</p></div></div>
+          <div class="agent-steps">
+            ${(payload.agent_workflow || []).map((item) => `<div class="agent-step"><span class="mono">${esc(item.step || "")}</span><div><strong>${esc(item.title || "")}</strong><p>${esc(item.detail || "")}</p></div></div>`).join("")}
+          </div>
+          <ul class="governance-list">
+            ${(payload.governance || []).map((item) => `<li>${esc(item)}</li>`).join("")}
+          </ul>
+        </section>
+      </div>
+
+      <section class="panel panel-spaced">
+        <div class="panel-head"><div><h3>固定題庫與逐題結果</h3><p>相關文件為人工標註；分數由程式計算</p></div><span class="pill">${esc(corpus.queries ?? 0)} 題</span></div>
+        <div class="data-table-wrap">
+          <table class="data-table">
+            <thead><tr><th>題目</th><th>相關文件</th><th>Baseline top-3</th><th>Graph top-3</th><th>R@3 B→G</th></tr></thead>
             <tbody>
-              ${data.map((item) => `
-                <tr>
-                  <td><strong>${esc(item.label)}</strong></td>
-                  <td>${esc(item.stage)}</td>
-                  <td><span class="file-dot ${item.exists ? "ok" : ""}"></span>${item.exists ? "已就位" : "缺檔"}</td>
-                  <td class="num mono-cell">${item.exists ? fmtBytes(item.size_bytes) : "—"}</td>
-                  <td>${item.exists ? fmtDate(item.modified_at, true) : "—"}</td>
-                  <td class="mono-cell">${esc(item.path)}</td>
-                </tr>`).join("")}
+              ${cases.map((item) => {
+                const b = item.baseline || {};
+                const g = item.graph || {};
+                return `<tr>
+                  <td>${esc(item.query || "")}</td>
+                  <td class="mono-cell">${esc((item.expected || []).join(", "))}</td>
+                  <td class="mono-cell">${esc((b.top_3 || []).join(" → "))}</td>
+                  <td class="mono-cell">${esc((g.top_3 || []).join(" → "))}</td>
+                  <td class="mono-cell">${num(b.recall_at_3, 2)} → ${num(g.recall_at_3, 2)}</td>
+                </tr>`;
+              }).join("")}
             </tbody>
           </table>
         </div>
       </section>
-    `;
+
+      <div class="grid sidebar-main">
+        <section class="panel">
+          <div class="panel-head"><div><h3>知識圖譜 schema</h3><p>Neo4j-ready 實體、chunks 與關係</p></div><span class="pill">${nodes.length} 實體 · ${esc(corpus.chunks ?? 0)} chunks</span></div>
+          <div class="chip-row">
+            <span class="chip-label">Node labels</span>
+            ${(schema.node_labels || []).map((label) => `<span class="pill">${esc(label)}</span>`).join("")}
+            ${schema.chunk_label ? `<span class="pill">${esc(schema.chunk_label)}</span>` : ""}
+          </div>
+          <div class="chip-row">
+            <span class="chip-label">Relation types</span>
+            ${(schema.relation_types || []).map((label) => `<span class="pill">${esc(label)}</span>`).join("")}
+            ${schema.chunk_relation ? `<span class="pill">${esc(schema.chunk_relation)}</span>` : ""}
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table compact">
+              <thead><tr><th>來源</th><th>關係</th><th>目標</th></tr></thead>
+              <tbody>
+                ${edges.map((edge) => `<tr><td>${esc(edge.source_name || "")}</td><td class="mono-cell">${esc(edge.relation || "")}</td><td>${esc(edge.target_name || "")}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>Cypher 匯出預覽</h3><p>含 Chunk、MENTIONS 與唯一性約束；下載後可在 Neo4j Browser／cypher-shell 執行</p></div><a class="link-btn" href="${esc(payload.cypher_download_url || "/api/ai-lab/graph.cypher")}" download>下載 .cypher →</a></div>
+          <pre class="code-block">${esc(payload.cypher_preview || "")}</pre>
+        </section>
+      </div>`;
+  }
+
+  function renderBi() {
+    const payload = state.bi;
+    if (!payload) return;
+    const root = pageRoot("bi");
+    const totals = payload.totals || {};
+    const tables = payload.tables || [];
+    const checks = payload.checks || [];
+    const period = payload.period || {};
+    const schema = payload.star_schema || {};
+    root.innerHTML = `
+      <section class="page-lead">
+        <div class="page-lead-copy">
+          <span class="eyebrow">DATA MART · POWER BI · METRIC LAYER</span>
+          <h2>Power BI-ready 星型模型與資料契約</h2>
+          <p>把研究資料整理成維度表與事實表，同步產生 manifest（schema、主鍵、列數、checksum 與品質檢查）。Power BI 可用 CSV 直接載入，也可用同一契約透過 PostgreSQL 連接器交付。</p>
+          <p class="lead-note">研究期間 ${esc(period.start || "—")}–${esc(period.end || "—")} · 契約 v${esc(payload.contract_version || "—")} · 匯出時間 ${fmtDate(payload.generated_at, true)}</p>
+        </div>
+        <div class="lead-aside">
+          <span class="pill ${payload.all_checks_passed ? "ok" : "failed"}">${payload.all_checks_passed ? "品質檢查通過" : "品質檢查待處理"}</span>
+          <button class="btn ghost small" data-goto="platform">查看平台架構 →</button>
+        </div>
+      </section>
+
+      <div class="stat-grid">
+        <div class="stat-card teal"><div class="stat-label">資料表</div><div class="stat-value">${esc(totals.tables ?? "—")}</div><div class="stat-sub">${esc(totals.dimensions ?? 0)} 維度＋${esc(totals.facts ?? 0)} 事實</div></div>
+        <div class="stat-card blue"><div class="stat-label">總列數</div><div class="stat-value">${totals.rows != null ? Number(totals.rows).toLocaleString("en-US") : "—"}</div><div class="stat-sub">研究期間 ${esc(period.start || "—")}–${esc(period.end || "—")}</div></div>
+        <div class="stat-card amber"><div class="stat-label">品質檢查</div><div class="stat-value">${esc(totals.checks_passed ?? 0)}<small>／${esc(totals.checks ?? 0)}</small></div><div class="stat-sub">主鍵、關聯與日期覆蓋</div></div>
+        <div class="stat-card"><div class="stat-label">契約版本</div><div class="stat-value">v${esc(payload.contract_version || "—")}</div><div class="stat-sub">manifest.json 可追溯</div></div>
+      </div>
+
+      <div class="grid sidebar-main">
+        <section class="panel">
+          <div class="panel-head"><div><h3>Power BI 載入步驟</h3><p>從 CSV 到關聯與 DAX</p></div><span class="pill">5 steps</span></div>
+          <div class="agent-steps">
+            ${(payload.load_steps || []).map((item) => `<div class="agent-step"><span class="mono">${esc(item.step || "")}</span><div><strong>${esc(item.title || "")}</strong><p>${esc(item.detail || "")}</p></div></div>`).join("")}
+          </div>
+          <div class="relationship-box">
+            <span class="chip-label">Relationships</span>
+            ${(schema.relationships || []).map((item) => `<code>${esc(item.from || "")} → ${esc(item.to || "")}</code>`).join("")}
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>連接方式</h3><p>依場景選擇 CSV／PostgreSQL／Parquet</p></div></div>
+          <ul class="connection-list">
+            ${(payload.connection_options || []).map((item) => `<li><div><strong>${esc(item.name || "")}</strong><p>${esc(item.detail || "")}</p></div><span class="pill">${esc(item.tag || "")}</span></li>`).join("")}
+          </ul>
+          <ul class="governance-list">${(payload.notes || []).map((note) => `<li>${esc(note)}</li>`).join("")}</ul>
+        </section>
+      </div>
+
+      <section class="feature-section">
+        <div class="feature-section-head"><div><span class="eyebrow">STAR SCHEMA</span><h3>資料表與預覽</h3></div><p>點「下載 CSV」取得完整表；預覽為前 5 列</p></div>
+        <div class="bi-table-grid">
+          ${tables.map((table) => `
+            <article class="panel bi-table-card">
+              <div class="panel-head">
+                <div>
+                  <span class="eyebrow">${esc(table.kind === "dimension" ? "DIMENSION" : "FACT")} · ${Number(table.row_count || 0).toLocaleString("en-US")} rows</span>
+                  <h3>${esc(table.name || "")}</h3>
+                  <p>${esc(table.description || "")}</p>
+                </div>
+                <a class="btn ghost small" href="${esc(table.download_url || "#")}" download>下載 CSV</a>
+              </div>
+              <dl class="bi-meta">
+                <div><dt>Grain</dt><dd>${esc(table.grain || "—")}</dd></div>
+                <div><dt>Primary key</dt><dd>${esc(table.primary_key || "—")}</dd></div>
+                <div><dt>Source</dt><dd>${esc(table.source || "—")}</dd></div>
+                <div><dt>Checksum</dt><dd class="mono">${esc((table.checksum_sha256 || "").slice(0, 16))}…</dd></div>
+              </dl>
+              <div class="data-table-wrap">
+                <table class="data-table compact">
+                  <thead><tr>${(table.columns || []).map((column) => `<th>${esc(column.name || "")}</th>`).join("")}</tr></thead>
+                  <tbody>
+                    ${(table.preview || []).map((row) => `<tr>${(table.columns || []).map((column) => `<td>${row[column.name] === null || row[column.name] === undefined ? "—" : esc(row[column.name])}</td>`).join("")}</tr>`).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </article>`).join("")}
+        </div>
+      </section>
+
+      <div class="grid sidebar-main">
+        <section class="panel">
+          <div class="panel-head"><div><h3>DAX 範例量值</h3><p>可在 Power BI Desktop 直接建立</p></div></div>
+          <div class="dax-list">
+            ${(payload.dax_measures || []).map((item) => `
+              <div class="dax-item">
+                <div><strong>${esc(item.name || "")}</strong><span>${esc(item.description || "")}</span></div>
+                <pre class="code-block">${esc(item.expression || "")}</pre>
+              </div>`).join("")}
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><div><h3>品質檢查</h3><p>manifest 內的 checks</p></div><span class="pill ${payload.all_checks_passed ? "ok" : "failed"}">${esc(totals.checks_passed ?? 0)}／${esc(totals.checks ?? 0)}</span></div>
+          <div class="mini-list">
+            ${checks.map((check) => `
+              <div class="mini-item">
+                <span class="qid">${check.passed ? "PASS" : "FAIL"}</span>
+                <span class="qtext"><strong>${esc(check.table || "")} · ${esc(check.check || "")}</strong>${esc(check.detail || "")}</span>
+                ${badge(check.passed ? "ok" : "failed", check.passed ? "通過" : "未通過")}
+              </div>`).join("")}
+          </div>
+        </section>
+      </div>`;
   }
 
   function metricCard(label, value, sub, tone = "") {
@@ -1365,6 +2198,7 @@
       market: state.historyMarket,
       group: state.historyGroup,
       status: state.historyStatus,
+      preset: state.historyPreset,
       sort: state.historySort,
       offset: String(state.historyOffset),
       limit: String(state.historyLimit),
@@ -1391,6 +2225,13 @@
       delisted: "下市股資料已完整。",
     }[group] || row.status || "未知狀態";
     return `<span class="history-status ${esc(group)}" title="${esc(reason)}">${esc(HISTORY_STATUS_LABELS[row.status] || row.status_label || row.status)}</span>`;
+  }
+
+  function historyMissingRange(row) {
+    if (!row.missing_start || !row.missing_end) return "";
+    const start = String(row.missing_start).replaceAll("-", "/");
+    const end = String(row.missing_end).replaceAll("-", "/");
+    return `<div class="history-missing-range" title="依日行情、法人、估值、月營收各自最後日期與官方期望日期計算">缺少範圍:${esc(start)} ~ ${esc(end)}</div>`;
   }
 
   function historyDateCell(value, expected, kind = "date") {
@@ -1465,6 +2306,9 @@
     const total = payload.filtered_total || 0;
     const day = payload.day || "";
     const checked = payload.checked_at;
+    const priorityGroups = payload.priority_groups || {};
+    const presetGroups = Object.values(priorityGroups);
+    const activePreset = state.historyPreset !== "all" ? priorityGroups[state.historyPreset] : null;
     const batchAll = state.historyBatch === "all";
     const batch = batchAll ? 100000 : Number(state.historyBatch || 55);
     const batchLabel = batchAll ? "全部待更新" : `${batch} 檔`;
@@ -1511,16 +2355,18 @@
       ["unknown", "未檢查", summary.unknown],
       ["delisted", "下市", summary.delisted],
     ];
-    const activeTab = state.historyGroup === "delisted"
-      ? "delisted"
-      : state.historyStatus === "all" && state.historyGroup === "all"
-        ? "all"
-        : state.historyStatus;
+    const activeTab = state.historyPreset !== "all"
+      ? `preset:${state.historyPreset}`
+      : state.historyGroup === "delisted"
+        ? "delisted"
+        : state.historyStatus === "all" && state.historyGroup === "all"
+          ? "all"
+          : state.historyStatus;
     const sourceHelp = `
       <details class="history-source-help">
         <summary>資料來源與限制</summary>
         <p><strong>官方：</strong>TWSE ${esc(sources.twse_price_date || "未取得")} · TPEx ${esc(sources.tpex_price_date || "未取得")} · 月營收 ${esc(sources.twse_revenue_month || "未取得")}。</p>
-        <p><strong>本地：</strong>clean_full 最新日行情 ${esc(sources.finmind_local_latest || "未取得")}；FinMind 遠端未檢查，避免消耗額度。</p>
+        <p><strong>本地：</strong>clean_full＋holdout 最新日行情 ${esc(sources.finmind_local_latest || "未取得")}；FinMind 遠端未檢查，避免消耗額度。</p>
         <p>OpenAPI 多為最新快照；FinMind 免費層有請求上限；MOPS 網站不得自動化 bulk 抓取，缺資料不一定能自動補齊。</p>
       </details>`;
     root.innerHTML = `
@@ -1539,7 +2385,7 @@
                 ${[["25", "25 檔"], ["55", "55 檔"], ["100", "100 檔"], ["all", "全部待更新"]].map(([value, label]) => `<option value="${value}" ${String(state.historyBatch) === value ? "selected" : ""}>${label}</option>`).join("")}
               </select>
             </label>
-            <button type="button" class="btn primary" id="history-update" title="依官方日期抓取 stale／缺資料；${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，額度中斷會從快取續傳" ${checked ? "" : "disabled"}>更新資料</button>
+            <button type="button" class="btn primary" id="history-update" title="優先更新台灣50群組 → Barra-style 投組 → 其他 stale／缺資料；${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，額度中斷會從快取續傳" ${checked ? "" : "disabled"}>更新資料</button>
           </div>
         </section>
 
@@ -1550,13 +2396,19 @@
 
         <section class="panel history-panel">
           <div class="panel-head">
-            <div><h3>標的資料狀態</h3><p>${day ? `指定日 ${esc(day)} 的覆蓋；勾選代表該資料集在該日有資料。` : "預設把缺資料與待更新排前面；可依市場、狀態、日期篩選。"}</p></div>
+            <div><h3>標的資料狀態</h3><p>${day ? `指定日 ${esc(day)} 的覆蓋；勾選代表該資料集在該日有資料。` : "預設把台灣50群組與 Barra-style 投組排在更新順位前面；可依市場、狀態、日期篩選。"}</p></div>
             <span class="mono">${total.toLocaleString()} / ${Number(summary.total || 0).toLocaleString()}</span>
           </div>
 
           <div class="history-tabs" role="tablist" aria-label="資料狀態">
             ${tabs.map(([key, label, value]) => `<button type="button" role="tab" aria-selected="${activeTab === key}" class="history-tab ${activeTab === key ? "active" : ""}" data-history-tab="${key}">${esc(label)}<span class="history-tab-count">${Number(value || 0).toLocaleString()}</span></button>`).join("")}
+            ${presetGroups.length ? '<span class="history-tab-divider" aria-hidden="true"></span>' : ""}
+            ${presetGroups.map((group) => {
+              const tabKey = `preset:${group.key}`;
+              return `<button type="button" role="tab" aria-selected="${activeTab === tabKey}" class="history-tab group-tab ${activeTab === tabKey ? "active" : ""}" data-history-tab="${tabKey}" data-history-preset-tip="${esc(group.key)}" aria-describedby="history-preset-tip">${esc(group.label)}<span class="history-tab-count">${Number(group.count || 0).toLocaleString()}</span></button>`;
+            }).join("")}
           </div>
+          ${activePreset ? `<div class="history-preset-note"><span>優先群組：<strong>${esc(activePreset.label)}</strong> · ${esc(activePreset.description || "")}${activePreset.as_of ? ` · as of ${esc(activePreset.as_of)}` : ""}</span>${activePreset.caveat ? `<small>${esc(activePreset.caveat)}</small>` : ""}</div>` : ""}
 
           <div class="history-filters">
             <label class="search">
@@ -1607,7 +2459,7 @@
                   <tr>
                     <td><a class="stock-link" href="/stocks/${encodeURIComponent(row.stock_id)}" target="_blank" rel="noreferrer"><strong>${esc(row.stock_id)}</strong><div class="muted">${esc(row.name)}</div></a></td>
                     <td><span class="history-market ${esc(row.market)}">${row.market === "twse" ? "TWSE" : row.market === "tpex" ? "TPEx" : "—"}</span></td>
-                    <td>${historyStatusPill(row)}</td>
+                    <td>${historyStatusPill(row)}${historyMissingRange(row)}</td>
                     <td>${day ? historyCoverageCell(row.coverage?.price, "日行情") : historyDateCell(row.last_price_date, row.expected_price_date)}</td>
                     <td>${day ? historyCoverageCell(row.coverage?.institutional, "法人") : historyDateCell(row.last_institutional_date, row.expected_price_date)}</td>
                     <td>${day ? historyCoverageCell(row.coverage?.valuation, "估值") : historyDateCell(row.last_valuation_date, row.expected_price_date)}</td>
@@ -1627,7 +2479,7 @@
               <button type="button" class="btn ghost small" data-history-page="next" ${payload.offset + rows.length >= total ? "disabled" : ""}>下一頁 →</button>
             </div>
           </div>
-          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；更新會先抓官方快照補最新價／估值／月營收，再用 FinMind 補歷史與法人（免費層有限額）。${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
+          <p class="faint history-note">「最新」以官方 OpenAPI 最新交易日／最新月營收為基準；更新會先抓官方快照補最新價／估值／月營收，再用 FinMind 補歷史與法人（免費層有限額）。更新順位：台灣50群組 → Barra-style 投組 → 其他待更新；${batchAll ? "全部待更新" : `每批 ${batch} 檔`}，完成後會重建清洗表。個股頁不顯示單檔績效。</p>
           ${sourceHelp}
         </section>
       </div>`;
@@ -1638,6 +2490,7 @@
     state.historyMarket = "all";
     state.historyGroup = "all";
     state.historyStatus = "all";
+    state.historyPreset = "all";
     state.historyDay = "";
     state.historyCoverage = "all";
     state.historySort = "priority";
@@ -2114,6 +2967,8 @@
   let pipelineTooltip = null;
   let pipelineDocBound = false;
   let pipelineHideTimer = null;
+  let pipelineShowTimer = null;
+  let pipelineShowTarget = null;
   const pipelineNodeMap = new Map();
 
   const ensurePipelineTooltip = () => {
@@ -2159,6 +3014,11 @@
   };
 
   const hidePipelineTooltip = (force = false) => {
+    if (pipelineShowTimer) {
+      clearTimeout(pipelineShowTimer);
+      pipelineShowTimer = null;
+      pipelineShowTarget = null;
+    }
     if (!pipelineTooltip) return;
     if (!force && state.pipelinePinned) return;
     pipelineTooltip.hidden = true;
@@ -2168,11 +3028,31 @@
 
   const scheduleHidePipelineTooltip = () => {
     if (state.pipelinePinned) return;
+    if (pipelineShowTimer) {
+      clearTimeout(pipelineShowTimer);
+      pipelineShowTimer = null;
+      pipelineShowTarget = null;
+    }
     if (pipelineHideTimer) clearTimeout(pipelineHideTimer);
     pipelineHideTimer = setTimeout(() => {
       pipelineHideTimer = null;
       hidePipelineTooltip();
-    }, 90);
+    }, HOVER_DELAY_MS);
+  };
+
+  const scheduleShowPipelineTooltip = (node, anchor) => {
+    if (pipelineHideTimer) {
+      clearTimeout(pipelineHideTimer);
+      pipelineHideTimer = null;
+    }
+    if (pipelineShowTimer) clearTimeout(pipelineShowTimer);
+    pipelineShowTarget = node.id;
+    pipelineShowTimer = setTimeout(() => {
+      pipelineShowTimer = null;
+      if (state.pipelinePinned) return;
+      if (pipelineShowTarget !== node.id) return;
+      showPipelineTooltip(node, anchor);
+    }, HOVER_DELAY_MS);
   };
 
   const unpinPipeline = () => {
@@ -2204,7 +3084,7 @@
       pipelineNodeMap.set(node.id, { node, button });
       button.addEventListener("mouseenter", () => {
         if (state.pipelinePinned) return;
-        showPipelineTooltip(node, button);
+        scheduleShowPipelineTooltip(node, button);
       });
       button.addEventListener("mouseleave", () => {
         if (state.pipelinePinned) return;
@@ -4090,6 +4970,8 @@
 
   let hoverTip = null;
   let hoverTipBound = false;
+  let modelTipShowTimer = null;
+  let modelTipHideTimer = null;
 
   const ensureHoverTip = () => {
     if (hoverTip) return hoverTip;
@@ -4160,6 +5042,10 @@
   };
 
   const hideModelTip = () => {
+    if (modelTipShowTimer) {
+      clearTimeout(modelTipShowTimer);
+      modelTipShowTimer = null;
+    }
     if (hoverTip) hoverTip.hidden = true;
   };
 
@@ -4169,7 +5055,15 @@
     document.addEventListener("mouseover", (event) => {
       const anchor = event.target.closest("[data-model-tip]");
       if (!anchor) return;
-      showModelTip(anchor, event, anchor.dataset.tipKind);
+      if (modelTipHideTimer) {
+        clearTimeout(modelTipHideTimer);
+        modelTipHideTimer = null;
+      }
+      if (modelTipShowTimer) clearTimeout(modelTipShowTimer);
+      modelTipShowTimer = setTimeout(() => {
+        modelTipShowTimer = null;
+        showModelTip(anchor, event, anchor.dataset.tipKind);
+      }, HOVER_DELAY_MS);
     });
     document.addEventListener("mousemove", (event) => {
       if (!hoverTip || hoverTip.hidden) return;
@@ -4180,7 +5074,15 @@
       const anchor = event.target.closest("[data-model-tip]");
       if (!anchor) return;
       if (event.relatedTarget && anchor.contains(event.relatedTarget)) return;
-      hideModelTip();
+      if (modelTipShowTimer) {
+        clearTimeout(modelTipShowTimer);
+        modelTipShowTimer = null;
+      }
+      if (modelTipHideTimer) clearTimeout(modelTipHideTimer);
+      modelTipHideTimer = setTimeout(() => {
+        modelTipHideTimer = null;
+        hideModelTip();
+      }, HOVER_DELAY_MS);
     });
     document.addEventListener("focusin", (event) => {
       const anchor = event.target.closest?.("[data-model-tip]");
@@ -4195,8 +5097,148 @@
     window.addEventListener("scroll", hideModelTip, true);
   };
 
+  let historyPresetTip = null;
+  let historyPresetTipBound = false;
+  let historyPresetTipShowTimer = null;
+  let historyPresetTipHideTimer = null;
+  let historyPresetTipKey = null;
+
+  const ensureHistoryPresetTip = () => {
+    if (historyPresetTip) return historyPresetTip;
+    historyPresetTip = document.createElement("div");
+    historyPresetTip.id = "history-preset-tip";
+    historyPresetTip.className = "hover-tip history-preset-tip";
+    historyPresetTip.setAttribute("role", "tooltip");
+    historyPresetTip.hidden = true;
+    historyPresetTip.addEventListener("mouseenter", () => {
+      if (historyPresetTipHideTimer) {
+        clearTimeout(historyPresetTipHideTimer);
+        historyPresetTipHideTimer = null;
+      }
+    });
+    historyPresetTip.addEventListener("mouseleave", () => {
+      historyPresetTipHideTimer = setTimeout(() => {
+        historyPresetTipHideTimer = null;
+        hideHistoryPresetTip();
+      }, HOVER_DELAY_MS);
+    });
+    document.body.appendChild(historyPresetTip);
+    return historyPresetTip;
+  };
+
+  const historyPresetTipHtml = (group) => {
+    const members = group.members || [];
+    return `
+      <div class="hover-tip-head">
+        <div><span class="hover-tip-kicker">PRIORITY GROUP</span><strong>${esc(group.label || group.key)}</strong></div>
+        <span class="pill default">${Number(group.count || members.length || 0).toLocaleString()} 檔</span>
+      </div>
+      <div class="hover-tip-meta">${esc(group.description || "")}${group.as_of ? ` · as of ${esc(group.as_of)}` : ""}</div>
+      <div class="hover-tip-section">
+        <span>成份股</span>
+        <div class="history-preset-members">
+          ${members.map((member) => `<span class="history-preset-member ${esc(member.status || "")}" title="${esc(member.status_label || member.status || "")}">${esc(member.stock_id)} ${esc(member.name)}</span>`).join("") || '<span class="hover-tip-empty">尚無成員資料</span>'}
+        </div>
+      </div>
+      ${group.caveat ? `<p class="history-preset-caveat">${esc(group.caveat)}</p>` : ""}
+      <p class="history-preset-source">${esc(group.source || "")}</p>`;
+  };
+
+  const placeHistoryPresetTip = (anchor) => {
+    const tip = ensureHistoryPresetTip();
+    const pad = 14;
+    const rect = anchor.getBoundingClientRect();
+    const width = tip.offsetWidth || 440;
+    const height = tip.offsetHeight || 320;
+    let left = Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad));
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - pad) {
+      top = Math.max(pad, rect.top - height - 8);
+    }
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  };
+
+  const showHistoryPresetTip = (anchor, key) => {
+    const group = state.history?.priority_groups?.[key];
+    if (!group) return;
+    const tip = ensureHistoryPresetTip();
+    tip.innerHTML = historyPresetTipHtml(group);
+    tip.hidden = false;
+    historyPresetTipKey = key;
+    placeHistoryPresetTip(anchor);
+  };
+
+  function hideHistoryPresetTip() {
+    if (historyPresetTipShowTimer) {
+      clearTimeout(historyPresetTipShowTimer);
+      historyPresetTipShowTimer = null;
+    }
+    if (historyPresetTipHideTimer) {
+      clearTimeout(historyPresetTipHideTimer);
+      historyPresetTipHideTimer = null;
+    }
+    if (historyPresetTip) historyPresetTip.hidden = true;
+    historyPresetTipKey = null;
+  }
+
+  const bindHistoryPresetTips = () => {
+    if (historyPresetTipBound) return;
+    historyPresetTipBound = true;
+    document.addEventListener("mouseover", (event) => {
+      const anchor = event.target.closest?.("[data-history-preset-tip]");
+      if (!anchor) {
+        if (event.target.closest?.("#history-preset-tip") && historyPresetTipHideTimer) {
+          clearTimeout(historyPresetTipHideTimer);
+          historyPresetTipHideTimer = null;
+        }
+        return;
+      }
+      const key = anchor.dataset.historyPresetTip;
+      if (historyPresetTipHideTimer) {
+        clearTimeout(historyPresetTipHideTimer);
+        historyPresetTipHideTimer = null;
+      }
+      if (historyPresetTip && !historyPresetTip.hidden && historyPresetTipKey === key) return;
+      if (historyPresetTipShowTimer) clearTimeout(historyPresetTipShowTimer);
+      historyPresetTipShowTimer = setTimeout(() => {
+        historyPresetTipShowTimer = null;
+        showHistoryPresetTip(anchor, key);
+      }, HOVER_DELAY_MS);
+    });
+    document.addEventListener("mouseout", (event) => {
+      const anchor = event.target.closest?.("[data-history-preset-tip]");
+      if (!anchor) return;
+      const next = event.relatedTarget;
+      if (next && (anchor.contains(next) || historyPresetTip?.contains(next))) return;
+      if (historyPresetTipShowTimer) {
+        clearTimeout(historyPresetTipShowTimer);
+        historyPresetTipShowTimer = null;
+      }
+      if (historyPresetTipHideTimer) clearTimeout(historyPresetTipHideTimer);
+      historyPresetTipHideTimer = setTimeout(() => {
+        historyPresetTipHideTimer = null;
+        hideHistoryPresetTip();
+      }, HOVER_DELAY_MS);
+    });
+    document.addEventListener("focusin", (event) => {
+      const anchor = event.target.closest?.("[data-history-preset-tip]");
+      if (!anchor) return;
+      showHistoryPresetTip(anchor, anchor.dataset.historyPresetTip);
+    });
+    document.addEventListener("focusout", (event) => {
+      if (event.target.closest?.("[data-history-preset-tip]")) hideHistoryPresetTip();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") hideHistoryPresetTip();
+    });
+    window.addEventListener("scroll", hideHistoryPresetTip, true);
+    window.addEventListener("resize", hideHistoryPresetTip);
+  };
+
   function bindEvents() {
     bindModelTips();
+    bindHistoryPresetTips();
     window.addEventListener("hashchange", () => showPage(currentPage()));
 
     document.addEventListener("click", (event) => {
@@ -4268,12 +5310,21 @@
       const historyTab = event.target.closest("[data-history-tab]");
       if (historyTab) {
         event.preventDefault();
-        if (historyTab.dataset.historyTab === "delisted") {
-          state.historyGroup = "delisted";
+        const rawTab = historyTab.dataset.historyTab || "";
+        hideHistoryPresetTip();
+        if (rawTab.startsWith("preset:")) {
+          state.historyPreset = rawTab.slice("preset:".length);
           state.historyStatus = "all";
-        } else {
           state.historyGroup = "all";
-          state.historyStatus = historyTab.dataset.historyTab;
+        } else {
+          state.historyPreset = "all";
+          if (rawTab === "delisted") {
+            state.historyGroup = "delisted";
+            state.historyStatus = "all";
+          } else {
+            state.historyGroup = "all";
+            state.historyStatus = rawTab;
+          }
         }
         state.historyOffset = 0;
         state.history = null;
@@ -4302,6 +5353,16 @@
       if (event.target.closest("#history-reset")) {
         event.preventDefault();
         resetHistoryFilters();
+        return;
+      }
+      const aiSample = event.target.closest("[data-ai-sample]");
+      if (aiSample) {
+        event.preventDefault();
+        const query = aiSample.dataset.aiSample || "";
+        const input = $("#ai-search-input");
+        if (input) input.value = query;
+        const modeSelect = $("#ai-search-mode");
+        runAiSearch(query, modeSelect ? modeSelect.value : "graph");
         return;
       }
       const filter = event.target.closest("[data-decision-filter]");
@@ -4345,6 +5406,13 @@
       } catch (error) {
         showToast(`複製失敗：${error.message}`, true);
       }
+    });
+    document.addEventListener("submit", (event) => {
+      if (event.target.id !== "ai-search-form") return;
+      event.preventDefault();
+      const input = $("#ai-search-input");
+      const modeSelect = $("#ai-search-mode");
+      runAiSearch(input ? input.value : "", modeSelect ? modeSelect.value : "graph");
     });
     document.addEventListener("input", (event) => {
       if (event.target.id === "decision-search") {

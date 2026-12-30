@@ -1201,13 +1201,13 @@ def render_pdf(report: StockReport) -> bytes:
         topMargin=20 * mm,
         bottomMargin=18 * mm,
         title=report.title,
-        author="SURP × Flow 研究控制台",
+        author="量化智研 Quant Intelligence 研究控制台",
         subject=f"{report.stock_id} {report.name} 個股研究報告",
-        creator="SURP × Flow",
+        creator="量化智研 Quant Intelligence",
     )
     story: list[Any] = []
     story.append(Spacer(1, 27 * mm))
-    story.append(Paragraph("SURP × FLOW · 個股研究報告", styles["cover_kicker"]))
+    story.append(Paragraph("QUANT INTELLIGENCE · 個股研究報告", styles["cover_kicker"]))
     story.append(Paragraph(escape(report.title), styles["cover_title"]))
     story.append(Paragraph(escape(report.subtitle), styles["cover_subtitle"]))
     story.append(Spacer(1, 12 * mm))
@@ -1565,7 +1565,9 @@ def render_docx(report: StockReport) -> bytes:
     footer = document.sections[0].footer
     footer_paragraph = footer.paragraphs[0]
     footer_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    footer_run = footer_paragraph.add_run(f"SURP × Flow 研究控制台 · 最新資料 {report.data_as_of} · 第 ")
+    footer_run = footer_paragraph.add_run(
+        f"量化智研 Quant Intelligence 研究控制台 · 最新資料 {report.data_as_of} · 第 "
+    )
     footer_run.font.size = Pt(7)
     footer_run.font.color.rgb = RGBColor(148, 163, 184)
     _docx_page_number(footer_paragraph)
